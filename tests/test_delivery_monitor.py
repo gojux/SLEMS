@@ -7,6 +7,7 @@ from custom_components.slems.battery_limits import (
     power_limits,
 )
 from custom_components.slems.delivery_monitor import (
+    BMS_STOP_KEEP_S,
     COMM_FAILURE_SPACING_S,
     COOLDOWN_S,
     ENGAGE_GRACE_S,
@@ -103,6 +104,34 @@ def test_bms_stop_ends_after_charging_or_rising_soc() -> None:
         monitor.observe(100 + 5 * i, -2500, 0, 0, 12.4)
     assert monitor.update_stop(14.4, 0)  # SoC rose by 2 %
     assert monitor.bms_limit_w is None
+
+
+def test_bms_stop_kept_over_a_restart() -> None:
+    monitor = DeliveryMonitor("test")
+    assert monitor.stop_as_dict(1000.0) is None
+    for i in range(FAIL_THRESHOLD):
+        monitor.observe(40 + 5 * i, -300, 0, 0, 12.4)
+    saved = monitor.stop_as_dict(1000.0)
+    assert saved == {"soc_pct": 12.4, "limit_w": 0.0, "at": 1000.0}
+
+    # An update a few minutes later: blocked at once.
+    restarted = DeliveryMonitor("test")
+    assert restarted.restore_stop(saved, 1000.0 + 300)
+    assert (restarted.bms_stop_soc, restarted.bms_limit_w) == (12.4, 0.0)
+    # Charged while Home Assistant was down: the first poll ends it.
+    assert restarted.update_stop(14.5, 0)
+
+    # Too old, from the future, or unreadable: not taken.
+    for data, now in (
+        (saved, 1000.0 + BMS_STOP_KEEP_S + 1),
+        (saved, 900.0),
+        ({"soc_pct": None, "limit_w": 0, "at": 1000.0}, 1000.0),
+        ({}, 1000.0),
+        (None, 1000.0),
+    ):
+        fresh = DeliveryMonitor("test")
+        assert not fresh.restore_stop(data, now)
+        assert fresh.bms_limit_w is None
 
 
 def test_communication_failures_exclude_without_wake() -> None:

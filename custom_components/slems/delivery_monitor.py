@@ -28,7 +28,9 @@ operating mode active:
   ``BMS_RETRY_MIN_W``); a stop at that power, or a command too small to
   lower, blocks it. Both last until it charged or its SoC rose by
   ``BMS_STOP_RELEASE_PCT`` above the SoC at the first stop. Without them the
-  battery would stay planned with power it does not deliver.
+  battery would stay planned with power it does not deliver. A stop is kept
+  over a restart within ``BMS_STOP_KEEP_S`` (an update), so the empty
+  batteries are not tried one after the other again.
 * After ``FAIL_THRESHOLD`` consecutive failures the first time a wake attempt
   (all control registers are written again, RS485 control included) and the
   count starts again; the next time the battery is excluded for
@@ -57,6 +59,8 @@ DELIVERY_RATIO = 0.1
 FULL_SOC_PCT = 99.0
 BMS_DISCHARGE_CUTOFF_SOC_PCT = 20.0
 BMS_STOP_RELEASE_PCT = 2.0
+# A BMS stop saved at the shutdown is taken over by a start within this time (s).
+BMS_STOP_KEEP_S = 3600.0
 BMS_RETRY_RATIO = 0.5
 BMS_RETRY_MIN_W = 300.0
 COMM_FAILURE_SPACING_S = 5.0
@@ -131,6 +135,35 @@ class DeliveryMonitor:
             return False
         _LOGGER.info("Battery %s: charging allowed again after the BMS ended the charge", self._name)
         self.bms_full_soc = None
+        return True
+
+    def stop_as_dict(self, wall_now: float) -> dict | None:
+        """The BMS stop to keep over a restart (``wall_now``: Unix time); None without one."""
+        if self.bms_stop_soc is None or self.bms_limit_w is None:
+            return None
+        return {"soc_pct": self.bms_stop_soc, "limit_w": self.bms_limit_w, "at": wall_now}
+
+    def restore_stop(self, data: dict | None, wall_now: float) -> bool:
+        """Take over a BMS stop saved at most ``BMS_STOP_KEEP_S`` ago; True if taken.
+
+        Without it every restart with empty batteries tries discharging again
+        until the BMS refuses ``FAIL_THRESHOLD`` polls in a row. Charged in
+        the meantime, the first poll ends it again (see update_stop).
+        """
+        if not data:
+            return False
+        try:
+            soc_pct, limit_w, saved_at = float(data["soc_pct"]), float(data["limit_w"]), float(data["at"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if not 0 <= wall_now - saved_at <= BMS_STOP_KEEP_S:
+            return False
+        self.bms_stop_soc = soc_pct
+        self.bms_limit_w = limit_w
+        _LOGGER.info(
+            "Battery %s: BMS stop at %.1f %% kept over the restart (allowed discharge %.0f W)",
+            self._name, soc_pct, limit_w,
+        )
         return True
 
     def update_stop(self, soc_pct: float | None, delivered_w: float | None) -> bool:

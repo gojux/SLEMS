@@ -1213,6 +1213,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 )
             battery.self_test_last = data.get("self_test_last")
             battery.probe_record = ProbeRecord.from_dict(data.get("probe"))
+            battery.delivery.restore_stop(data.get("bms_stop"), dt_util.utcnow().timestamp())
             if data.get("self_test_on_setup_done"):
                 battery.self_test_pending = False
             if battery.driver.trial_spec is not None:
@@ -1673,6 +1674,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self._store.async_delay_save(self._data_to_store, delay_s)
 
     def _data_to_store(self) -> dict:
+        wall_now = dt_util.utcnow().timestamp()
         data: dict = {
             b.subentry_id: {
                 "integrator": b.efficiency.integrator.as_dict(),
@@ -1687,6 +1689,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 "self_test_on_setup_done": not b.self_test_pending,
                 "trial": b.trial.as_dict() if b.trial is not None else None,
                 "probe": b.probe_record.as_dict(),
+                "bms_stop": b.delivery.stop_as_dict(wall_now),
             }
             for b in self.batteries
         }
