@@ -393,7 +393,10 @@ erwarteten Kosten bis Monatsende:
 - **zurückgehaltene Energie**, die beim Nachladen noch übrig ist (Reserve,
   Verluste): Sie nimmt dem PV-Überschuss Platz, der dann eingespeist wird,
   statt später Bezug zu ersetzen, je verbleibendem Tag mit Bezugspreis minus
-  Einspeisevergütung,
+  Einspeisevergütung. Es zählt nur der Teil des erwarteten Überschusses der
+  nächsten 24 Stunden, der nicht mehr Platz hat: Im Winter mit wenig
+  Überschuss kostet zurückgehaltene Energie (fast) nichts, sie bleibt für die
+  nächsten Spitzen in den Batterien,
 - mit Nachladen aus dem Netz die **Lade- und Entladeverluste** und der
   **Verschleiß** der täglich nachgeladenen Spitzenenergie.
 

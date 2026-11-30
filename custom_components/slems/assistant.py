@@ -283,7 +283,16 @@ def plant_limits(hours: Sequence[LimitHour], max_charge_w: float, max_discharge_
         if max_discharge_w and -hour.battery_w >= max_discharge_w * POWER_SHARE and hour.grid_w > LIMIT_GRID_W:
             discharge_needed.append(-hour.battery_w + hour.grid_w)
     full_export = [exported[day] for day in full if exported[day] >= LIMIT_ENERGY_WH]
-    empty = [wh for wh in empty_import.values() if wh >= LIMIT_ENERGY_WH]
+
+    def left_over(day: date) -> float:
+        return exported.get(day, 0.0) if day in full else 0.0
+
+    # More capacity covers only import that PV left over could have filled it
+    # for: fed in while full that day (the evening) or the day before (the night).
+    covered = (
+        min(wh, max(left_over(day), left_over(day - timedelta(days=1)))) for day, wh in empty_import.items()
+    )
+    empty = [wh for wh in covered if wh >= LIMIT_ENERGY_WH]
     return PlantLimits(
         days=len(exported),
         full_export_days=len(full_export),

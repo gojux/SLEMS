@@ -281,6 +281,7 @@ from .peak_shaving import (
     PeakProfile,
     auto_limit,
     auto_threshold,
+    day_surplus_wh,
     economic_limit,
     first_block,
     hours_until_refill,
@@ -5647,8 +5648,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             topped_up = settings.peak_grid_charge and peak is not None
             reserve = settings.peak_shaving_reserve_pct / 100
             if mode is PeakShavingMode.ECONOMIC and peak is not None:
+                surplus = day_surplus_wh(wall_now, pv_hourly, consumption_hourly, charge_limit)
                 economic = self._economic_limit(
-                    battery, wall_now, peak, profile, hours_for, floor, reserve, threshold, topped_up, tariff
+                    battery, wall_now, peak, profile, hours_for, floor, reserve, threshold, topped_up, tariff, surplus
                 )
                 limit, threshold = economic.limit_w, economic.threshold_pct
             if mode is PeakShavingMode.AUTO_LIMIT:
@@ -5685,10 +5687,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         start_pct: float,
         topped_up: bool = False,
         tariff: Tariff | None = None,
+        surplus_wh: float | None = None,
     ) -> EconomicLimit:
         """The economic limit (see peak_shaving.economic_limit), kept for a minute
         (with the current tariff); ``topped_up``: the peak energy is charged back
-        from the grid; ``tariff``: instead of the current one (the simulation)."""
+        from the grid; ``tariff``: instead of the current one (the simulation);
+        ``surplus_wh``: forecast PV surplus of a day (see day_surplus_wh)."""
         price = self._current_power_price(dt_util.as_local(wall_now).date(), tariff)
         local = dt_util.as_local(wall_now)
         month_end = dt_util.start_of_local_day((local.replace(day=28) + timedelta(days=4)).replace(day=1))
@@ -5711,7 +5715,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         key = (
             int(wall_now.timestamp() // 60), round(battery.soc_pct), round(battery.capacity_wh),
             round(battery.max_discharge_w), round(floor_w), reserve, round(start_pct, 1), round(spread, 4),
-            round(cycle_cost, 4),
+            round(cycle_cost, 4), None if surplus_wh is None else round(surplus_wh, -2),
         )
         if tariff is None and self._economic_cache is not None and self._economic_cache[0] == key:
             return self._economic_cache[1]
@@ -5735,6 +5739,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             reserve,
             start_pct,
             cycle_cost,
+            surplus_wh,
         )
         if tariff is not None:
             return result
@@ -5742,8 +5747,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         if previous is None or (previous.limit_w, round(previous.threshold_pct)) != (result.limit_w, round(result.threshold_pct)):
             _LOGGER.debug(
                 "Economic peak shaving: limit %.0f W, threshold %.1f %%, expected cost %.2f (floor %.0f W, "
-                "%.1f days left, spread %.3f, cycle cost %.3f per kWh)",
+                "%.1f days left, spread %.3f, cycle cost %.3f per kWh, PV surplus %s Wh)",
                 result.limit_w, result.threshold_pct, result.cost, floor_w, days_left, spread, cycle_cost,
+                None if surplus_wh is None else round(surplus_wh),
             )
         self._economic_cache = (key, result)
         return result

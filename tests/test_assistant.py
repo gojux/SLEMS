@@ -428,13 +428,17 @@ def test_plant_limits_capacity() -> None:
         hour(2, 99.0, -500.0),
         # Day 3: not full, 4 kWh fed in (grid friendly or a full PV day without the battery).
         hour(3, 60.0, -4000.0),
-        # Day 4: empty for two hours importing 1.6 kWh.
+        # Day 4: empty for two hours importing 1.6 kWh, but no PV left over to fill more capacity (winter).
         hour(4, 13.0, 800.0), hour(4, 12.0, 800.0), hour(4, 30.0, 900.0),
+        # Day 5: full and 1.2 kWh fed in, then empty importing 2 kWh: 1.2 kWh more capacity would cover.
+        hour(5, 100.0, -1200.0), hour(5, 12.0, 1000.0), hour(5, 12.0, 1000.0),
+        # Day 6: empty in the night after, importing 1.5 kWh: the 1.2 kWh of day 5 again.
+        hour(6, 12.0, 1500.0),
     ]
     limits = plant_limits(hours, 2500.0, 2500.0)
-    assert limits.days == 4
-    assert (limits.full_export_days, limits.full_export_wh) == (1, 3000.0)
-    assert (limits.empty_import_days, limits.empty_import_wh) == (1, 1600.0)
+    assert limits.days == 6
+    assert (limits.full_export_days, limits.full_export_wh) == (2, 2100.0)
+    assert (limits.empty_import_days, limits.empty_import_wh) == (2, 1200.0)
 
 
 def test_plant_limits_power() -> None:

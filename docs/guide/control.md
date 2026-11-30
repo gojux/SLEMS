@@ -373,7 +373,9 @@ month:
 - the **energy held back** that is still there at the refill (reserve,
   losses): it takes room from the PV surplus, which is then fed in instead of
   replacing import later, per remaining day at the import price minus the
-  feed-in credit,
+  feed-in credit. Only the part of the forecast surplus of the next 24 hours
+  that no longer fits counts: in winter, with little surplus, energy held
+  back costs (almost) nothing, it stays in the batteries for the next peaks,
 - with charging from the grid, the **conversion losses** and the **wear** of
   the peak energy charged back every day.
 

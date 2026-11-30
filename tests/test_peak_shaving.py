@@ -10,6 +10,8 @@ from custom_components.slems.peak_shaving import (
     PeakProfile,
     auto_limit,
     auto_threshold,
+    day_surplus_wh,
+    displaced_wh,
     economic_limit,
     first_block,
     hours_until_refill,
@@ -163,6 +165,39 @@ def test_first_block_ends_after_two_quiet_hours() -> None:
     # 18:00 before the peak, the peak at 19:00, 20:00 quiet; the second quiet hour (21:00) ends it.
     assert [hour for hour, _ in block] == [18, 19, 20]
     assert first_block(profile, hours, 3000) == hours
+
+
+def test_day_surplus_counts_the_next_24_hours() -> None:
+    pv, consumption = forecasts(lambda hour: 2000.0 if 8 <= hour < 17 else 0.0)
+    # From 12:00: today 12:00-17:00 and tomorrow 8:00-12:00, 1.5 kWh each hour.
+    assert day_surplus_wh(at(1, 12), pv, consumption) == pytest.approx(9 * 1500)
+    # From 12:30 until 12:30 tomorrow, two half hours; the charge power caps each hour.
+    assert day_surplus_wh(at(1, 12, 30), pv, consumption, lambda hour: 1000.0) == pytest.approx(9 * 1000)
+    no_pv, consumption = forecasts(lambda hour: 0.0)
+    assert day_surplus_wh(at(1, 12), no_pv, consumption) == 0
+
+
+def test_energy_held_back_only_costs_where_the_surplus_no_longer_fits() -> None:
+    # 9 kWh room above the minimum, 4 kWh held back.
+    assert displaced_wh(4000, None, 9000, 1.0) == 4000
+    # Winter: 1 kWh surplus still fits above what is held back.
+    assert displaced_wh(4000, 1000, 9000, 1.0) == 0
+    # 7 kWh fit 5 kWh, 2 kWh are fed in instead.
+    assert displaced_wh(4000, 7000, 9000, 1.0) == pytest.approx(2000)
+    # Summer: the batteries would be full anyway, all of it is lost.
+    assert displaced_wh(4000, 20000, 9000, 1.0) == pytest.approx(4000)
+    # Charge losses: 10 kWh AC store 9 kWh.
+    assert displaced_wh(4000, 10000, 9000, 0.9) == pytest.approx(4000)
+
+
+def test_economic_limit_without_pv_surplus_holds_energy_back() -> None:
+    # Energy held back very expensive, but no surplus it would take room from: the lowest limit.
+    without = economic_limit(
+        profile_with_peak(), lambda _: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, 0,
+        10, 50.0, 5000, 10, 100, 10000, 1.0, 0.2, 20, surplus_wh=0.0,
+    )
+    assert without.limit_w == 0
+    assert economic(50.0).limit_w == pytest.approx(3000)
 
 
 def test_economic_limit_counts_the_charge_losses() -> None:

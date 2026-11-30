@@ -13,7 +13,10 @@ rise), but needs a higher threshold, and the energy held back that is still
 there when PV refills the batteries (the reserve and the losses) takes room
 from the PV surplus, which is then fed in instead of replacing import later:
 per day until the end of the month that energy × (import price − feed-in
-credit). A limit the batteries cannot hold (the highest expected peak above
+credit). Only the part of the day's forecast surplus that no longer fits
+counts (``day_surplus_wh``): in winter, with a small surplus, energy held
+back costs (almost) nothing, it stays in the batteries for the next peaks. A
+limit the batteries cannot hold (the highest expected peak above
 it is more than their discharge power, or the threshold would reach the
 highest state of charge) is left out; the highest expected peak itself needs
 no energy, so there is always one.
@@ -181,6 +184,46 @@ def hours_until_refill(
     return result
 
 
+def day_surplus_wh(
+    now: datetime,
+    pv: Mapping[datetime, float],
+    consumption: Mapping[datetime, float],
+    charge_limit: Callable[[datetime], float] | None = None,
+) -> float:
+    """Forecast PV surplus (AC Wh) the batteries can charge in the 24 hours from ``now``.
+
+    ``pv`` and ``consumption`` are hourly local buckets (Wh), ``charge_limit``
+    as in hours_until_refill.
+    """
+    local_now = dt_util.as_local(now)
+    end = local_now + timedelta(days=1)
+    hour = local_now.replace(minute=0, second=0, microsecond=0)
+    total = 0.0
+    while hour < end:
+        surplus = pv.get(hour, 0.0) - consumption.get(hour, 0.0)
+        if surplus > 0:
+            if charge_limit is not None:
+                surplus = min(surplus, charge_limit(hour))
+            share = (min(hour + PERIOD, end) - max(hour, local_now)) / PERIOD
+            total += surplus * share
+        hour = next_start(hour, PERIOD)
+    return total
+
+
+def displaced_wh(held_wh: float, surplus_wh: float | None, room_wh: float, efficiency: float) -> float:
+    """Energy held back (Wh in the batteries) that takes room from the PV surplus of a day.
+
+    Compared with batteries at the minimum when the surplus starts: what
+    charges ``surplus_wh`` (AC) beyond the ``room_wh`` left above
+    ``held_wh``, less what would not have fitted anyway. Without a forecast
+    (None) all of it.
+    """
+    if surplus_wh is None:
+        return held_wh
+    stored = max(0.0, surplus_wh) * efficiency
+    return max(0.0, stored - (room_wh - held_wh)) - max(0.0, stored - room_wh)
+
+
 def auto_limit(
     profile: PeakProfile,
     hours: list[tuple[int, float]],
@@ -283,14 +326,18 @@ def economic_limit(
     reserve: float,
     start_pct: float,
     cycle_cost: float = 0.0,
+    surplus_wh: float | None = None,
 ) -> EconomicLimit:
     """The limit from ``floor_w`` up with the lowest expected cost.
 
     ``power_cost``: power price of the month when the import stays below a
     limit (W); ``spread``: import price minus feed-in credit (per kWh);
     ``days_left``: days until the end of the month; ``cycle_cost``: cost per
-    kWh of peak energy charged back from the grid (losses, wear).
+    kWh of peak energy charged back from the grid (losses, wear);
+    ``surplus_wh``: forecast PV surplus of a day (see day_surplus_wh), None:
+    all energy held back takes room from it.
     """
+    room_wh = max(0.0, max_soc_pct - min_soc_pct) / 100 * capacity_wh
     limit = max(0.0, floor_w)
     hours = hours_for(start_pct)
     highest = max((profile.powers[hour][-1] for hour, _ in hours if profile.powers.get(hour)), default=0.0)
@@ -304,7 +351,7 @@ def economic_limit(
             if not full:
                 held_wh = (threshold - min_soc_pct) / 100 * capacity_wh
                 used_wh = needed_wh(profile, hours_for(threshold), limit)
-                left_wh = max(0.0, held_wh - used_wh)
+                left_wh = displaced_wh(max(0.0, held_wh - used_wh), surplus_wh, room_wh, efficiency)
                 cost = power_cost(limit) + days_left * (left_wh * spread + used_wh * cycle_cost) / 1000
                 candidates.append((limit, threshold, cost))
                 if cost < best.cost - 1e-9:
