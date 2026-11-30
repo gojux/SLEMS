@@ -281,6 +281,7 @@ from .peak_shaving import (
     PeakProfile,
     auto_limit,
     auto_threshold,
+    cushion_wh as peak_cushion_wh,
     day_surplus_wh,
     economic_limit,
     first_block,
@@ -5620,9 +5621,14 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             return threshold, max(limit, floor), False, fallback
         threshold = max(threshold, battery.min_soc_pct)
         profile = self.forecaster.peak_profile
+        worst = None
+        cushion = 0.0
         if profile is not None and peak is not None:
-            # A missed interval costs the whole month: plan for a bad day.
+            # A missed interval costs the whole month: plan for a bad day, keep
+            # energy for the worst one and a cushion for an unexpected peak.
+            worst = profile.with_quantile(1.0)
             profile = profile.with_quantile()
+            cushion = peak_cushion_wh(battery.max_discharge_w, peak.interval_s) if battery is not None else 0.0
         full = False
         if (
             mode is not PeakShavingMode.MANUAL
@@ -5650,7 +5656,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             if mode is PeakShavingMode.ECONOMIC and peak is not None:
                 surplus = day_surplus_wh(wall_now, pv_hourly, consumption_hourly, charge_limit)
                 economic = self._economic_limit(
-                    battery, wall_now, peak, profile, hours_for, floor, reserve, threshold, topped_up, tariff, surplus
+                    battery, wall_now, peak, profile, hours_for, floor, reserve, threshold, topped_up, tariff, surplus,
+                    worst, cushion,
                 )
                 limit, threshold = economic.limit_w, economic.threshold_pct
             if mode is PeakShavingMode.AUTO_LIMIT:
@@ -5660,10 +5667,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     * battery.capacity_wh
                     * battery.charge_efficiency
                 )
-                limit = auto_limit(profile, hours_for(threshold), usable_wh, reserve)
+                limit = auto_limit(profile, hours_for(threshold), usable_wh - cushion, reserve)
             elif mode is PeakShavingMode.AUTO_THRESHOLD:
                 threshold, full = auto_threshold(
-                    profile,
+                    worst or profile,
                     hours_for,
                     max(limit, floor),
                     battery.min_soc_pct,
@@ -5672,6 +5679,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     battery.charge_efficiency,
                     reserve,
                     threshold,
+                    cushion,
                 )
         return threshold, max(limit, floor), full, fallback
 
@@ -5688,11 +5696,15 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         topped_up: bool = False,
         tariff: Tariff | None = None,
         surplus_wh: float | None = None,
+        worst: PeakProfile | None = None,
+        cushion_wh: float = 0.0,
     ) -> EconomicLimit:
         """The economic limit (see peak_shaving.economic_limit), kept for a minute
         (with the current tariff); ``topped_up``: the peak energy is charged back
         from the grid; ``tariff``: instead of the current one (the simulation);
-        ``surplus_wh``: forecast PV surplus of a day (see day_surplus_wh)."""
+        ``surplus_wh``: forecast PV surplus of a day (see day_surplus_wh);
+        ``worst``: the statistics the threshold covers; ``cushion_wh``: energy
+        for an unexpected peak (see peak_shaving.cushion_wh)."""
         price = self._current_power_price(dt_util.as_local(wall_now).date(), tariff)
         local = dt_util.as_local(wall_now)
         month_end = dt_util.start_of_local_day((local.replace(day=28) + timedelta(days=4)).replace(day=1))
@@ -5740,6 +5752,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             start_pct,
             cycle_cost,
             surplus_wh,
+            worst,
+            cushion_wh,
         )
         if tariff is not None:
             return result

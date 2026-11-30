@@ -33,7 +33,12 @@ day, how much energy was above a power level on average. With a power price
 a single missed quarter hour costs the whole month, so there it is a bad day
 instead (``with_quantile``: per hour the ``PEAK_QUANTILE`` of the days, e.g.
 the second worst of 10); summed over the hours this is on the safe side, as
-the bad hours rarely fall on one day. The limit is
+the bad hours rarely fall on one day. The threshold covers even the worst of
+the days (``with_quantile(1.0)``), while the energy used each day (the losses
+of charging it back) comes from the bad day. On top the batteries keep a
+cushion for a peak no statistics expect (``cushion_wh``): one measuring
+interval at their full discharge power, with every limit, so it does not
+change which limit is cheapest. The limit is
 recalculated with every plan, so it rises by itself when more is used than
 expected.
 
@@ -210,6 +215,12 @@ def day_surplus_wh(
     return total
 
 
+def cushion_wh(max_discharge_w: float, interval_s: float) -> float:
+    """Energy (AC Wh) for one unexpected peak: one measuring interval of the
+    power price at the full discharge power of the batteries."""
+    return max(0.0, max_discharge_w) * max(0.0, interval_s) / 3600
+
+
 def displaced_wh(held_wh: float, surplus_wh: float | None, room_wh: float, efficiency: float) -> float:
     """Energy held back (Wh in the batteries) that takes room from the PV surplus of a day.
 
@@ -283,6 +294,7 @@ def auto_threshold(
     efficiency: float,
     reserve: float,
     start_pct: float,
+    cushion_wh: float = 0.0,
 ) -> tuple[float, bool]:
     """Lowest threshold whose energy above the minimum covers the peaks above
     ``limit_w`` until the refill, and whether it reached ``max_soc_pct``.
@@ -290,13 +302,15 @@ def auto_threshold(
     ``hours_for``: the hours until the refill for a threshold (the refill
     depends on how much has to be charged back, see hours_until_refill);
     ``efficiency``: of charging and discharging, ``start_pct``: the threshold
-    to start from (a few rounds settle it).
+    to start from (a few rounds settle it); ``cushion_wh``: energy kept on top
+    for an unexpected peak (see cushion_wh).
     """
     threshold = max(min_soc_pct, min(start_pct, max_soc_pct))
     if capacity_wh <= 0:
         return threshold, False
     for _ in range(THRESHOLD_ROUNDS):
-        energy = needed_wh(profile, hours_for(threshold), limit_w) / max(1e-6, 1 - reserve) / efficiency
+        needed = needed_wh(profile, hours_for(threshold), limit_w) / max(1e-6, 1 - reserve)
+        energy = (needed + cushion_wh) / efficiency
         threshold = min(max_soc_pct, min_soc_pct + energy / capacity_wh * 100)
     return threshold, threshold >= max_soc_pct - 0.5
 
@@ -327,6 +341,8 @@ def economic_limit(
     start_pct: float,
     cycle_cost: float = 0.0,
     surplus_wh: float | None = None,
+    worst: PeakProfile | None = None,
+    cushion_wh: float = 0.0,
 ) -> EconomicLimit:
     """The limit from ``floor_w`` up with the lowest expected cost.
 
@@ -335,24 +351,37 @@ def economic_limit(
     ``days_left``: days until the end of the month; ``cycle_cost``: cost per
     kWh of peak energy charged back from the grid (losses, wear);
     ``surplus_wh``: forecast PV surplus of a day (see day_surplus_wh), None:
-    all energy held back takes room from it.
+    all energy held back takes room from it; ``worst``: the statistics the
+    threshold covers (the worst day, see with_quantile), ``profile`` gives
+    the energy used each day; ``cushion_wh``: energy kept on top for an
+    unexpected peak (see cushion_wh), with every limit.
     """
     room_wh = max(0.0, max_soc_pct - min_soc_pct) / 100 * capacity_wh
+    covered = worst or profile
     limit = max(0.0, floor_w)
     hours = hours_for(start_pct)
     highest = max((profile.powers[hour][-1] for hour, _ in hours if profile.powers.get(hour)), default=0.0)
-    best = EconomicLimit(max(limit, highest), min_soc_pct, power_cost(max(limit, highest)))
+
+    def threshold_for(limit_w: float) -> tuple[float, bool]:
+        return auto_threshold(
+            covered, hours_for, limit_w, min_soc_pct, max_soc_pct, capacity_wh, efficiency, reserve, start_pct,
+            cushion_wh,
+        )
+
+    def held_cost(threshold: float, used_wh: float) -> float:
+        held_wh = (threshold - min_soc_pct) / 100 * capacity_wh
+        left_wh = displaced_wh(max(0.0, held_wh - used_wh), surplus_wh, room_wh, efficiency)
+        return days_left * (left_wh * spread + used_wh * cycle_cost) / 1000
+
+    top = max(limit, highest)
+    top_threshold = threshold_for(top)[0] if cushion_wh > 0 else min_soc_pct
+    best = EconomicLimit(top, top_threshold, power_cost(top) + held_cost(top_threshold, 0.0))
     candidates = [(best.limit_w, best.threshold_pct, best.cost)]
     while limit < highest:
         if highest - limit <= max_discharge_w:
-            threshold, full = auto_threshold(
-                profile, hours_for, limit, min_soc_pct, max_soc_pct, capacity_wh, efficiency, reserve, start_pct
-            )
+            threshold, full = threshold_for(limit)
             if not full:
-                held_wh = (threshold - min_soc_pct) / 100 * capacity_wh
-                used_wh = needed_wh(profile, hours_for(threshold), limit)
-                left_wh = displaced_wh(max(0.0, held_wh - used_wh), surplus_wh, room_wh, efficiency)
-                cost = power_cost(limit) + days_left * (left_wh * spread + used_wh * cycle_cost) / 1000
+                cost = power_cost(limit) + held_cost(threshold, needed_wh(profile, hours_for(threshold), limit))
                 candidates.append((limit, threshold, cost))
                 if cost < best.cost - 1e-9:
                     best = EconomicLimit(limit, threshold, cost)

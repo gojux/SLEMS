@@ -340,7 +340,13 @@ Wasserkocher) weg. SLEMS nimmt deshalb die 5-Minuten-Statistik des
 Hausverbrauchs der letzten etwa 10 Tage: je Stunde des Tages, wie viel Energie
 über einer Leistung lag. Ohne Leistungspreis zählt der Mittelwert der Tage,
 mit Leistungspreis der zweitschlechteste Tag (eine einzige verfehlte
-Viertelstunde kostet den ganzen Monat). Die Energie muss bis zum Nachladen
+Viertelstunde kostet den ganzen Monat); die Schwelle hält dann die Energie
+sogar für den schlechtesten Tag und zusätzlich ein Polster für eine Spitze,
+die es in den letzten Tagen nicht gab: eine Viertelstunde (das Intervall, das
+der Tarif misst) mit der vollen Entladeleistung der Batterien, z. B. 1,9 kWh
+bei 7,5 kW. Im Modus **Wirtschaftlich** hält es jede Grenze, es ändert also
+nicht, welche Grenze gewinnt; bei **Automatische Grenze** geht es von der
+nutzbaren Energie ab. Die Energie muss bis zum Nachladen
 reichen: bis der prognostizierte PV-Überschuss die Batterien vom minimalen
 Ladezustand wieder bis zur Schwelle füllt (etwas Überschuss an einem
 Regentag zählt nicht), höchstens 36 Stunden, gezählt nur die Stunden ohne

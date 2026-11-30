@@ -322,7 +322,12 @@ in effect** the limit used.
 away. SLEMS therefore takes the 5 minute statistics of the house consumption
 of the last about 10 days: per hour of the day, how much energy was above a
 power. Without a power price the mean of the days counts, with one the second
-worst day (a single missed quarter hour costs the whole month). The energy
+worst day (a single missed quarter hour costs the whole month); the threshold
+then keeps the energy even for the worst day, and on top a cushion for a peak
+the last days did not have: one quarter hour (the interval the tariff measures)
+at the full discharge power of the batteries, e.g. 1.9 kWh with 7.5 kW. In
+**Economic** mode every limit keeps it, so it does not change which limit
+wins; with **Automatic limit** it is taken from the usable energy. The energy
 has to last until the refill: until the forecast PV surplus fills the
 batteries from the minimum state of charge back to the threshold (a little
 surplus on a rainy day does not count), at most 36 hours, counting only the
