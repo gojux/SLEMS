@@ -75,6 +75,7 @@ def _peak_shaving(coordinator: SlemsCoordinator) -> dict:
         "peak": None if peak is None else {**_plain(peak), "limit_w": round(peak.limit_w), "mean_kw": round(peak.mean_kw, 3)},
         "economic": _plain(economic),
         "charge_w": _plain(data.peak_charge) if data else None,
+        "charge_limit_w": _plain(data.peak_charge_limit_w) if data else None,
     }
 
 

@@ -211,6 +211,17 @@ def test_peak_charge_within_the_limit() -> None:
     assert result.strategy is Strategy.PEAK_CHARGE
     # 500 W house: 1500 W left below the limit.
     assert result.battery_power_w == pytest.approx(1500)
+    # Below this month's peak of 1200 W: only 700 W, the peak does not rise.
+    below = allocate(
+        -500, battery(15), [], settings, expected_surplus_wh=None, peak_charge_w=3000, peak_charge_limit_w=1200
+    )
+    assert below.battery_power_w == pytest.approx(700)
+    # A larger charge at low prices keeps its own limit.
+    priced = allocate(
+        -500, battery(15), [], settings, expected_surplus_wh=None, peak_charge_w=1000, grid_charge_w=3000,
+        peak_charge_limit_w=1200,
+    )
+    assert priced.battery_power_w == pytest.approx(1500)
 
 
 def test_peak_shaving_only_covers_import_above_limit() -> None:

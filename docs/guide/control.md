@@ -359,12 +359,21 @@ reached, during the day for the coming evening and night.
   later.
 
 **Charge from the grid for peak shaving** (switch, on by default, shown only
-with a power price): import below the limit costs no power price. Below the
-threshold the batteries are therefore topped up from the grid before the next
-expected peak, up to the threshold: in the cheapest quarter hours (with a
-dynamic tariff), with a fixed price as late as possible (home storage ages
-mostly with time at a high state of charge), and only as far as the forecast
-import stays below the limit; a PV surplus before counts. The energy for
+with a power price): import below this month's peak costs no power price.
+Below the threshold the batteries are therefore topped up from the grid, up to
+the threshold, so that the import stays below this month's peak (the minimum
+power counts as one), in the forecast and while charging:
+
+- the **cushion** for an unexpected peak at once,
+- the energy for the **expected peaks** before the first of them (on the
+  worst of the days): in the cheapest quarter hours (with a dynamic tariff),
+  with a fixed price as late as possible (home storage ages mostly with time
+  at a high state of charge),
+- only what does not fit below this month's peak in time is charged up to the
+  limit, as late as possible: that raises the month's peak, but the expected
+  peak would raise it further.
+
+A PV surplus before counts. The energy for
 peaks then only has to last until the end of the next block of peaks (two
 hours without an expected peak end it) instead of until PV refills the
 batteries. The strategy then shows **Peak shaving: charging from the grid**.

@@ -379,13 +379,22 @@ wäre sie erreicht, tagsüber für den kommenden Abend und die Nacht.
   Das Tagesziel holt das später nach.
 
 **Für Spitzenabfang aus dem Netz laden** (Schalter, standardmäßig an, nur mit
-Leistungspreis sichtbar): Bezug unter der Grenze kostet keinen
-Leistungspreis. Liegt der Ladezustand unter der Schwelle, laden die Batterien
-deshalb vor der nächsten erwarteten Spitze aus dem Netz nach, bis zur
-Schwelle: in den günstigsten Viertelstunden (mit dynamischem Tarif), mit
-festem Preis möglichst spät (Heimbatterien altern vor allem mit der Zeit bei
-hohem Ladezustand), und nur so weit, dass der prognostizierte Bezug unter der
-Grenze bleibt; ein PV-Überschuss davor zählt mit. Die Energie für Spitzen
+Leistungspreis sichtbar): Bezug unter der bisherigen Monatsspitze kostet
+keinen Leistungspreis. Liegt der Ladezustand unter der Schwelle, laden die
+Batterien deshalb bis zur Schwelle aus dem Netz nach, so dass der Bezug unter
+der bisherigen Monatsspitze bleibt (die Mindestleistung zählt als eine), in
+der Prognose und beim Laden selbst:
+
+- das **Polster** für eine unerwartete Spitze sofort,
+- die Energie für die **erwarteten Spitzen** vor der ersten davon (am
+  schlechtesten der Tage): in den günstigsten Viertelstunden (mit
+  dynamischem Tarif), mit festem Preis möglichst spät (Heimbatterien altern
+  vor allem mit der Zeit bei hohem Ladezustand),
+- nur was unter der Monatsspitze nicht rechtzeitig Platz hat, lädt bis zur
+  Grenze, möglichst spät: Das hebt die Monatsspitze an, die erwartete Spitze
+  würde sie aber weiter anheben.
+
+Ein PV-Überschuss davor zählt mit. Die Energie für Spitzen
 muss dann nur bis zum Ende des nächsten Spitzenblocks reichen (zwei Stunden
 ohne erwartete Spitze beenden ihn) statt bis zum Nachladen durch PV. Die
 Strategie zeigt dann **Spitzenabfang: Netzladen**.

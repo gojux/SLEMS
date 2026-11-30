@@ -283,6 +283,7 @@ def allocate(
     grid_import_limit_w: float = math.inf,
     peak_charge_w: float = 0.0,
     protect_charge_w: float = 0.0,
+    peak_charge_limit_w: float = math.inf,
 ) -> Allocation:
     """Distribute ``available_w`` between batteries and consumers.
 
@@ -295,7 +296,9 @@ def allocate(
     charging from the grid must not exceed, ``peak_charge_w``: planned
     charging from the grid for peak shaving (within its limit),
     ``protect_charge_w``: charging from the grid of batteries well below their
-    minimum SoC, whatever the prices.
+    minimum SoC, whatever the prices; ``peak_charge_limit_w``: import the
+    charging for peak shaving must not exceed (mostly this month's peak, see
+    peak_charge) when it is the largest of the three.
 
     ``unsupported`` are controllable consumers whose planned power the
     batteries must not cover, ``unsupported_measured_w`` the measured power of
@@ -343,6 +346,8 @@ def allocate(
         limit = grid_import_limit_w
         if settings.peak_shaving:
             limit = min(limit, settings.peak_shaving_grid_limit_w)
+        if peak_charge_w >= max(grid_charge_w, protect_charge_w):
+            limit = min(limit, peak_charge_limit_w)
         # remaining is the surplus (+) or deficit (−) before charging.
         power = min(power, max(0.0, limit + remaining))
         return Allocation(

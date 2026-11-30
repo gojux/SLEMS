@@ -6,7 +6,7 @@ import pytest
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.slems.peak_charge import plan_peak_charge
+from custom_components.slems.peak_charge import plan_peak_charge, staged_peak_charge
 
 
 @pytest.fixture(autouse=True)
@@ -42,3 +42,46 @@ def test_cheapest_quarter_hours_and_the_room_below_the_limit() -> None:
     assert plan[at(13)] == pytest.approx(400)
     assert sum(plan.values()) * 0.25 == pytest.approx(200)
     assert plan_peak_charge(at(12), 0, 0.9, 1000, room, prices, at(18)) == {}
+
+
+def test_earliest_quarter_hours() -> None:
+    room = {start: 1000.0 for start in quarters(at(12), at(18))}
+    plan = plan_peak_charge(at(12), 500, 1.0, 1000, room, {start: 25.0 for start in room}, at(18), earliest=True)
+    assert plan == {at(12): 1000, at(12, 15): 1000}
+
+
+def staged(cushion_wh: float, peak_wh: float, house_w: float = 1500.0) -> tuple[dict, dict]:
+    """House 1500 W, month's peak 1800 W, limit 4400 W, a peak expected at 18:00."""
+    nets = {start: house_w / 4 for start in quarters(at(12), at(23))}
+    prices = {start: 25.0 for start in nets}
+    return staged_peak_charge(at(12), cushion_wh, peak_wh, 1.0, 7500, nets, 1800, 4400, prices, at(18), at(23))
+
+
+def test_cushion_at_once_below_the_months_peak() -> None:
+    plan, limits = staged(150, 0)
+    # 300 W below the month's peak: two quarter hours from now.
+    assert plan == {at(12): pytest.approx(300), at(12, 15): pytest.approx(300)}
+    assert set(limits.values()) == {1800}
+
+
+def test_peak_energy_below_the_months_peak_first() -> None:
+    # 6 h × 300 W = 1.8 kWh fit below the month's peak before 18:00.
+    plan, limits = staged(0, 1500)
+    assert sum(plan.values()) / 4 == pytest.approx(1500)
+    assert all(power == pytest.approx(300) for power in plan.values())
+    assert set(limits.values()) == {1800}
+
+
+def test_only_what_does_not_fit_raises_the_months_peak() -> None:
+    plan, limits = staged(0, 2400)
+    # 1.8 kWh below the month's peak, the remaining 0.6 kWh above it, the latest quarter hours.
+    above = sorted(start for start, limit in limits.items() if limit == 4400)
+    assert sum(plan.values()) / 4 == pytest.approx(2400)
+    assert above == [at(17, 45)]
+    assert plan[at(17, 45)] == pytest.approx(300 + 2400)
+    # The cushion first takes room below the month's peak (12:00-13:00): 0.9 kWh above it,
+    # 650 Wh at 17:45 (2600 W more) and the rest at 17:30.
+    plan, limits = staged(300, 2400)
+    assert sum(plan.values()) / 4 == pytest.approx(2700)
+    assert all(plan[start] == pytest.approx(300) for start in quarters(at(12), at(13)))
+    assert sorted(start for start, limit in limits.items() if limit == 4400) == [at(17, 30), at(17, 45)]
