@@ -36,8 +36,8 @@ projection works with hours and gets the plan summed up per hour
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 import math
 
@@ -51,6 +51,13 @@ STEP_PCT = 1.0
 MIN_STEP_WH = 25.0
 # Cost (ct) per kWh and hour of charging earlier than needed (tie breaker).
 EARLY_CT = 0.01
+# Import limits above this month's peak tried with a power price (shares of
+# the batteries' power above it, closer together at the low end where the
+# gain changes most), the share of the days left today's saving counts for,
+# and what a higher limit must gain at least (currency); see choose_import_limit.
+RAISE_SHARES = (0.15, 0.3, 0.5, 0.75, 1.0)
+RAISE_DAY_SHARE = 0.5
+RAISE_MIN_GAIN = 1.0
 
 
 @dataclass(frozen=True)
@@ -99,6 +106,11 @@ class GridChargePlan:
     # start, the minimum plus what it still uses later (the stored energy
     # above the lowest level after it is not needed until the end).
     keep_wh: Mapping[datetime, float] = field(default_factory=dict)
+    # With a power price: the import the plan was made for when that is above
+    # this month's peak (see choose_import_limit), and what raising the peak
+    # to it is expected to gain until the end of the month (currency).
+    raised_limit_w: float | None = None
+    raised_gain: float | None = None
 
     def charge_at(self, moment: datetime) -> float:
         return self.charge_w.get(slot_start(moment, self.period), 0.0)
@@ -444,6 +456,54 @@ def plan_grid_charge(
         hourly_caps_w=hourly_means(caps, starts, absorbed),
         keep_wh=keep,
     )
+
+
+def choose_import_limit(
+    plan_for: Callable[[float], GridChargePlan | None],
+    now: datetime,
+    month_peak_w: float,
+    highest_w: float,
+    extra_cost: Callable[[float], float],
+    days_left: float,
+    span_w: float,
+) -> GridChargePlan | None:
+    """The price plan with the import limit that pays best over the rest of the month.
+
+    Below this month's peak the import costs no power price; charging (and
+    leaving the house to the grid) above it saves energy costs every day but
+    raises the power price of the month once. Tried: this month's peak and
+    ``RAISE_SHARES`` of ``span_w`` above it (what the batteries can add to or
+    take off the import, so the steps fit small and large plants), up to
+    ``highest_w``. Each plan's expected
+    saving, per day, counts for ``RAISE_DAY_SHARE`` of the days left (the
+    price spread of today does not come every day); a higher limit must gain
+    ``RAISE_MIN_GAIN`` more than staying below the peak.
+
+    ``plan_for``: the plan for an import limit (W); ``extra_cost``: power
+    price of the month for importing up to a limit, less what the month costs
+    anyway (currency).
+    """
+
+    def per_day(plan: GridChargePlan | None) -> float:
+        if plan is None:
+            return 0.0
+        hours = max(1.0, (plan.until - dt_util.as_local(now)) / HOUR)
+        return plan.saving_ct / 100 * 24 / hours
+
+    base = plan_for(month_peak_w)
+    best, best_gain = base, 0.0
+    base_value = per_day(base) * days_left * RAISE_DAY_SHARE
+    for share in RAISE_SHARES:
+        limit = min(month_peak_w + share * span_w, highest_w)
+        if limit <= month_peak_w + 1:
+            break
+        plan = plan_for(limit)
+        gain = per_day(plan) * days_left * RAISE_DAY_SHARE - extra_cost(limit) - base_value
+        if plan is not None and gain > max(best_gain, RAISE_MIN_GAIN):
+            best, best_gain = replace(plan, raised_limit_w=limit, raised_gain=gain), gain
+        if limit >= highest_w:
+            break
+    return best
 
 
 def _usual_money(battery, hours, deficits, credits, step, eff, floor, full_top, start, length) -> float:

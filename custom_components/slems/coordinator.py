@@ -266,6 +266,7 @@ from .grid_charge import (
     GridChargePlan,
     PlanChanges,
     PlanTiming,
+    choose_import_limit,
     price_decision,
     plan_grid_charge,
     slot_start,
@@ -612,6 +613,10 @@ class ControlSettings:
     # import price must be lower by at least the minimum gain.
     price_control: bool = False
     price_min_gain_ct: float = 2.0
+    # With a power price: the price plans may import above this month's peak
+    # where the energy saved pays for the higher power price (see
+    # grid_charge.choose_import_limit); off: never above it.
+    price_raise_peak: bool = True
     # Charge the batteries from the grid when it pays (see grid_charge; only
     # with price aware control), up to this state of charge and power (0: the
     # charge power of the batteries).
@@ -3497,6 +3502,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # interval: what is left of its budget over the time left.
         month = self.peak_state()
         peak = month if settings.peak_shaving else None
+        # The import limit the price plan chose above this month's peak (0: none).
+        price_raised_w = (forecast_plan.grid_charge.raised_limit_w or 0.0) if forecast_plan.grid_charge else 0.0
         control_limit_w, peak_charge_limit_w = interval_limits(
             month,
             settings.peak_shaving,
@@ -3513,6 +3520,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             peak_cushion_wh(battery.max_discharge_w, month.interval_s)
             if battery is not None and month is not None
             else 0.0,
+            price_raised_w if grid_charge_w > 0 or price_limit_w is not None else 0.0,
         )
         snapshot.peak_shaving_allowed_w = control_limit_w if peak is not None else None
         allocation = allocate(
@@ -3544,7 +3552,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             peak_charge_w=peak_charge_w,
             protect_charge_w=protect_charge_w,
             peak_charge_limit_w=peak_charge_limit_w,
-            grid_charge_limit_w=month.allowed_w(month.limit_w) if month is not None else math.inf,
+            grid_charge_limit_w=month.allowed_w(max(month.limit_w, price_raised_w)) if month is not None else math.inf,
         )
         # Resting consumers draw nothing: the batteries take their allocation.
         # Counted at their command (controller cycle), that command is not in
@@ -4424,12 +4432,11 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         import_limit = peak_limit_w if settings.peak_shaving else math.inf
         if settings.grid_import_max_w > 0:
             import_limit = min(import_limit, settings.grid_import_max_w)
-        hold_limit = math.inf
-        if (peak := self.peak_state(tariff=tariff)) is not None:
-            # Cheap energy is not worth raising this month's peak for, neither
-            # by charging nor by leaving the house to the grid.
-            import_limit = min(import_limit, peak.limit_w)
-            hold_limit = peak.limit_w
+        # With a power price the import limit of the plan is chosen: this
+        # month's peak, or more where that pays (see choose_import_limit).
+        peak = self.peak_state(tariff=tariff)
+        price = self._current_power_price(local_now.date(), tariff) if peak is not None else None
+        days_left = _days_left_in_month(local_now)
         # Whole per cent: the threshold moves a little with every forecast, the
         # plan is kept while its inputs stay the same.
         floor_wh = max(battery.min_soc_pct, math.ceil(floor_pct or 0.0)) / 100 * battery.capacity_wh
@@ -4467,7 +4474,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             until,
             settings.price_min_gain_ct,
             import_limit,
-            hold_limit,
+            None
+            if peak is None
+            else (round(peak.limit_w), round(peak.billed_kw, 2), int(days_left), settings.price_raise_peak),
             round(export_floor / step),
             export_max,
             settings.battery_export,
@@ -4481,24 +4490,43 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             if background:
                 self._grid_charge_last = cached[1]
             return cached[1]
-        plan_args = partial(
-            plan_grid_charge,
-            wall_now,
-            charge_battery,
-            nets,
-            prices,
-            until,
-            settings.price_min_gain_ct,
-            import_limit_w=import_limit,
-            export_prices=credits,
-            export_floor_wh=export_floor,
-            export_max_w=export_max,
-            battery_export=settings.battery_export,
-            grid_loads={
-                start: grid_load.get(start.replace(minute=0), 0.0) * (QUARTER / timedelta(hours=1)) for start in nets
-            },
-            hold_limit_w=hold_limit,
-        )
+        grid_loads = {
+            start: grid_load.get(start.replace(minute=0), 0.0) * (QUARTER / timedelta(hours=1)) for start in nets
+        }
+
+        def plan_for(limit_w: float) -> GridChargePlan | None:
+            """The plan importing up to ``limit_w`` (infinite: no power price)."""
+            return plan_grid_charge(
+                wall_now,
+                charge_battery,
+                nets,
+                prices,
+                until,
+                settings.price_min_gain_ct,
+                import_limit_w=min(import_limit, limit_w),
+                export_prices=credits,
+                export_floor_wh=export_floor,
+                export_max_w=export_max,
+                battery_export=settings.battery_export,
+                grid_loads=grid_loads,
+                hold_limit_w=limit_w,
+            )
+
+        if peak is None or price is None:
+            plan_args = partial(plan_for, math.inf)
+        elif not settings.price_raise_peak:
+            plan_args = partial(plan_for, peak.limit_w)
+        else:
+
+            def extra_cost(limit_w: float) -> float:
+                billed = max(peak.billed_kw, price.base.billed_kw((limit_w + POWER_BUFFER_W) / 1000))
+                return price.cost(billed) - peak.cost
+
+            # Up to what charging at full power adds to the import.
+            plan_args = partial(
+                choose_import_limit, plan_for, wall_now, peak.limit_w, import_limit, extra_cost, days_left,
+                max(grid_power, battery.max_discharge_w),
+            )
         if not background:
             started = time.perf_counter()
             plan = plan_args()
@@ -5873,9 +5901,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         the state of charge reachable without charging from the grid;
         ``daily_hours``: the hours of a day without PV surplus."""
         price = self._current_power_price(dt_util.as_local(wall_now).date(), tariff)
-        local = dt_util.as_local(wall_now)
-        month_end = dt_util.start_of_local_day((local.replace(day=28) + timedelta(days=4)).replace(day=1))
-        days_left = max(0.0, (month_end - local).total_seconds() / 86400)
+        days_left = _days_left_in_month(dt_util.as_local(wall_now))
         horizon = wall_now + timedelta(days=1)
 
         def mean(prices: dict[datetime, float | None] | None) -> float | None:
@@ -6339,6 +6365,12 @@ def _price_keep(
         return floor + price_hold.delivered_from(moment) / efficiency
 
     return kept
+
+
+def _days_left_in_month(local: datetime) -> float:
+    """Days from ``local`` until the end of its month (the power price counts per month)."""
+    month_end = dt_util.start_of_local_day((local.replace(day=28) + timedelta(days=4)).replace(day=1))
+    return max(0.0, (month_end - local).total_seconds() / 86400)
 
 
 def _with_peak_charge(

@@ -1581,6 +1581,9 @@
       "price_control": {
         "name": "Preisbewusste Steuerung"
       },
+      "price_raise_peak": {
+        "name": "Monatsspitze für günstige Energie anheben"
+      },
       "grid_charge": {
         "name": "Batterien aus dem Netz laden"
       },

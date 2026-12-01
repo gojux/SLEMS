@@ -459,7 +459,9 @@ dadurch um mehr als gut 1 kW sinkt.
   Leistungspreis) zeigt die bisher verrechnete Leistung, wann die höchste
   Viertelstunde war, bis zu welcher Leistung eine Viertelstunde nichts mehr
   kostet, die Mehrkosten des Monats über der Mindestleistung und die laufende
-  Viertelstunde mit dem Bezug, der für ihren Rest noch erlaubt ist.
+  Viertelstunde mit dem Bezug, der für ihren Rest noch erlaubt ist. Bezieht
+  die preisbewusste Steuerung bewusst über der Monatsspitze (siehe
+  [Tarife](tariffs.de.md)), nennt sie die Grenze und den erwarteten Gewinn.
 - Der **Tarifvergleich** schätzt für Tarife mit Leistungspreis je Monat, was
   Spitzenabfang gespart hätte und bei welcher Grenze, aus den aufgezeichneten
   Viertelstunden (die niedrigste Grenze, die die Batterien mit ihrer

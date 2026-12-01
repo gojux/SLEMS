@@ -238,6 +238,34 @@ def test_no_feed_in_from_the_batteries_without_export() -> None:
     assert by_key(context(goal="grid"))[("night_discharge", None)].value is True
 
 
+def test_raising_the_months_peak_follows_the_goal() -> None:
+    dynamic = TariffFacts(has_tariff=True, needs_market=True, import_market=True, power_priced=True)
+    assert by_key(context(goal="costs", tariff=dynamic))[("price_raise_peak", None)].value is True
+    assert by_key(context(goal="grid", tariff=dynamic))[("price_raise_peak", None)].value is False
+    # Without a power price there is nothing to raise.
+    plain = TariffFacts(has_tariff=True, needs_market=True, import_market=True)
+    assert ("price_raise_peak", None) not in by_key(context(goal="costs", tariff=plain))
+    assert ("price_raise_peak", None) not in by_key(context(goal="grid", tariff=plain))
+
+
+def test_note_to_enter_the_agreed_connection_power() -> None:
+    dynamic = TariffFacts(has_tariff=True, needs_market=True, import_market=True, power_priced=True)
+
+    def noted(tariff: TariffFacts = dynamic, **changes) -> bool:
+        found = notes(context(tariff=tariff, settings=ControlSettings(**changes)))
+        return ("import_max_unset", "grid_import_max") in [(n.code, n.key) for n in found]
+
+    # Charging at low prices above the month's peak, or charging for peak shaving.
+    assert noted(price_control=True, grid_charge=True)
+    assert noted(peak_shaving=True)
+    # Entered, nothing charges from the grid, or it stays below the month's peak.
+    assert not noted(price_control=True, grid_charge=True, grid_import_max_w=6000)
+    assert not noted()
+    assert not noted(price_control=True, grid_charge=True, price_raise_peak=False)
+    # Without a power price the limit is not chosen by SLEMS.
+    assert not noted(TariffFacts(has_tariff=True, needs_market=True, import_market=True), peak_shaving=True)
+
+
 def test_note_where_the_goal_leaves_out_feed_in() -> None:
     dynamic = TariffFacts(has_tariff=True, needs_market=True, import_market=True, export_market=True)
     no_export = ControlSettings(discharge_max_grid_export_w=0)

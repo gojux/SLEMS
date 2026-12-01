@@ -102,6 +102,7 @@ const STRINGS = {
       discharge_power: "Discharging at full power and still importing for {hours} h: up to {kw} discharge power would have covered it.",
       price_spread: "Not due to the setting: the price differences of the tariff hardly cover losses and wear (backtest {months}: about {saving}/month).",
       goal_no_export: "Not suggested for the goal: **Maximum grid export while discharging** is 0 W, nothing would be fed in from the batteries.",
+      import_max_unset: "With a power price SLEMS charges from the grid up to the limit that pays. If you have an agreed connection power, enter it here: the tariff does not know it.",
     },
     assistantLabel: "Assistant",
     assistantLoading: "Calculating suggestions …",
@@ -642,6 +643,7 @@ const STRINGS = {
     peakHour: "Running hour: ⌀ {mean} kW",
     peakNotCounted: "Now outside the time window of the power price: does not count",
     peakAllowed: "rest at most ⌀ {kw} kW",
+    peakRaised: "Price aware control imports up to {kw} kW: expected to save {gain} this month after the higher power price",
     settingHints: {
       operating_mode:
         "**Off**: SLEMS plans and controls nothing. **Observe only**: forecasts and plans are calculated and shown, but nothing is sent to batteries or consumers, e.g. to try SLEMS next to an existing battery integration. **Active**: SLEMS controls batteries and consumers according to the plan. When switching away from **Active**, the batteries follow their own logic again.",
@@ -710,6 +712,8 @@ const STRINGS = {
         "How long **Pause communication (firmware update)** in the menu of a battery card disconnects, and how much **Extend pause** adds. Afterwards SLEMS reconnects by itself. Applies to all batteries.",
       price_control:
         "Needs a tariff. If the stored energy does not last for every hour until PV refills the batteries, they cover the hours with the highest import price and keep their energy in the cheaper ones (the house draws from the grid there). The grid import stays the same, it only moves to cheaper hours.",
+      price_raise_peak:
+        "Only with a power price in the tariff and price aware control. Importing below this month's peak costs no power price; above it cheap energy saves money every day, but the higher peak costs the power price of the month once. On: SLEMS imports above this month's peak when the expected saving until the end of the month is higher than that, and names the limit and the gain in the tile **Peak power this month**. Off: never above this month's peak. Set **Highest grid import while charging from the grid** if you have an agreed connection power.",
       grid_charge:
         "Only with price aware control. Charges the batteries from the grid in cheap hours when the energy replaces more expensive import later, after the charge and discharge losses, the wear costs and the minimum gain; as late as possible before it is needed. Not when PV fills the batteries anyway.",
       grid_charge_max_soc:
@@ -1002,6 +1006,7 @@ const STRINGS = {
       discharge_power: "{hours} h mit voller Leistung entladen und trotzdem Netzbezug: Bis zu {kw} Entladeleistung hätten es gedeckt.",
       price_spread: "Liegt nicht an der Einstellung: Die Preisunterschiede des Tarifs decken Verluste und Verschleiß kaum (Backtest {months}: ca. {saving}/Monat).",
       goal_no_export: "Für das Ziel nicht vorgeschlagen: **Maximale Einspeisung beim Entladen** ist 0 W, aus den Batterien würde nichts eingespeist.",
+      import_max_unset: "Mit Leistungspreis lädt SLEMS bis zu der Grenze aus dem Netz, die sich rechnet. Hast du eine vereinbarte Anschlussleistung, trage sie hier ein: Der Tarif kennt sie nicht.",
     },
     assistantLabel: "Assistent",
     assistantLoading: "Vorschläge werden berechnet …",
@@ -1542,6 +1547,7 @@ const STRINGS = {
     peakHour: "Laufende Stunde: ⌀ {mean} kW",
     peakNotCounted: "Jetzt außerhalb des Zeitfensters des Leistungspreises: zählt nicht",
     peakAllowed: "Rest höchstens ⌀ {kw} kW",
+    peakRaised: "Preisbewusste Steuerung bezieht bis {kw} kW: spart diesen Monat voraussichtlich {gain} nach dem höheren Leistungspreis",
     settingHints: {
       operating_mode:
         "**Aus**: SLEMS plant und steuert nichts. **Nur beobachten**: Prognosen und Pläne werden berechnet und angezeigt, aber nichts wird an Batterien oder Verbraucher gesendet, z. B. zum Ausprobieren neben einer bestehenden Batterie-Integration. **Aktiv**: SLEMS steuert Batterien und Verbraucher nach dem Plan. Beim Wechsel weg von **Aktiv** folgen die Batterien wieder ihrer eigenen Logik.",
@@ -1610,6 +1616,8 @@ const STRINGS = {
         "Wie lange **Kommunikation pausieren (Firmware-Update)** im Menü einer Batteriekarte die Verbindung trennt und wie viel **Pause verlängern** anhängt. Danach verbindet sich SLEMS von selbst wieder. Gilt für alle Batterien.",
       price_control:
         "Braucht einen Tarif. Reicht die gespeicherte Energie nicht für alle Stunden, bis die PV die Batterien wieder füllt, decken sie die Stunden mit dem höchsten Bezugspreis und halten ihre Energie in den günstigeren zurück (dort bezieht das Haus aus dem Netz). Der Netzbezug bleibt gleich, er wandert nur in günstigere Stunden.",
+      price_raise_peak:
+        "Nur mit Leistungspreis im Tarif und preisbewusster Steuerung. Bezug unter der bisherigen Monatsspitze kostet keinen Leistungspreis; darüber spart günstige Energie jeden Tag Geld, die höhere Spitze kostet aber einmal den Leistungspreis des Monats. Ein: SLEMS bezieht über der Monatsspitze, wenn die erwartete Ersparnis bis Monatsende höher ist, und nennt Grenze und Gewinn in der Kachel **Leistungsspitze diesen Monat**. Aus: nie über der Monatsspitze. Trage **Höchster Netzbezug beim Netzladen** ein, wenn du eine vereinbarte Anschlussleistung hast.",
       grid_charge:
         "Nur mit preisbewusster Steuerung. Lädt die Batterien in günstigen Stunden aus dem Netz, wenn die Energie später teureren Bezug ersetzt, nach Lade- und Entladeverlusten, Verschleißkosten und Mindestgewinn; so spät wie möglich vor dem Bedarf. Nicht, wenn die PV die Batterien ohnehin füllt.",
       grid_charge_max_soc:
@@ -1885,6 +1893,7 @@ const SETTING_HIDDEN_WITH = {
 // Settings shown only while a sensor has a value (e.g. a power price in the tariff).
 const SETTING_SHOWN_WITH_VALUE = {
   peak_grid_charge: "power_peak",
+  price_raise_peak: "power_peak",
 };
 // Settings hidden while a select has one of these options.
 const SETTING_HIDDEN_IN = {
@@ -1895,6 +1904,7 @@ const SETTING_HIDDEN_IN = {
 const SETTINGS_NEED_TARIFF = [
   "price_control",
   "price_min_gain",
+  "price_raise_peak",
   "grid_charge",
   "grid_charge_max_soc",
   "grid_charge_max_power",
@@ -1929,6 +1939,7 @@ const SETTINGS_NEED_BATTERY = [
   "night_reserve_coverage",
   "night_discharge",
   "price_min_gain",
+  "price_raise_peak",
   "grid_charge",
   "grid_charge_max_soc",
   "grid_charge_max_power",
@@ -2023,7 +2034,7 @@ const SETTING_CLUSTERS = [
   [
     "prices",
     [
-      ["priceControl", ["price_control", "price_min_gain", "price_source", "market_prices"]],
+      ["priceControl", ["price_control", "price_min_gain", "price_raise_peak", "price_source", "market_prices"]],
       ["gridCharge", ["grid_charge", "grid_charge_max_soc", "grid_charge_max_power", "grid_import_max"]],
       ["batteryExport", ["battery_export"]],
     ],
@@ -2601,6 +2612,9 @@ class SlemsPanel extends HTMLElement {
       a.allowed_w === null || a.allowed_w === undefined
         ? running
         : `${running} · ${t.peakAllowed.replace("{kw}", kw(a.allowed_w / 1000))}`,
+      a.raised_limit_kw === null || a.raised_limit_kw === undefined
+        ? null
+        : t.peakRaised.replace("{kw}", kw(a.raised_limit_kw)).replace("{gain}", money.format(a.raised_gain ?? 0)),
     ];
     const hint = t.tileHints.power_peak;
     const info = `<button class="info" data-action="toggle-hint" data-key="power_peak" title="${escapeHtml(hintPlain(hint))}" aria-label="${escapeHtml(hintPlain(hint))}"><ha-icon icon="mdi:information-outline"></ha-icon></button>`;

@@ -124,6 +124,40 @@ def no_plan() -> object:
     return SimpleNamespace(charge_w={})
 
 
+def test_import_limit_above_the_months_peak_only_where_it_pays() -> None:
+    from custom_components.slems.grid_charge import GridChargePlan, choose_import_limit
+
+    # Saving of a day's plan (ct) by import limit: hardly any below 3 kW, most of it from 4 kW on.
+    asked: list[float] = []
+
+    def plan_for(limit_w: float) -> GridChargePlan | None:
+        asked.append(limit_w)
+        saving = 2.0 if limit_w < 3000 else 30.0 if limit_w < 4000 else 100.0
+        return GridChargePlan({}, {}, night() + timedelta(days=1), saving)
+
+    def extra_cost(limit_w: float) -> float:
+        return (limit_w - 2200) / 1000 * 2.4
+
+    def choose(days_left: float, highest_w: float = float("inf")) -> GridChargePlan | None:
+        asked.clear()
+        # The month's peak at 2.2 kW, the batteries add up to 4.5 kW.
+        return choose_import_limit(plan_for, night(), 2200.0, highest_w, extra_cost, days_left, 4500.0)
+
+    # 20 days left, half of them count: 4.45 kW gains 10 × 0.98 € − 5.40 € = 4.40 €, more than the others.
+    plan = choose(20)
+    assert plan.raised_limit_w == pytest.approx(4450)
+    assert plan.raised_gain == pytest.approx(10 * (1.00 - 0.02) - 2.25 * 2.4)
+    # The steps are shares of what the batteries add: closer together at the low end.
+    assert asked == pytest.approx([2200, 2875, 3550, 4450, 5575, 6700])
+    # Three days before the end of the month it no longer pays: the plan below the month's peak.
+    plan = choose(3)
+    assert plan.raised_limit_w is None and plan.saving_ct == 2.0
+    # Not above the limit of peak shaving or of the connection.
+    plan = choose(20, highest_w=3550.0)
+    assert plan.raised_limit_w is None
+    assert asked == pytest.approx([2200, 2875, 3550])
+
+
 def test_no_plan_without_prices() -> None:
     assert plan_grid_charge(night(), battery(), {}, {}, None, 2.0) is None
 

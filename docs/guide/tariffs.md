@@ -277,10 +277,24 @@ from the grid when the import price including all fees is negative. Your own
 PV surplus is taken first. **Highest grid import while charging from the
 grid** (sum of all phases, 0 = no limit, e.g. for the agreed connection power;
 it does not protect a single phase or the main fuse) and the import limit of
-peak shaving cap the import; with a power price it also stays below this
-month's peak (cheap energy is not worth a higher power price for the whole
-month), and where the batteries keep their energy for more expensive hours
-they still cover what the house draws above it. With **Import peak
+peak shaving cap the import. With a power price SLEMS chooses how far the
+import may go: below this month's peak it costs no power price, above it the
+cheap energy saves money every day but the higher peak costs the power price
+of the month once. With **Raise the month's peak for cheap energy** (on by
+default, shown only with a power price; off: never above this month's peak)
+SLEMS compares the plan below this month's peak with five plans above it, in
+steps of what the batteries can add to the import (15, 30, 50, 75 and 100 %
+of their power, so they fit small and large plants): the expected saving per
+day counts for
+half of the days left in the month (a price spread like today's does not come
+every day), less the higher power price; a higher limit must gain at least 1 €
+more. Once the import went up to it, that is the month's peak, and importing
+up to it costs nothing more. Towards the end of the month it pays less and
+less. The tile **Peak power this month** names the limit and the expected
+gain. An agreed connection power is not in the tariff: enter it as **Highest
+grid import while charging from the grid**, the limit never goes above it
+(the settings assistant reminds you while it is 0). The same limit holds where the batteries keep their energy for more
+expensive hours: they still cover what the house draws above it. With **Import peak
 shaving** the plans only count on the energy above its state of charge
 threshold: below it the batteries cover peaks only. The plan then reaches the last known price (at
 most 36 hours) and is computed in the background; until it is ready, the

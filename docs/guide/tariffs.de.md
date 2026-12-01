@@ -298,10 +298,27 @@ Entgelten negativ ist. Der eigene PV-Überschuss geht dabei vor. **Höchster
 Netzbezug beim Netzladen** (Summe aller Phasen, 0 = keine Grenze, z. B. für
 die vereinbarte Anschlussleistung; schützt keine einzelne Phase und nicht die
 Hauptsicherung) und die Bezugsgrenze von Bezugsspitzen abfangen begrenzen
-den Bezug; mit Leistungspreis bleibt er außerdem unter der bisherigen
-Monatsspitze (günstige Energie ist keinen höheren Leistungspreis für den
-ganzen Monat wert), und wo die Batterien ihre Energie für teurere Stunden
-aufheben, decken sie trotzdem, was das Haus darüber bezieht. Mit
+den Bezug. Mit Leistungspreis wählt SLEMS, wie weit der Bezug gehen darf:
+Unter der bisherigen Monatsspitze kostet er keinen Leistungspreis, darüber
+spart die günstige Energie jeden Tag Geld, die höhere Spitze kostet aber
+einmal den Leistungspreis des Monats. Mit **Monatsspitze für günstige
+Energie anheben** (standardmäßig an, nur mit Leistungspreis sichtbar; aus:
+nie über der Monatsspitze) vergleicht SLEMS den Plan unter der Monatsspitze
+mit fünf Plänen darüber, in Stufen dessen, was die Batterien zum Bezug
+beitragen können (15, 30, 50, 75 und 100 % ihrer Leistung, damit sie zu
+kleinen und großen Anlagen passen): Die erwartete
+Ersparnis pro Tag zählt für die Hälfte der verbleibenden Tage des Monats
+(eine Preisspanne wie heute kommt nicht jeden Tag), abzüglich des höheren
+Leistungspreises; eine höhere Grenze muss mindestens 1 € mehr bringen. Ist
+der Bezug einmal bis dorthin gegangen, ist das die Monatsspitze, und Bezug
+bis dorthin kostet nichts mehr zusätzlich. Gegen Monatsende lohnt es sich
+immer weniger. Die Kachel **Leistungsspitze diesen Monat** nennt die Grenze
+und den erwarteten Gewinn. Eine vereinbarte Anschlussleistung steht nicht im
+Tarif: Trage sie als **Höchster Netzbezug beim Netzladen** ein, die Grenze
+geht nie darüber (der Einstellungs-Assistent erinnert daran, solange dort 0
+steht). Dieselbe Grenze gilt, wo die Batterien ihre
+Energie für teurere Stunden aufheben: Sie decken trotzdem, was das Haus
+darüber bezieht. Mit
 **Bezugsspitzen abfangen** rechnen die Pläne nur mit der Energie über dessen
 Ladezustand-Schwelle: Darunter decken die Batterien nur Spitzen. Der Plan
 reicht dann bis zum letzten bekannten Preis (höchstens 36

@@ -1581,6 +1581,9 @@
       "price_control": {
         "name": "Price aware control"
       },
+      "price_raise_peak": {
+        "name": "Raise the month's peak for cheap energy"
+      },
       "grid_charge": {
         "name": "Charge batteries from the grid"
       },

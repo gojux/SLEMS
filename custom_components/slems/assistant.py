@@ -355,6 +355,14 @@ def notes(ctx: Context) -> list[Note]:
             Note("price_spread", {"saving": seen.price_saving, "months": seen.price_months}, key="price_control")
         )
     result.extend(Note("goal_no_export", key=key) for key in _goal_export_blocked(ctx))
+    settings = ctx.settings
+    # Charging from the grid with a power price goes up to a limit SLEMS
+    # chooses; an agreed connection power is not in the tariff.
+    charges = (settings.peak_shaving and settings.peak_grid_charge) or (
+        settings.price_control and settings.grid_charge and settings.price_raise_peak and ctx.tariff.import_market
+    )
+    if ctx.tariff.power_priced and charges and not settings.grid_import_max_w:
+        result.append(Note("import_max_unset", key="grid_import_max"))
     return result
 
 
@@ -573,10 +581,16 @@ def _goal_values(ctx: Context) -> list[tuple[str, bool | float]]:
             values.append(("grid_friendly_charging", True))
         if tariff.power_priced:
             values.append(("peak_shaving", True))
+            if tariff.import_market:
+                # A higher peak where the cheap energy pays for it.
+                values.append(("price_raise_peak", True))
         return values
     if goal == "grid":
         # Feeding in at night empties the batteries for the noon peak.
         values = [("grid_friendly_charging", True), ("peak_shaving", True)]
+        if tariff.power_priced:
+            # The grid wants low peaks, whatever the energy costs.
+            values.append(("price_raise_peak", False))
         if may_export:
             values += [("night_discharge", True), ("night_reserve_coverage", 90.0)]
         return values

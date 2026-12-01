@@ -37,6 +37,7 @@ SETTING_SWITCHES: dict[str, str] = {
     "battery_priority_auto": "battery_priority_auto",
     "regular_full_charge": "regular_full_charge",
     "price_control": "price_control",
+    "price_raise_peak": "price_raise_peak",
     "grid_charge": "grid_charge",
     "battery_export": "battery_export",
 }

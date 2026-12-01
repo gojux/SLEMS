@@ -87,6 +87,7 @@ def interval_limits(
     spare_wh: float,
     max_discharge_w: float,
     cushion_wh: float,
+    raised_w: float = 0.0,
 ) -> tuple[float, float]:
     """Import limit of peak shaving and import limit of the charging for peak
     shaving for the control now.
@@ -101,7 +102,9 @@ def interval_limits(
     is left of the budget over the time left, so charging goes on with less
     after a run of the heat pump in the same interval. A short peak above
     this month's peak is held (see PeakState.hold_w), but not in an interval
-    the plan charges above the month's peak in.
+    the plan charges above the month's peak in, nor while the price plan acts
+    with an import limit above it (``raised_w``, see
+    grid_charge.choose_import_limit).
     """
     if month is None:
         return limit_w, charge_limit_w
@@ -109,7 +112,7 @@ def interval_limits(
     if not peak_shaving:
         return limit_w, charge_limit_w
     control_w = month.allowed_w(limit_w)
-    planned_above = charge_w > 0 and charge_limit_w > month.limit_w
+    planned_above = (charge_w > 0 and charge_limit_w > month.limit_w) or raised_w > month.limit_w
     if not planned_above:
         hold = month.hold_w(import_w, spare_wh, max_discharge_w, cushion_wh)
         if hold is not None:
