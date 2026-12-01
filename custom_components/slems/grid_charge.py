@@ -37,7 +37,7 @@ projection works with hours and gets the plan summed up per hour
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 import math
@@ -54,11 +54,16 @@ MIN_STEP_WH = 25.0
 EARLY_CT = 0.01
 # Import limits above this month's peak tried with a power price (shares of
 # the batteries' power above it, closer together at the low end where the
-# gain changes most), the share of the days left today's saving counts for,
-# and what a higher limit must gain at least (currency); see choose_import_limit.
+# gain changes most), the share of the days left today's saving counts for
+# while it cannot be learned from the prices, and what a higher limit must
+# gain at least (currency); see choose_import_limit.
 RAISE_SHARES = (0.15, 0.3, 0.5, 0.75, 1.0)
 RAISE_DAY_SHARE = 0.5
 RAISE_MIN_GAIN = 1.0
+# Days of prices the share of the days is learned from, and how many of them
+# it needs (see raise_day_share).
+RAISE_HISTORY_DAYS = 28
+RAISE_MIN_HISTORY_DAYS = 14
 
 
 @dataclass(frozen=True)
@@ -484,6 +489,38 @@ def plan_grid_charge(
     )
 
 
+def day_value(prices: Sequence[float], efficiency: float, cost_ct: float) -> float:
+    """What a kWh from the batteries gains on a day with these import prices
+    (ct): charged in the cheapest sixth of its periods and used in the most
+    expensive sixth, after both conversion losses and ``cost_ct`` (wear,
+    minimum gain); 0 on a day whose spread does not cover them."""
+    if not prices:
+        return 0.0
+    ordered = sorted(prices)
+    count = max(1, len(ordered) // 6)
+    low = sum(ordered[:count]) / count
+    high = sum(ordered[-count:]) / count
+    return max(0.0, high - low / (efficiency or 1.0) ** 2 - cost_ct)
+
+
+def raise_day_share(
+    history: Sequence[Sequence[float]], today: Sequence[float], efficiency: float, cost_ct: float
+) -> float:
+    """Share of the days left today's saving counts for (see choose_import_limit).
+
+    Learned from the prices of the last days: what a day gains on average
+    (``day_value``) against what today gains, at most 1. An unusually good
+    day counts for little, a usual one for nearly all. With fewer than
+    ``RAISE_MIN_HISTORY_DAYS`` days of prices, or nothing to gain today:
+    ``RAISE_DAY_SHARE``.
+    """
+    now = day_value(today, efficiency, cost_ct)
+    if len(history) < RAISE_MIN_HISTORY_DAYS or now <= 0:
+        return RAISE_DAY_SHARE
+    usual = sum(day_value(day, efficiency, cost_ct) for day in history) / len(history)
+    return min(1.0, usual / now)
+
+
 def choose_import_limit(
     plan_for: Callable[[float], GridChargePlan | None],
     now: datetime,
@@ -492,6 +529,7 @@ def choose_import_limit(
     extra_cost: Callable[[float], float],
     days_left: float,
     span_w: float,
+    day_share: float = RAISE_DAY_SHARE,
 ) -> GridChargePlan | None:
     """The price plan with the import limit that pays best over the rest of the month.
 
@@ -501,9 +539,9 @@ def choose_import_limit(
     ``RAISE_SHARES`` of ``span_w`` above it (what the batteries can add to or
     take off the import, so the steps fit small and large plants), up to
     ``highest_w``. Each plan's expected
-    saving, per day, counts for ``RAISE_DAY_SHARE`` of the days left (the
-    price spread of today does not come every day); a higher limit must gain
-    ``RAISE_MIN_GAIN`` more than staying below the peak.
+    saving, per day, counts for ``day_share`` of the days left (the price
+    spread of today does not come every day, see raise_day_share); a higher
+    limit must gain ``RAISE_MIN_GAIN`` more than staying below the peak.
 
     ``plan_for``: the plan for an import limit (W); ``extra_cost``: power
     price of the month for importing up to a limit, less what the month costs
@@ -518,13 +556,13 @@ def choose_import_limit(
 
     base = plan_for(month_peak_w)
     best, best_gain = base, 0.0
-    base_value = per_day(base) * days_left * RAISE_DAY_SHARE
+    base_value = per_day(base) * days_left * day_share
     for share in RAISE_SHARES:
         limit = min(month_peak_w + share * span_w, highest_w)
         if limit <= month_peak_w + 1:
             break
         plan = plan_for(limit)
-        gain = per_day(plan) * days_left * RAISE_DAY_SHARE - extra_cost(limit) - base_value
+        gain = per_day(plan) * days_left * day_share - extra_cost(limit) - base_value
         if plan is not None and gain > max(best_gain, RAISE_MIN_GAIN):
             best, best_gain = replace(plan, raised_limit_w=limit, raised_gain=gain), gain
         if limit >= highest_w:

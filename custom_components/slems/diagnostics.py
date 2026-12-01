@@ -76,6 +76,11 @@ def _peak_shaving(coordinator: SlemsCoordinator) -> dict:
         "economic": _plain(economic),
         "charge_w": _plain(data.peak_charge) if data else None,
         "charge_limit_w": _plain(data.peak_charge_limit_w) if data else None,
+        # Price plan above this month's peak (see grid_charge.choose_import_limit):
+        # the share of the days left a day's saving counts for, and the
+        # choice of the running quarter hour (limit W, expected gain).
+        "raise_day_share": coordinator._raise_share[1] if coordinator._raise_share else None,
+        "raise_choice": list(coordinator._raise_choice[1:]) if coordinator._raise_choice else None,
     }
 
 

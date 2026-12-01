@@ -307,9 +307,12 @@ nie über der Monatsspitze) vergleicht SLEMS den Plan unter der Monatsspitze
 mit fünf Plänen darüber, in Stufen dessen, was die Batterien zum Bezug
 beitragen können (15, 30, 50, 75 und 100 % ihrer Leistung, damit sie zu
 kleinen und großen Anlagen passen): Die erwartete
-Ersparnis pro Tag zählt für die Hälfte der verbleibenden Tage des Monats
-(eine Preisspanne wie heute kommt nicht jeden Tag), abzüglich des höheren
-Leistungspreises; eine höhere Grenze muss mindestens 1 € mehr bringen. Ist
+Ersparnis pro Tag zählt für einen Anteil der verbleibenden Tage des Monats,
+abzüglich des höheren Leistungspreises. Den Anteil lernt SLEMS aus den
+Bezugspreisen der letzten 28 Tage: was ein Tag im Mittel bringt gegen das,
+was heute bringt, höchstens alle Tage; ein außergewöhnlich guter Tag zählt
+also wenig (die Hälfte der Tage, solange weniger als 14 Tage Preise da
+sind). Eine höhere Grenze muss mindestens 1 € mehr bringen. Ist
 der Bezug einmal bis dorthin gegangen, ist das die Monatsspitze, und Bezug
 bis dorthin kostet nichts mehr zusätzlich. Gegen Monatsende lohnt es sich
 immer weniger. Die Kachel **Leistungsspitze diesen Monat** nennt die Grenze

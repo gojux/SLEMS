@@ -158,6 +158,29 @@ def test_import_limit_above_the_months_peak_only_where_it_pays() -> None:
     assert asked == pytest.approx([2200, 2875, 3550])
 
 
+def test_share_of_the_days_is_learned_from_the_prices() -> None:
+    from custom_components.slems.grid_charge import RAISE_DAY_SHARE, day_value, raise_day_share
+
+    flat = [30.0] * 24
+    spread = [20.0] * 4 + [30.0] * 16 + [45.0] * 4
+    # 45 ct against 20 ct after the losses of both ways (90 % each), less 3 ct of wear and minimum gain.
+    assert day_value(spread, 0.9, 3.0) == pytest.approx(45 - 20 / 0.81 - 3)
+    # A flat day gains nothing.
+    assert day_value(flat, 0.9, 3.0) == 0
+    # Half of the last days were like today: its saving counts for half of the days left.
+    assert raise_day_share([spread] * 10 + [flat] * 10, spread, 0.9, 3.0) == pytest.approx(0.5)
+    # A day like every other: for all of them; never more than that on a weak day.
+    assert raise_day_share([spread] * 20, spread, 0.9, 3.0) == pytest.approx(1.0)
+    weak = [25.0] * 4 + [30.0] * 16 + [40.0] * 4
+    assert raise_day_share([spread] * 20, weak, 0.9, 3.0) == 1.0
+    # An unusually good day counts for little.
+    wide = [10.0] * 4 + [30.0] * 16 + [80.0] * 4
+    assert raise_day_share([spread] * 20, wide, 0.9, 3.0) < 0.35
+    # Too few days of prices, or nothing to gain today: the default.
+    assert raise_day_share([spread] * 5, spread, 0.9, 3.0) == RAISE_DAY_SHARE
+    assert raise_day_share([spread] * 20, flat, 0.9, 3.0) == RAISE_DAY_SHARE
+
+
 def test_decision_of_a_quarter_hour_is_kept() -> None:
     from custom_components.slems.grid_charge import QuarterDecision
 

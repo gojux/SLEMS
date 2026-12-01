@@ -285,9 +285,11 @@ default, shown only with a power price; off: never above this month's peak)
 SLEMS compares the plan below this month's peak with five plans above it, in
 steps of what the batteries can add to the import (15, 30, 50, 75 and 100 %
 of their power, so they fit small and large plants): the expected saving per
-day counts for
-half of the days left in the month (a price spread like today's does not come
-every day), less the higher power price; a higher limit must gain at least 1 €
+day counts for a share of the days left in the month, less the higher power
+price. The share is learned from the import prices of the last 28 days: what
+a day gains on average against what today gains, at most all of the days, so
+an unusually good day counts for little (half of the days while fewer than 14
+days of prices are there). A higher limit must gain at least 1 €
 more. Once the import went up to it, that is the month's peak, and importing
 up to it costs nothing more. Towards the end of the month it pays less and
 less. The tile **Peak power this month** names the limit and the expected

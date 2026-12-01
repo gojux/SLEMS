@@ -267,7 +267,10 @@ from .grid_charge import (
     PlanChanges,
     PlanTiming,
     QuarterDecision,
+    RAISE_DAY_SHARE,
+    RAISE_HISTORY_DAYS,
     choose_import_limit,
+    raise_day_share,
     price_decision,
     plan_grid_charge,
     slot_start,
@@ -1050,6 +1053,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.grid_charge_timing = PlanTiming()
         self.plan_changes = PlanChanges()
         self._price_decision = QuarterDecision()
+        # The import limit above this month's peak chosen for the running
+        # quarter hour: (what it rests on, limit or None, expected gain); see _grid_charge.
+        self._raise_choice: tuple[tuple, float | None, float | None] | None = None
+        # Share of the days left a day's saving counts for: (day and prices it
+        # was learned from, share); see _raise_day_share.
+        self._raise_share: tuple[tuple, float] | None = None
         # Last tariff comparison for the dashboard: (monotonic time, result).
         self.tariff_comparison_cache: tuple[float, tuple, dict] | None = None
         # Last comparison with the simulation's hardware: (monotonic time, request key, result).
@@ -4533,11 +4542,35 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 billed = max(peak.billed_kw, price.base.billed_kw((limit_w + POWER_BUFFER_W) / 1000))
                 return price.cost(billed) - peak.cost
 
-            # Up to what charging at full power adds to the import.
-            plan_args = partial(
-                choose_import_limit, plan_for, wall_now, peak.limit_w, import_limit, extra_cost, days_left,
-                max(grid_power, battery.max_discharge_w),
+            day_share = self._raise_day_share(
+                local_now, tariff, charge_battery.efficiency, wear + settings.price_min_gain_ct
             )
+            month_peak_w = peak.limit_w
+            # The limits are compared once per quarter hour (several plans);
+            # in between only the plan with the chosen limit is made again.
+            choice_key = (
+                slot_start(local_now), round(month_peak_w), round(peak.billed_kw, 2), int(days_left),
+                self.market_prices.last_update, settings.price_min_gain_ct, settings.grid_charge,
+                settings.battery_export, import_limit, floor_wh, round(day_share, 2),
+            )
+            kept = self._raise_choice if background and tariff is None else None
+
+            def chosen() -> GridChargePlan | None:
+                if kept is not None and kept[0] == choice_key:
+                    plan = plan_for(kept[1] or month_peak_w)
+                    return replace(plan, raised_limit_w=kept[1], raised_gain=kept[2]) if plan and kept[1] else plan
+                # Up to what the batteries add to or take off the import.
+                plan = choose_import_limit(
+                    plan_for, wall_now, month_peak_w, import_limit, extra_cost, days_left,
+                    max(grid_power, battery.max_discharge_w), day_share,
+                )
+                if background and tariff is None:
+                    self._raise_choice = (
+                        choice_key, plan.raised_limit_w if plan else None, plan.raised_gain if plan else None
+                    )
+                return plan
+
+            plan_args = chosen
         if not background:
             started = time.perf_counter()
             plan = plan_args()
@@ -4550,6 +4583,43 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 self.hass, self._async_grid_charge(key, plan_args, len(nets)), "slems price plan"
             )
         return self._grid_charge_last
+
+    def _raise_day_share(
+        self, local_now: datetime, tariff: Tariff | None, efficiency: float, cost_ct: float
+    ) -> float:
+        """Share of the days left today's saving of the price plan counts for,
+        learned from the import prices of the last days (see
+        grid_charge.raise_day_share); kept per day and price update. ``tariff``:
+        instead of the current one (the simulation), not kept."""
+        key = (local_now.date(), self.market_prices.last_update, round(efficiency, 3), round(cost_ct, 2))
+        if tariff is None and self._raise_share is not None and self._raise_share[0] == key:
+            return self._raise_share[1]
+        current = tariff
+        if current is None:
+            current = next(iter(configured_tariffs(self.config_entry).values()), None)
+        if current is None:
+            return RAISE_DAY_SHARE
+        today = dt_util.start_of_local_day(local_now)
+        prices = period_import_prices(
+            current, self.market_prices, today - timedelta(days=RAISE_HISTORY_DAYS), today + timedelta(days=1),
+            period=timedelta(hours=1),
+        )
+        days: dict[date, list[float]] = {}
+        incomplete: set[date] = set()
+        for start, value in prices.items():
+            if value is None:
+                incomplete.add(start.date())
+            else:
+                days.setdefault(start.date(), []).append(value)
+        share = raise_day_share(
+            [values for day, values in days.items() if day != today.date() and day not in incomplete],
+            days.get(today.date(), []) if today.date() not in incomplete else [],
+            efficiency,
+            cost_ct,
+        )
+        if tariff is None:
+            self._raise_share = (key, share)
+        return share
 
     def _peak_charge(
         self,
