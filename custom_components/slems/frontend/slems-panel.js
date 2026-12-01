@@ -643,7 +643,9 @@ const STRINGS = {
     peakHour: "Running hour: ⌀ {mean} kW",
     peakNotCounted: "Now outside the time window of the power price: does not count",
     peakAllowed: "rest at most ⌀ {kw} kW",
-    peakRaised: "Price aware control imports up to {kw} kW: expected to save {gain} this month after the higher power price",
+    peakRaised: "Price aware control imports up to {kw} kW now: expected to save {gain} this month after the higher power price",
+    peakRaisedPlanned:
+      "Price aware control plans to import up to {kw} kW from {time}: expected to save {gain} this month after the higher power price",
     settingHints: {
       operating_mode:
         "**Off**: SLEMS plans and controls nothing. **Observe only**: forecasts and plans are calculated and shown, but nothing is sent to batteries or consumers, e.g. to try SLEMS next to an existing battery integration. **Active**: SLEMS controls batteries and consumers according to the plan. When switching away from **Active**, the batteries follow their own logic again.",
@@ -1547,7 +1549,9 @@ const STRINGS = {
     peakHour: "Laufende Stunde: ⌀ {mean} kW",
     peakNotCounted: "Jetzt außerhalb des Zeitfensters des Leistungspreises: zählt nicht",
     peakAllowed: "Rest höchstens ⌀ {kw} kW",
-    peakRaised: "Preisbewusste Steuerung bezieht bis {kw} kW: spart diesen Monat voraussichtlich {gain} nach dem höheren Leistungspreis",
+    peakRaised: "Preisbewusste Steuerung bezieht jetzt bis {kw} kW: spart diesen Monat voraussichtlich {gain} nach dem höheren Leistungspreis",
+    peakRaisedPlanned:
+      "Preisbewusste Steuerung plant ab {time} bis {kw} kW Bezug: spart diesen Monat voraussichtlich {gain} nach dem höheren Leistungspreis",
     settingHints: {
       operating_mode:
         "**Aus**: SLEMS plant und steuert nichts. **Nur beobachten**: Prognosen und Pläne werden berechnet und angezeigt, aber nichts wird an Batterien oder Verbraucher gesendet, z. B. zum Ausprobieren neben einer bestehenden Batterie-Integration. **Aktiv**: SLEMS steuert Batterien und Verbraucher nach dem Plan. Beim Wechsel weg von **Aktiv** folgen die Batterien wieder ihrer eigenen Logik.",
@@ -2603,6 +2607,17 @@ class SlemsPanel extends HTMLElement {
     // (the free power is searched in steps, so it may lie a few W beside the peak).
     const free = kw(a.free_kw ?? billed);
     const beyondPeak = Math.abs((a.free_kw ?? billed) - (a.measured_kw ?? 0)) > 0.011;
+    // The plan for an import above the peak: named as running only in a period it acts in,
+    // otherwise with the time it starts (it looks up to 36 hours ahead).
+    const raisedNow = a.raised_from && new Date(a.raised_from).getTime() <= Date.now();
+    const raisedDay = a.raised_from && day(a.raised_from) !== day(new Date().toISOString()) ? `${day(a.raised_from)} ` : "";
+    const raisedLine =
+      a.raised_limit_kw === null || a.raised_limit_kw === undefined || !a.raised_from
+        ? null
+        : (raisedNow ? t.peakRaised : t.peakRaisedPlanned)
+            .replace("{kw}", kw(a.raised_limit_kw))
+            .replace("{gain}", money.format(a.raised_gain ?? 0))
+            .replace("{time}", `${raisedDay}${this._time(a.raised_from)}`);
     const lines = [
       a.peak_start && a.measured_kw > (a.min_kw ?? 0)
         ? t.peakHighest.replace("{kw}", kw(a.measured_kw)).replace("{time}", `${day(a.peak_start)} ${this._time(a.peak_start)}`)
@@ -2612,9 +2627,7 @@ class SlemsPanel extends HTMLElement {
       a.allowed_w === null || a.allowed_w === undefined
         ? running
         : `${running} · ${t.peakAllowed.replace("{kw}", kw(a.allowed_w / 1000))}`,
-      a.raised_limit_kw === null || a.raised_limit_kw === undefined
-        ? null
-        : t.peakRaised.replace("{kw}", kw(a.raised_limit_kw)).replace("{gain}", money.format(a.raised_gain ?? 0)),
+      raisedLine,
     ];
     const hint = t.tileHints.power_peak;
     const info = `<button class="info" data-action="toggle-hint" data-key="power_peak" title="${escapeHtml(hintPlain(hint))}" aria-label="${escapeHtml(hintPlain(hint))}"><ha-icon icon="mdi:information-outline"></ha-icon></button>`;

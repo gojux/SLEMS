@@ -413,3 +413,20 @@ def test_surplus_hours_are_part_of_the_plan() -> None:
     charged = sum(plan.charge_w.values())
     assert 0 < charged < 7 * 500 / 0.95**2
     assert all(10 <= hour.hour < 15 for hour in plan.charge_w)
+
+
+def test_the_plan_names_from_when_it_acts() -> None:
+    """The tile says "imports now" only in a period the plan charges or keeps
+    the energy in, otherwise from when (the plan looks far ahead)."""
+    from custom_components.slems.grid_charge import GridChargePlan
+
+    start = night()
+    plan = GridChargePlan(
+        {start + 2 * HOUR: 800.0, start + 3 * HOUR: 0.0}, {start + 5 * HOUR: 0.0}, start + timedelta(days=1), 10.0
+    )
+    assert plan.acts_from(start) == start + 2 * HOUR
+    # Within the period it acts in: its start, so it acts now.
+    assert plan.acts_from(start + 2 * HOUR + timedelta(minutes=7)) == start + 2 * HOUR
+    # A period without charge power does not count, keeping the energy does.
+    assert plan.acts_from(start + 2 * HOUR + QUARTER) == start + 5 * HOUR
+    assert plan.acts_from(start + 6 * HOUR) is None

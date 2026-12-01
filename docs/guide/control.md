@@ -434,9 +434,9 @@ wear). It pays when the peak drops by more than a little over 1 kW.
   price) shows the power billed so far, when the highest quarter hour was,
   up to which power a quarter hour costs nothing more, the extra cost of the
   month above the minimum power and the running quarter hour with the import
-  still allowed for its rest. When the price aware control imports above the
-  month's peak on purpose (see [Tariffs](tariffs.md)), it names the limit and
-  the expected gain.
+  still allowed for its rest. When the price aware control plans an import
+  above the month's peak on purpose (see [Tariffs](tariffs.md)), it names the
+  limit, the expected gain and from when the plan acts.
 - The **tariff comparison** estimates per month for tariffs with a power
   price what peak shaving would have saved and at which limit, from the
   recorded quarter hours (the lowest limit the batteries could have held with

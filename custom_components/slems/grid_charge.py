@@ -127,6 +127,17 @@ class GridChargePlan:
     def limit_w(self, moment: datetime) -> float | None:
         return self.limits_w.get(slot_start(moment, self.period))
 
+    def acts_from(self, moment: datetime) -> datetime | None:
+        """Start of the first period from ``moment`` on in which the plan charges
+        from the grid or keeps the energy (None: in none)."""
+        first = slot_start(moment, self.period)
+        starts = [
+            start
+            for start in (*(s for s, power in self.charge_w.items() if power > 0), *self.limits_w)
+            if start >= first
+        ]
+        return min(starts, default=None)
+
     def charge_cap_at(self, moment: datetime) -> float | None:
         return self.charge_caps_w.get(slot_start(moment, self.period))
 

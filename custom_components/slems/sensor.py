@@ -130,12 +130,15 @@ def _power_peak_attributes(snapshot: SystemSnapshot, coordinator: SlemsCoordinat
         return {}
     plan = snapshot.grid_charge
     raised = plan is not None and plan.raised_limit_w is not None
+    raised_from = plan.acts_from(dt_util.now()) if raised else None
     return {
         # The price plan imports above this month's peak on purpose (see
-        # grid_charge.choose_import_limit): up to this power, and what that is
-        # expected to gain until the end of the month.
+        # grid_charge.choose_import_limit): up to this power, what that is
+        # expected to gain until the end of the month, and from when the plan
+        # acts (the running period: it does now; None: in no period left).
         "raised_limit_kw": round(plan.raised_limit_w / 1000, 2) if raised else None,
         "raised_gain": round(plan.raised_gain or 0.0, 2) if raised else None,
+        "raised_from": raised_from.isoformat() if raised_from else None,
         "measured_kw": round(peak.measured_kw, 2),
         "peak_start": peak.peak_start.isoformat() if peak.peak_start else None,
         "min_kw": peak.min_kw,
