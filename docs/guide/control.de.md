@@ -370,6 +370,13 @@ wäre sie erreicht, tagsüber für den kommenden Abend und die Nacht.
   Mindestleistung, aufgerundet wie im Tarif, minus 200 W Puffer gegen die
   Abweichung zwischen deinem Zähler und dem Smart Meter des Netzbetreibers).
   Weniger Bezug spart bis Monatsende nichts.
+- **Kurze Spitzen über der Monatsspitze**: Braucht der Rest der
+  Viertelstunde beim Bezug von jetzt höchstens ein Viertel des Polsters,
+  reicht die Entladeleistung und bleibt mindestens die Hälfte des Polsters,
+  halten die Batterien die bisherige Monatsspitze statt der Grenze (auch die
+  Mindestleistung). Beispiel: Die Wärmepumpe zieht 4 Minuten 3,1 kW bei einer
+  Monatsspitze von 2 kW: etwa 75 Wh aus den Batterien statt des
+  Leistungspreises einer Spitze von 2,2 kW für den ganzen Monat.
 - **Zeitfenster**: Hat der Leistungspreis eines, zählen Viertelstunden
   außerhalb nicht; die Batterien heben ihre Energie für das Fenster auf.
 - **Verbraucher treten zurück**: Können die Batterien den Bezug über der
@@ -400,8 +407,13 @@ der Prognose und beim Laden selbst:
 Der Plan kommt aus der Stundenprognose; braucht das Haus weniger, laden die
 Batterien mit dem ganzen Platz unter der bisherigen Monatsspitze, solange
 Energie fehlt (mit dynamischem Tarif nur, wenn es nicht teurer ist als
-geplant), und der Plan braucht danach weniger. Ein PV-Überschuss davor zählt
-mit. Die Energie für Spitzen
+geplant), und der Plan braucht danach weniger. Der Bezug bleibt im Budget
+der laufenden Viertelstunde, nicht nur unter der Leistung von jetzt: Nach
+einem Lauf der Wärmepumpe in derselben Viertelstunde laden die Batterien
+weniger. Das Laden startet, sobald 1 % der Kapazität (mindestens 100 Wh)
+fehlt, und geht dann bis zur Schwelle; solange in der laufenden
+Viertelstunde eine Spitze erwartet wird, lädt nichts über die Monatsspitze.
+Ein PV-Überschuss davor zählt mit. Die Energie für Spitzen
 muss dann nur bis zum Ende des nächsten Spitzenblocks reichen (zwei Stunden
 ohne erwartete Spitze beenden ihn) statt bis zum Nachladen durch PV. Die
 Strategie zeigt dann **Spitzenabfang: Netzladen**.

@@ -350,6 +350,13 @@ reached, during the day for the coming evening and night.
   rounded up as in the tariff, minus a 200 W buffer against the difference
   between your meter and the grid operator's smart meter). A lower import
   saves nothing until the month ends.
+- **Short peaks above this month's peak**: when the rest of the quarter hour
+  at the import now needs at most a quarter of the cushion, within the
+  discharge power, and at least half the cushion stays, the batteries keep
+  this month's peak instead of the limit (also the minimum power). Example:
+  the heat pump draws 3.1 kW for 4 minutes at a month's peak of 2 kW: about
+  75 Wh from the batteries instead of the power price of a 2.2 kW peak for
+  the whole month.
 - **Time window**: if the power price has one, quarter hours outside it do
   not count; the batteries keep their energy for the window.
 - **Consumers give way**: when the batteries cannot cover the import above
@@ -379,7 +386,12 @@ power counts as one), in the forecast and while charging:
 The plan comes from the hourly forecast; when the house draws less, the
 batteries charge with all the room below this month's peak as long as energy
 is missing (with a dynamic tariff only at no higher price than planned), and
-the plan then needs less later. A PV surplus before counts. The energy for
+the plan then needs less later. The import stays within the budget of the
+running quarter hour, not only below the power now: after a heat pump run in
+the same quarter hour the batteries charge less. Charging starts once 1 % of
+the capacity (at least 100 Wh) is missing and then goes on up to the
+threshold; while a peak is expected in the running quarter hour nothing is
+charged above this month's peak. A PV surplus before counts. The energy for
 peaks then only has to last until the end of the next block of peaks (two
 hours without an expected peak end it) instead of until PV refills the
 batteries. The strategy then shows **Peak shaving: charging from the grid**.

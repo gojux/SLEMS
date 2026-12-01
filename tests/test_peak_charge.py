@@ -6,7 +6,12 @@ import pytest
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.slems.peak_charge import eager_quarters, plan_peak_charge, staged_peak_charge
+from custom_components.slems.peak_charge import (
+    charge_hysteresis_wh,
+    eager_quarters,
+    plan_peak_charge,
+    staged_peak_charge,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -127,3 +132,9 @@ def test_only_the_bad_day_raises_the_months_peak() -> None:
     # None: all of it may.
     plan, _ = charge(None)
     assert sum(plan.values()) / 4 == pytest.approx(2400)
+
+
+def test_charge_hysteresis() -> None:
+    # 1 % of the capacity, at least 100 Wh.
+    assert charge_hysteresis_wh(15360) == pytest.approx(153.6)
+    assert charge_hysteresis_wh(5000) == pytest.approx(100)

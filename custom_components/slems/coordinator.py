@@ -275,7 +275,7 @@ from .price_savings import PriceSavings
 from .price_hold import PriceHold, cheapest_start, plan_price_hold
 from .tariff import Role, Side, Tariff, Unit
 from .tariff_comparison import configured_tariffs
-from .peak_charge import eager_quarters, staged_peak_charge
+from .peak_charge import charge_hysteresis_wh, eager_quarters, staged_peak_charge
 from .peak_shaving import (
     EconomicLimit,
     PeakProfile,
@@ -1018,6 +1018,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self._economic_cache: tuple[tuple, EconomicLimit] | None = None
         # Whether charging for peak shaving was planned last time (logged on a change).
         self._peak_charge_planned = False
+        # Charging for peak shaving started (more than the hysteresis was
+        # missing) and goes on until the threshold (see peak_charge).
+        self._peak_charge_active = False
         # Configuration the setup depends on (see __init__._setup_key).
         self.setup_key: str | None = None
         # Price plans of the last inputs (real and simulated) -> (monotonic expiry, plan).
@@ -3484,6 +3487,23 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         month = self.peak_state()
         peak = month if settings.peak_shaving else None
         control_limit_w = peak.allowed_w(peak_limit_w) if peak is not None else peak_limit_w
+        if month is not None:
+            # Charging from the grid stays within the budget of the running
+            # interval, not only below the power now.
+            peak_charge_limit_w = min(peak_charge_limit_w, month.allowed_w(peak_charge_limit_w))
+        planned_above = peak_charge_w > 0 and month is not None and peak_charge_limit_w > month.limit_w
+        if peak is not None and battery is not None and not planned_above:
+            # A short peak above this month's peak is cheaper to cover than to pay
+            # for the whole month (see PeakState.hold_w).
+            hold = peak.hold_w(
+                snapshot.grid_without_batteries_filtered_w or 0.0,
+                max(0.0, battery.soc_pct - battery.min_soc_pct) / 100 * battery.capacity_wh
+                * (battery.charge_efficiency or 1.0),
+                battery.max_discharge_w,
+                peak_cushion_wh(battery.max_discharge_w, peak.interval_s),
+            )
+            if hold is not None:
+                control_limit_w = min(control_limit_w, hold)
         snapshot.peak_shaving_allowed_w = control_limit_w if peak is not None else None
         allocation = allocate(
             snapshot.available_power_w,
@@ -3514,7 +3534,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             peak_charge_w=peak_charge_w,
             protect_charge_w=protect_charge_w,
             peak_charge_limit_w=peak_charge_limit_w,
-            grid_charge_limit_w=month.limit_w if month is not None else math.inf,
+            grid_charge_limit_w=month.allowed_w(month.limit_w) if month is not None else math.inf,
         )
         # Resting consumers draw nothing: the batteries take their allocation.
         # Counted at their command (controller cycle), that command is not in
@@ -4499,6 +4519,16 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         efficiency = battery.charge_efficiency or 1.0
         capacity = battery.capacity_wh / 100
         missing = max(0.0, (threshold_pct - battery.soc_pct) * capacity)
+        # Starts once more than the hysteresis is missing, then charges up to
+        # the threshold: a battery a few Wh below it would otherwise swing
+        # between charging and covering the house.
+        active = missing > charge_hysteresis_wh(battery.capacity_wh) or (
+            tariff is None and self._peak_charge_active and missing > 0
+        )
+        if tariff is None:
+            self._peak_charge_active = active
+        if not active:
+            missing = 0.0
         # Above the minimum the cushion, then the bad day, then the rest of the worst day.
         cushion_top = battery.min_soc_pct * capacity + (
             peak_cushion_wh(battery.max_discharge_w, peak.interval_s) / efficiency if cushion else 0.0
@@ -4513,6 +4543,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             if expected_pct is None
             else max(0.0, cushion_top + expected_pct * capacity - max(stored, cushion_top) - surplus)
         )
+        if bad_deadline <= first + QUARTER:
+            # The peak is expected now: charging above the month's peak would add to it.
+            above_wh = 0.0
         # Batteries with own PV and without an input do not charge from the grid.
         own = self._own_pv_batteries(self.data, wall_now) if self.data is not None else []
         charge_w = max(0.0, battery.max_charge_w - sum(b.max_charge_w for b in own))

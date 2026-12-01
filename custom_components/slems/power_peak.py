@@ -31,6 +31,10 @@ from .tariff import Side, Tariff, TariffItem, Unit
 
 BUFFER_W = 200.0
 MIN_REST_S = 120.0
+# Keeping this month's peak (see PeakState.hold_w): at most this share of the
+# cushion per interval, and at least this share of it stays.
+HOLD_CUSHION_SHARE = 0.25
+KEEP_CUSHION_SHARE = 0.5
 # Resolution of the search for the free interval mean (kW).
 FREE_RESOLUTION_KW = 0.005
 
@@ -126,6 +130,35 @@ class PeakState:
         budget_wh = limit_w * self.interval_s / 3600
         rest_s = max(self.interval_s - self.elapsed_s, MIN_REST_S)
         return max(0.0, (budget_wh - self.imported_wh) * 3600 / rest_s)
+
+    def hold_w(self, import_w: float, spare_wh: float, max_discharge_w: float, cushion_wh: float) -> float | None:
+        """Import allowed for the rest of the running interval to keep this
+        month's peak (``limit_w``), if that takes little battery energy; None
+        otherwise (the limit of peak shaving applies).
+
+        ``import_w``: import without the batteries now, ``spare_wh``: what the
+        batteries can deliver above their minimum, ``cushion_wh``: the cushion
+        for an unexpected peak (see peak_shaving.cushion_wh). Little is: the
+        rest of the interval at the import now needs at most
+        ``HOLD_CUSHION_SHARE`` of the cushion, within the discharge power, and
+        at least ``KEEP_CUSHION_SHARE`` of it stays. A peak of a few minutes
+        then costs a few Wh instead of the power price of a higher peak for the
+        whole month.
+        """
+        if not self.counted:
+            return None
+        allowed = self.allowed_w(self.limit_w)
+        excess = import_w - allowed
+        if excess <= 0:
+            return allowed
+        needed_wh = excess * max(self.interval_s - self.elapsed_s, MIN_REST_S) / 3600
+        if (
+            excess > max_discharge_w
+            or needed_wh > HOLD_CUSHION_SHARE * cushion_wh
+            or spare_wh - needed_wh < KEEP_CUSHION_SHARE * cushion_wh
+        ):
+            return None
+        return allowed
 
     def running(self, quarters: GridQuarters, now: float) -> PeakState:
         """With the import of the running interval until ``now`` (same interval)."""

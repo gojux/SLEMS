@@ -98,6 +98,26 @@ def test_budget_of_the_running_quarter_hour() -> None:
     assert late.allowed_w(2000) == pytest.approx(100 * 3600 / MIN_REST_S)
 
 
+def test_hold_this_months_peak_when_it_takes_little_energy() -> None:
+    price = power_price(tariff(), datetime(2026, 11, 10).date())
+    # The minimum (2 kW, limit 1.8 kW): 450 Wh budget; after 5 minutes 150 Wh imported,
+    # 300 Wh left for 10 minutes (1.8 kW).
+    state = peak_state(price, recorded((ts(10, 12), 150)), ts(10, 12, 5))
+    allowed = state.allowed_w(state.limit_w)
+    assert allowed == pytest.approx(1800, abs=10)
+    # Cushion 1.9 kWh: a quarter of it is 475 Wh.
+    # The house draws 3.1 kW: 1.3 kW × 10 minutes = 217 Wh: held.
+    assert state.hold_w(3100, 5000, 7500, 1900) == pytest.approx(allowed)
+    # Below the budget: held as well.
+    assert state.hold_w(1000, 5000, 7500, 1900) == pytest.approx(allowed)
+    # 5 kW: 533 Wh, more than a quarter of the cushion.
+    assert state.hold_w(5000, 5000, 7500, 1900) is None
+    # More than the discharge power.
+    assert state.hold_w(3100, 5000, 1000, 1900) is None
+    # Half the cushion must stay.
+    assert state.hold_w(3100, 1100, 7500, 1900) is None
+
+
 def test_only_the_time_window_of_the_power_price_counts() -> None:
     from datetime import time
 

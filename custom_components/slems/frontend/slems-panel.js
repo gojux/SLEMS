@@ -2588,11 +2588,13 @@ class SlemsPanel extends HTMLElement {
       a.interval_counted === false
         ? t.peakNotCounted
         : (a.interval_min === 60 ? t.peakHour : t.peakQuarter).replace("{mean}", kw(a.interval_mean_kw ?? 0));
+    // Free up to the peak itself unless the minimum or rounding up raise it: then it says nothing new.
+    const free = kw(a.free_kw ?? billed);
     const lines = [
       a.peak_start && a.measured_kw > (a.min_kw ?? 0)
         ? t.peakHighest.replace("{kw}", kw(a.measured_kw)).replace("{time}", `${day(a.peak_start)} ${this._time(a.peak_start)}`)
         : t.peakMinimum,
-      t.peakFree.replace("{kw}", kw(a.free_kw ?? billed)),
+      free !== kw(a.measured_kw ?? 0) ? t.peakFree.replace("{kw}", free) : null,
       t.peakCost.replace("{extra}", money.format(a.extra_cost ?? 0)).replace("{cost}", money.format(a.cost ?? 0)),
       a.allowed_w === null || a.allowed_w === undefined
         ? running
@@ -2602,7 +2604,7 @@ class SlemsPanel extends HTMLElement {
     const info = `<button class="info" data-action="toggle-hint" data-key="power_peak" title="${escapeHtml(hintPlain(hint))}" aria-label="${escapeHtml(hintPlain(hint))}"><ha-icon icon="mdi:information-outline"></ha-icon></button>`;
     const open = this._openHints.has("power_peak") ? `<span class="setting-hint">${hintHtml(hint)}</span>` : "";
     return `<div class="tile" data-more-info="${s.entity_id}"><span class="label">${escapeHtml(this._name(s))}${info}</span>
-      <span class="value">${escapeHtml(kw(billed))} kW</span>${lines.map((line) => `<span class="sub">${escapeHtml(line)}</span>`).join("")}${open}</div>`;
+      <span class="value">${escapeHtml(kw(billed))} kW</span>${lines.filter((line) => line !== null).map((line) => `<span class="sub">${escapeHtml(line)}</span>`).join("")}${open}</div>`;
   }
 
   /** Batteries not full for longer than FULL_CHARGE_NOTE_DAYS (a note, not a problem). */

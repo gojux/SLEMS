@@ -17,6 +17,8 @@ Only with the room the forecast import leaves below that power; the control
 keeps the import below it too (``limits``), so charging below the month's
 peak never raises it. Where the house draws less than forecast, the control
 charges with all the room below the month's peak (``eager_quarters``).
+Charging starts once more than ``charge_hysteresis_wh`` is missing and then
+goes on up to the threshold.
 """
 
 from __future__ import annotations
@@ -31,6 +33,15 @@ from .grid_charge import QUARTER, slot_start
 from .local_time import next_start
 
 QUARTER_H = QUARTER / timedelta(hours=1)
+# Hysteresis: charging starts once this much is missing (the larger one), then
+# goes on up to the threshold.
+HYSTERESIS_MIN_WH = 100.0
+HYSTERESIS_PCT = 1.0
+
+
+def charge_hysteresis_wh(capacity_wh: float) -> float:
+    """Stored energy missing to the threshold before charging for peak shaving starts."""
+    return max(HYSTERESIS_MIN_WH, HYSTERESIS_PCT / 100 * capacity_wh)
 
 
 def _share(start: datetime, first: datetime, local_now: datetime) -> float:
