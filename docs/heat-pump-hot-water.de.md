@@ -183,6 +183,19 @@ triggers:
     for:
       minutes: 5
     id: release
+  # Bei offener Freigabe: Der Kompressor heizt jetzt lange genug oder steht lange genug still.
+  - trigger: state
+    entity_id: sensor.waermepumpe_status
+    to: heating
+    for:
+      hours: 2
+    id: heating_long
+  - trigger: state
+    entity_id: sensor.waermepumpe_status
+    to: standby
+    for:
+      hours: 4
+    id: standby_long
   - trigger: state
     entity_id: binary_sensor.waermepumpe_erzwungene_warmwasserladung
     to: "on"
@@ -206,7 +219,16 @@ conditions:
             state: heating
       - and:
           - condition: trigger
-            id: release
+            id:
+              - release
+              - heating_long
+              - standby_long
+          # Eine Freigabe, die nur kurz an ist, zählt nicht.
+          - condition: state
+            entity_id: binary_sensor.waermepumpe_warmwasser_freigabe
+            state: "on"
+            for:
+              minutes: 5
           - or:
               # Der Kompressor heizt schon lange, das Haus ist warm.
               - condition: state
@@ -263,6 +285,11 @@ actions:
   startet die Ladung gleich. Zwischen zwei Heiztakten der Übergangszeit steht
   sie kürzer still; dort wartet die Automation auf das Ende des nächsten
   Heiztakts. Die 5 Minuten überbrücken eine Freigabe, die nur kurz an ist.
+- **heating_long** und **standby_long** (2 Stunden Heizen, 4 Stunden
+  Stillstand): dieselben beiden Fälle, wenn die Dauer erst bei offener
+  Freigabe erreicht wird, z. B. heizt die Wärmepumpe beim Öffnen der Freigabe
+  seit 1:59 Stunden. Ohne sie wartete die Ladung dann bis zum Ende des
+  Heiztakts oder bis zum erzwungenen Lauf.
 - **forced** (erzwungene Ladung): sofort, ohne weitere Bedingung.
 
 **An deine Wärmepumpe anpassen**
@@ -279,8 +306,9 @@ actions:
 - **Weitere Bedingungen**: z. B. dass das Warmwasser an der Wärmepumpe
   eingeschaltet ist, damit die Automation nicht im Urlaubsmodus startet.
 - **Ohne Heizbetrieb im Sommer**, z. B. wenn dann ein Heizstab den Boiler
-  übernimmt: die Bedingung `standby` weglassen. Heizt deine Wärmepumpe in der
-  Übergangszeit seltener als alle 4 Stunden, die Dauer verlängern.
+  übernimmt: die Bedingung `standby` und den Trigger `standby_long`
+  weglassen. Heizt deine Wärmepumpe in der Übergangszeit seltener als alle
+  4 Stunden, die Dauer verlängern.
 
 ## Was SLEMS dabei tut
 

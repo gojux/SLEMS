@@ -1144,6 +1144,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.target_forecast_c: dict[str, float | None] = {}
         # Planned surplus window of a release consumer: (opens, closes, deadline).
         self.surplus_windows: dict[str, tuple[datetime, datetime, datetime]] = {}
+        # What the debug log last said of a consumer's daily target (see _log_target).
+        self._target_logged: dict[str, tuple] = {}
         # Battery due for its regular full charge (see full_charge), batteries
         # resting after it (monotonic end) and the last full charge seen.
         self.full_charge_battery: str | None = None
@@ -5407,6 +5409,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         forced runs they may still need and the part expected from the surplus.
         ``control`` / ``tariff``: instead of the real settings and the current
         tariff (the simulation, see simulated_targets)."""
+        real = control is None and tariff is None
         control = control or self.settings
         consumption = snapshot.consumption_forecast
         local_now = dt_util.as_local(wall_now)
@@ -5565,6 +5568,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 ),
                 power_w=power,
             )
+            if real:
+                self._log_target(consumer, self.target_states[consumer.subentry_id], temperature)
             # A heat pump's consumption is already in its own forecast model.
             if consumer.consumer_type is ConsumerType.HEAT_PUMP or unplugged or charging_now:
                 continue
@@ -5607,6 +5612,40 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 )) is not None
             ):
                 self.target_demands.append(current)
+
+    def _log_target(self, consumer: ConsumerConfig, state: TargetState, temperature_c: float | None) -> None:
+        """Debug log: a change of a consumer's daily target (waiting, released
+        for the surplus or a window, forced, done), of its planned surplus
+        window or of the operating mode of a heat pump with a hot water release,
+        so a log shows when and why a run started."""
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
+            return
+        operation = None
+        if consumer.hot_water_release and (mode := self.hass.states.get(consumer.mode_entity_id)) is not None:
+            operation = mode.state
+        window = self.surplus_windows.get(consumer.subentry_id)
+        key = (state.mode, state.net_since is not None, window[:2] if window else None, operation)
+        if self._target_logged.get(consumer.subentry_id) == key:
+            return
+        self._target_logged[consumer.subentry_id] = key
+
+        def clock(moment: datetime | None) -> str:
+            return dt_util.as_local(moment).strftime("%d.%m. %H:%M") if moment else "-"
+
+        _LOGGER.debug(
+            "Consumer %s target %s%s: missing %.0f, latest start %s%s, until %s, surplus window %s, "
+            "temperature %s, operating mode %s",
+            consumer.subentry_id,
+            state.mode.value,
+            " (below the minimum)" if state.net_since is not None else "",
+            state.missing,
+            clock(state.latest_start),
+            " (cheaper window)" if state.price_window else "",
+            clock(state.end),
+            f"{clock(window[0])}-{clock(window[1])}" if window else "-",
+            "-" if temperature_c is None else f"{temperature_c:.1f} °C",
+            operation or "-",
+        )
 
     def _live_outdoor_c(self, snapshot: SystemSnapshot) -> float | None:
         """Outdoor temperature now: the configured sensor, else the weather entity."""

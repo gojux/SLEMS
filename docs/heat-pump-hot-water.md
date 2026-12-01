@@ -179,6 +179,19 @@ triggers:
     for:
       minutes: 5
     id: release
+  # With the release open: the compressor now heats or stands still for long enough.
+  - trigger: state
+    entity_id: sensor.heat_pump_status
+    to: heating
+    for:
+      hours: 2
+    id: heating_long
+  - trigger: state
+    entity_id: sensor.heat_pump_status
+    to: standby
+    for:
+      hours: 4
+    id: standby_long
   - trigger: state
     entity_id: binary_sensor.heat_pump_hot_water_forced_run
     to: "on"
@@ -202,7 +215,16 @@ conditions:
             state: heating
       - and:
           - condition: trigger
-            id: release
+            id:
+              - release
+              - heating_long
+              - standby_long
+          # A release that is on only briefly does not count.
+          - condition: state
+            entity_id: binary_sensor.heat_pump_hot_water_release
+            state: "on"
+            for:
+              minutes: 5
           - or:
               # The compressor has been heating for long, the house is warm.
               - condition: state
@@ -260,6 +282,11 @@ actions:
   it is idle for a shorter time; there the automation waits for the end of
   the next heating cycle. The 5 minutes bridge a release that is on only
   briefly.
+- **heating_long** and **standby_long** (2 hours of heating, 4 hours idle):
+  the same two cases when the time is reached only while the release is open,
+  e.g. the heat pump has been heating for 1:59 hours when the release opens.
+  Without them the charge then waited for the end of the heating cycle or for
+  the forced run.
 - **forced** (forced charge): at once, without further conditions.
 
 **Adapting it to your heat pump**
@@ -276,8 +303,9 @@ actions:
 - **Further conditions**: e.g. that the hot water is switched on at the heat
   pump, so the automation does not start in holiday mode.
 - **Without heating in summer**, e.g. when a heating rod takes over the
-  boiler then: leave out the `standby` condition. If your heat pump heats
-  less often than every 4 hours in the transition season, raise the duration.
+  boiler then: leave out the `standby` condition and the trigger
+  `standby_long`. If your heat pump heats less often than every 4 hours in
+  the transition season, raise the duration.
 
 ## What SLEMS does
 

@@ -767,6 +767,7 @@ def test_nothing_is_planned_for_a_wallbox_without_a_car() -> None:
             _target_wh_per_k=lambda settings, thermal: None,
             _price_window=lambda consumer, settings, state, wall_now, **kwargs: state,
             _surplus_window=lambda consumer, settings, state, wall_now, **kwargs: state,
+            _log_target=lambda consumer, state, temperature: None,
         )
         snapshot = SimpleNamespace(
             consumption_forecast=None, consumers={"wallbox": ConsumerState(power_w=0.0, plugged=plugged)}
@@ -814,6 +815,7 @@ def test_a_heat_pump_charge_counts_once_in_the_expected_surplus() -> None:
             _target_wh_per_k=lambda settings, thermal: None,
             _price_window=lambda consumer, settings, state, wall_now, **kwargs: state,
             _surplus_window=lambda consumer, settings, state, wall_now, **kwargs: state,
+            _log_target=lambda consumer, state, temperature: None,
         )
         snapshot = SimpleNamespace(consumption_forecast=forecast, consumers={"rod": ConsumerState(power_w=0.0)})
         SlemsCoordinator._target_states(coordinator, snapshot, None, {noon: 3000.0}, None, now)
