@@ -44,6 +44,41 @@ def charge_hysteresis_wh(capacity_wh: float) -> float:
     return max(HYSTERESIS_MIN_WH, HYSTERESIS_PCT / 100 * capacity_wh)
 
 
+def charging_active(missing_wh: float, capacity_wh: float, was_active: bool) -> bool:
+    """Charging for peak shaving runs: it starts once more than the hysteresis
+    is missing and then goes on up to the threshold. A battery a few Wh below
+    the threshold would otherwise swing between charging and covering the house."""
+    return missing_wh > charge_hysteresis_wh(capacity_wh) or (was_active and missing_wh > 0)
+
+
+def missing_parts(
+    stored_wh: float,
+    threshold_wh: float,
+    cushion_top_wh: float,
+    surplus_wh: float,
+    expected_wh: float | None,
+) -> tuple[float, float, float | None]:
+    """What is missing to the threshold in its parts (stored Wh): for the
+    cushion, for the expected peaks, and of the latter what may charge above
+    the month's peak (None: all).
+
+    Above the minimum the batteries hold the cushion (up to
+    ``cushion_top_wh``), then what the bad day needs (``expected_wh``, None:
+    not known), then the rest of the worst day up to ``threshold_wh``.
+    ``surplus_wh``: PV surplus before the first peak, which charges the
+    batteries anyway (it counts for the peaks, the cushion is charged at once).
+    """
+    missing = max(0.0, threshold_wh - stored_wh)
+    cushion_missing = min(missing, max(0.0, cushion_top_wh - stored_wh))
+    peak_missing = max(0.0, missing - cushion_missing - surplus_wh)
+    above = (
+        None
+        if expected_wh is None
+        else max(0.0, cushion_top_wh + expected_wh - max(stored_wh, cushion_top_wh) - surplus_wh)
+    )
+    return cushion_missing, peak_missing, above
+
+
 def _share(start: datetime, first: datetime, local_now: datetime) -> float:
     """Part of the quarter hour still to come."""
     return (start + QUARTER - local_now) / QUARTER if start == first else 1.0

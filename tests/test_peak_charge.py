@@ -8,7 +8,9 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.slems.peak_charge import (
     charge_hysteresis_wh,
+    charging_active,
     eager_quarters,
+    missing_parts,
     plan_peak_charge,
     staged_peak_charge,
 )
@@ -140,3 +142,26 @@ def test_charge_hysteresis() -> None:
     # 1 % of the capacity, at least 100 Wh.
     assert charge_hysteresis_wh(15360) == pytest.approx(153.6)
     assert charge_hysteresis_wh(5000) == pytest.approx(100)
+    # Starts above the hysteresis, then goes on until nothing is missing.
+    assert not charging_active(120, 15360, False)
+    assert charging_active(160, 15360, False)
+    assert charging_active(20, 15360, True)
+    assert not charging_active(0, 15360, True)
+
+
+def test_missing_parts() -> None:
+    # Minimum at 1800 Wh, cushion up to 3800 Wh, the bad day 1000 Wh, threshold 6000 Wh.
+    # Empty: 2000 Wh cushion, 2200 Wh for the peaks, of which the bad day's 1000 Wh may go above.
+    assert missing_parts(1800, 6000, 3800, 0, 1000) == (2000, 2200, 1000)
+    # Half the cushion there.
+    assert missing_parts(2800, 6000, 3800, 0, 1000) == (1000, 2200, 1000)
+    # Above the cushion: what is there counts for the bad day first.
+    assert missing_parts(4300, 6000, 3800, 0, 1000) == (0, 1700, 500)
+    # The bad day covered: the rest of the worst day only below the month's peak.
+    assert missing_parts(5000, 6000, 3800, 0, 1000) == (0, 1000, 0)
+    # A PV surplus before the peak counts for the peaks, not for the cushion.
+    assert missing_parts(1800, 6000, 3800, 700, 1000) == (2000, 1500, 300)
+    # The bad day's need not known: all of it may go above.
+    assert missing_parts(1800, 6000, 3800, 0, None) == (2000, 2200, None)
+    # At the threshold: nothing.
+    assert missing_parts(6000, 6000, 3800, 0, 1000) == (0, 0, 0)

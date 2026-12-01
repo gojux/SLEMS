@@ -77,6 +77,8 @@ THRESHOLD_ROUNDS = 3
 ECONOMIC_STEP_W = 100.0
 # Share of the days the energy above a limit stays below with a power price (nearest rank).
 PEAK_QUANTILE = 0.9
+# The economic limit in effect stays while its cost is at most this share above the lowest.
+KEEP_COST_SHARE = 0.02
 # Hours without an expected peak that end a block of peaks (see first_block).
 BLOCK_GAP_H = 2.0
 
@@ -247,6 +249,21 @@ def cushion_wh(max_discharge_w: float, interval_s: float) -> float:
     return max(0.0, max_discharge_w) * max(0.0, interval_s) / 3600
 
 
+def deficit_hours(
+    now: datetime, pv: Mapping[datetime, float], consumption: Mapping[datetime, float]
+) -> list[tuple[int, float]]:
+    """(local hour of the day, share) of the 24 hours from ``now`` without a forecast PV surplus."""
+    local_now = dt_util.as_local(now)
+    end = local_now + timedelta(days=1)
+    hour = local_now.replace(minute=0, second=0, microsecond=0)
+    result: list[tuple[int, float]] = []
+    while hour < end:
+        if pv.get(hour, 0.0) - consumption.get(hour, 0.0) <= 0:
+            result.append((hour.hour, (min(hour + PERIOD, end) - max(hour, local_now)) / PERIOD))
+        hour = next_start(hour, PERIOD)
+    return result
+
+
 def displaced_wh(held_wh: float, surplus_wh: float | None, room_wh: float, efficiency: float) -> float:
     """Energy held back (Wh in the batteries) that takes room from the PV surplus of a day.
 
@@ -372,6 +389,8 @@ def economic_limit(
     worst: PeakProfile | None = None,
     cushion_wh: float = 0.0,
     available_pct: float | None = None,
+    daily_hours: list[tuple[int, float]] | None = None,
+    keep_w: float | None = None,
 ) -> EconomicLimit:
     """The limit from ``floor_w`` up with the lowest expected cost.
 
@@ -386,7 +405,11 @@ def economic_limit(
     unexpected peak (see cushion_wh), with every limit; ``available_pct``:
     the state of charge the batteries have or reach from the PV surplus,
     without charging from the grid (None: they are topped up): a limit whose
-    peaks need more is left out, the batteries could not hold it.
+    peaks need more is left out, the batteries could not hold it;
+    ``daily_hours``: the hours of a day without PV surplus (see
+    deficit_hours), in which peaks take energy from the batteries (None: all
+    24); ``keep_w``: the limit in effect, kept while its cost is within
+    ``KEEP_COST_SHARE`` of the lowest.
     """
     cushion_pct = cushion_wh / (efficiency or 1.0) / capacity_wh * 100 if capacity_wh > 0 else 0.0
     room_wh = max(0.0, max_soc_pct - min_soc_pct) / 100 * capacity_wh
@@ -409,8 +432,10 @@ def economic_limit(
 
     def daily_wh(limit_w: float) -> float:
         # Every hour of the day once: the hours until the refill may be more
-        # (up to 36) or fewer than a day.
-        return sum(profile.energy_above(hour, limit_w) for hour in range(24))
+        # (up to 36) or fewer than a day. Not the hours with a PV surplus:
+        # the batteries charge then, a peak takes nothing from them.
+        hours = daily_hours if daily_hours is not None else [(hour, 1.0) for hour in range(24)]
+        return sum(share * profile.energy_above(hour, limit_w) for hour, share in hours)
 
     top = max(limit, highest)
     top_threshold = threshold_for(top)[0] if cushion_wh > 0 else min_soc_pct
@@ -427,4 +452,10 @@ def economic_limit(
                 if cost < best.cost - 1e-9:
                     best = EconomicLimit(limit, threshold, cost)
         limit += ECONOMIC_STEP_W
+    if keep_w is not None:
+        # The limit in effect stays while it costs about the same: the costs
+        # around the best limit are flat, and it would follow every forecast.
+        near = min(candidates, key=lambda candidate: abs(candidate[0] - keep_w))
+        if abs(near[0] - keep_w) <= ECONOMIC_STEP_W / 2 and near[2] <= best.cost * (1 + KEEP_COST_SHARE):
+            best = EconomicLimit(*near)
     return replace(best, candidates=tuple(sorted(candidates)))

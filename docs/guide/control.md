@@ -414,9 +414,11 @@ month:
   back costs (almost) nothing, it stays in the batteries for the next peaks,
 - with charging from the grid, the **conversion losses** and the **wear** of
   the peak energy charged back every day (the energy above the limit over the
-  24 hours of a day).
+  hours of a day without a PV surplus).
 
-The limit with the lowest cost wins. Limits whose highest expected peak is
+The limit with the lowest cost wins; the limit in effect stays while it costs
+at most 2 % more, so it does not follow every change of the forecasts. Limits
+whose highest expected peak is
 above the discharge power of the batteries, or whose threshold would reach the
 maximum state of charge, are left out; without **Charge from the grid for peak
 shaving** also limits whose peaks need more than the batteries have and get

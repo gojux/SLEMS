@@ -12,6 +12,7 @@ from custom_components.slems.peak_shaving import (
     auto_threshold,
     cushion_wh,
     day_surplus_wh,
+    deficit_hours,
     displaced_wh,
     economic_limit,
     first_block,
@@ -323,3 +324,44 @@ def test_without_grid_charging_only_what_the_batteries_have() -> None:
     assert limit(12.2).limit_w == pytest.approx(1400)
     # Empty and no surplus: only what the tolerance covers below the highest expected peak.
     assert limit(10).limit_w == pytest.approx(2700)
+
+
+def test_deficit_hours_leave_out_the_pv_surplus() -> None:
+    pv, consumption = forecasts(lambda hour: 2000.0 if 8 <= hour < 17 else 0.0)
+    hours = deficit_hours(at(1, 12, 30), pv, consumption)
+    # From 12:30 for 24 hours: 17:00 to 8:00, nothing of the surplus hours.
+    assert [hour for hour, _ in hours] == [*range(17, 24), *range(8)]
+    assert all(share == 1.0 for _, share in hours)
+    no_pv, consumption = forecasts(lambda hour: 0.0)
+    hours = deficit_hours(at(1, 12, 30), no_pv, consumption)
+    assert len(hours) == 25 and hours[0] == (12, 0.5) and hours[-1] == (12, 0.5)
+
+
+def test_charge_losses_only_in_hours_without_pv_surplus() -> None:
+    def cost(daily_hours: list[tuple[int, float]] | None) -> float:
+        result = economic_limit(
+            profile_with_peak(), lambda *_: [(19, 1.0)], lambda limit: 0.0, 0,
+            10, 0.0, 5000, 10, 100, 100000, 1.0, 0.0, 20, cycle_cost=1.0, daily_hours=daily_hours,
+        )
+        return dict((limit, cost) for limit, _, cost in result.candidates)[500]
+
+    assert cost(None) == pytest.approx(10 * 2500 * 10 / 60 / 1000)
+    # The peak at 19:00 falls into a PV surplus: nothing to charge back.
+    assert cost([(hour, 1.0) for hour in range(20, 24)]) == 0
+
+
+def test_economic_limit_keeps_the_limit_in_effect() -> None:
+    def limit(keep_w: float | None, price: float = 3.0) -> float:
+        return economic_limit(
+            profile_with_peak(), lambda *_: [(19, 1.0)], lambda limit: 100.0 + price * limit / 1000, 0,
+            10, 50.0, 5000, 10, 100, 10000, 1.0, 0.2, 20, keep_w=keep_w,
+        ).limit_w
+
+    # Energy held back is expensive: the highest peak (3000 W) is the cheapest.
+    assert limit(None) == pytest.approx(3000)
+    # 2900 W in effect costs within 2 % of it: kept.
+    assert limit(2900) == pytest.approx(2900)
+    # A limit that costs clearly more is not, nor one that is no candidate any more.
+    assert limit(1000) == pytest.approx(3000)
+    assert limit(2940) == pytest.approx(2900)
+    assert limit(5000) == pytest.approx(3000)
