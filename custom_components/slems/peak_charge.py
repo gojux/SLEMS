@@ -15,13 +15,15 @@ up to three parts (see staged_peak_charge):
 
 Only with the room the forecast import leaves below that power; the control
 keeps the import below it too (``limits``), so charging below the month's
-peak never raises it.
+peak never raises it. Where the house draws less than forecast, the control
+charges with all the room below the month's peak (``eager_quarters``).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
+import math
 
 from homeassistant.util import dt as dt_util
 
@@ -132,3 +134,34 @@ def staged_peak_charge(
     add(above)
     limits = {start: limit_w if start in above else free_w for start in plan}
     return plan, limits
+
+
+def eager_quarters(
+    quarters: Iterable[datetime],
+    plan: Mapping[datetime, float],
+    limits: Mapping[datetime, float],
+    prices: Mapping[datetime, float | None],
+    month_peak_w: float,
+    until: datetime,
+) -> set[datetime]:
+    """Those of ``quarters`` (and the planned ones) before ``until`` in which the
+    control may charge with all the room below the month's peak instead of
+    the planned power.
+
+    The plan comes from the hourly forecast; when the house draws less, the
+    room is larger, and what is charged now the plan (made again with every
+    update) leaves out later, also the part above the month's peak. Not at a
+    higher price than the planned quarter hours, and not where the plan
+    charges above the month's peak.
+    """
+    if not plan:
+        return set()
+    planned = [prices.get(start) for start in plan]
+    ceiling = math.inf if None in planned else max(price for price in planned if price is not None)
+    return {
+        start
+        for start in {*quarters, *plan}
+        if start < until
+        and limits.get(start, month_peak_w) <= month_peak_w
+        and (prices.get(start) is None or prices[start] <= ceiling)
+    }

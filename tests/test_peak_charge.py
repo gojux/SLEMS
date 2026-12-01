@@ -6,7 +6,7 @@ import pytest
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.slems.peak_charge import plan_peak_charge, staged_peak_charge
+from custom_components.slems.peak_charge import eager_quarters, plan_peak_charge, staged_peak_charge
 
 
 @pytest.fixture(autouse=True)
@@ -85,3 +85,21 @@ def test_only_what_does_not_fit_raises_the_months_peak() -> None:
     assert sum(plan.values()) / 4 == pytest.approx(2700)
     assert all(plan[start] == pytest.approx(300) for start in quarters(at(12), at(13)))
     assert sorted(start for start, limit in limits.items() if limit == 4400) == [at(17, 30), at(17, 45)]
+
+
+def test_eager_quarters_use_the_room_while_energy_is_missing() -> None:
+    plan, limits = staged(0, 2400)
+    nets = quarters(at(12), at(23))
+    fixed = {start: 25.0 for start in nets}
+    eager = eager_quarters(nets, plan, limits, fixed, 1800, at(18))
+    # With a fixed price every quarter hour until the peak, but not the one above the month's peak.
+    assert at(12) in eager and at(17, 30) in eager
+    assert at(17, 45) not in eager and at(18) not in eager
+    # Nothing missing: nothing eager.
+    assert eager_quarters(nets, {}, {}, fixed, 1800, at(18)) == set()
+    # Not at a higher price than the planned quarter hours.
+    dynamic = {start: 30.0 for start in nets}
+    dynamic[at(13)] = 10.0
+    plan, limits = staged_peak_charge(at(12), 0, 75, 1.0, 7500, {s: 375.0 for s in nets}, 1800, 4400, dynamic, at(18), at(23))
+    assert set(plan) == {at(13)}
+    assert eager_quarters(nets, plan, limits, dynamic, 1800, at(18)) == {at(13)}

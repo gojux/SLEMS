@@ -373,7 +373,10 @@ power counts as one), in the forecast and while charging:
   limit, as late as possible: that raises the month's peak, but the expected
   peak would raise it further.
 
-A PV surplus before counts. The energy for
+The plan comes from the hourly forecast; when the house draws less, the
+batteries charge with all the room below this month's peak as long as energy
+is missing (with a dynamic tariff only at no higher price than planned), and
+the plan then needs less later. A PV surplus before counts. The energy for
 peaks then only has to last until the end of the next block of peaks (two
 hours without an expected peak end it) instead of until PV refills the
 batteries. The strategy then shows **Peak shaving: charging from the grid**.

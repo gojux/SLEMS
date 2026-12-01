@@ -394,7 +394,11 @@ der Prognose und beim Laden selbst:
   Grenze, möglichst spät: Das hebt die Monatsspitze an, die erwartete Spitze
   würde sie aber weiter anheben.
 
-Ein PV-Überschuss davor zählt mit. Die Energie für Spitzen
+Der Plan kommt aus der Stundenprognose; braucht das Haus weniger, laden die
+Batterien mit dem ganzen Platz unter der bisherigen Monatsspitze, solange
+Energie fehlt (mit dynamischem Tarif nur, wenn es nicht teurer ist als
+geplant), und der Plan braucht danach weniger. Ein PV-Überschuss davor zählt
+mit. Die Energie für Spitzen
 muss dann nur bis zum Ende des nächsten Spitzenblocks reichen (zwei Stunden
 ohne erwartete Spitze beenden ihn) statt bis zum Nachladen durch PV. Die
 Strategie zeigt dann **Spitzenabfang: Netzladen**.
