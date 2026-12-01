@@ -289,7 +289,14 @@ from .peak_shaving import (
     first_block,
     hours_until_refill,
 )
-from .power_peak import BUFFER_W as POWER_BUFFER_W, PeakState, PowerPrice, peak_state as compute_peak_state, power_price
+from .power_peak import (
+    BUFFER_W as POWER_BUFFER_W,
+    PeakState,
+    PowerPrice,
+    interval_limits,
+    peak_state as compute_peak_state,
+    power_price,
+)
 from .pv_forecast import (
     PvForecast,
     async_get_pv_forecast,
@@ -3490,24 +3497,23 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # interval: what is left of its budget over the time left.
         month = self.peak_state()
         peak = month if settings.peak_shaving else None
-        control_limit_w = peak.allowed_w(peak_limit_w) if peak is not None else peak_limit_w
-        if month is not None:
-            # Charging from the grid stays within the budget of the running
-            # interval, not only below the power now.
-            peak_charge_limit_w = min(peak_charge_limit_w, month.allowed_w(peak_charge_limit_w))
-        planned_above = peak_charge_w > 0 and month is not None and peak_charge_limit_w > month.limit_w
-        if peak is not None and battery is not None and not planned_above:
-            # A short peak above this month's peak is cheaper to cover than to pay
-            # for the whole month (see PeakState.hold_w).
-            hold = peak.hold_w(
-                snapshot.grid_without_batteries_filtered_w or 0.0,
-                max(0.0, battery.soc_pct - battery.min_soc_pct) / 100 * battery.capacity_wh
-                * (battery.charge_efficiency or 1.0),
-                battery.max_discharge_w,
-                peak_cushion_wh(battery.max_discharge_w, peak.interval_s),
-            )
-            if hold is not None:
-                control_limit_w = min(control_limit_w, hold)
+        control_limit_w, peak_charge_limit_w = interval_limits(
+            month,
+            settings.peak_shaving,
+            peak_limit_w,
+            peak_charge_w,
+            peak_charge_limit_w,
+            snapshot.grid_without_batteries_filtered_w or 0.0,
+            # Without batteries nothing is held.
+            max(0.0, battery.soc_pct - battery.min_soc_pct) / 100 * battery.capacity_wh
+            * (battery.charge_efficiency or 1.0)
+            if battery is not None
+            else 0.0,
+            battery.max_discharge_w if battery is not None else 0.0,
+            peak_cushion_wh(battery.max_discharge_w, month.interval_s)
+            if battery is not None and month is not None
+            else 0.0,
+        )
         snapshot.peak_shaving_allowed_w = control_limit_w if peak is not None else None
         allocation = allocate(
             snapshot.available_power_w,

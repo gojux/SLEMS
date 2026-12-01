@@ -77,6 +77,46 @@ class PowerPrice:
         return self.cost(self.base.billed_kw(0.0))
 
 
+def interval_limits(
+    month: PeakState | None,
+    peak_shaving: bool,
+    limit_w: float,
+    charge_w: float,
+    charge_limit_w: float,
+    import_w: float,
+    spare_wh: float,
+    max_discharge_w: float,
+    cushion_wh: float,
+) -> tuple[float, float]:
+    """Import limit of peak shaving and import limit of the charging for peak
+    shaving for the control now.
+
+    ``month``: the peak state (None without a power price); ``limit_w``: the
+    limit of peak shaving; ``charge_w`` / ``charge_limit_w``: planned charging
+    from the grid for peak shaving and the import it may reach (infinite
+    without one); ``import_w``, ``spare_wh``, ``max_discharge_w``,
+    ``cushion_wh``: see PeakState.hold_w.
+
+    With a power price both hold on average over the running interval: what
+    is left of the budget over the time left, so charging goes on with less
+    after a run of the heat pump in the same interval. A short peak above
+    this month's peak is held (see PeakState.hold_w), but not in an interval
+    the plan charges above the month's peak in.
+    """
+    if month is None:
+        return limit_w, charge_limit_w
+    charge_limit_w = min(charge_limit_w, month.allowed_w(charge_limit_w))
+    if not peak_shaving:
+        return limit_w, charge_limit_w
+    control_w = month.allowed_w(limit_w)
+    planned_above = charge_w > 0 and charge_limit_w > month.limit_w
+    if not planned_above:
+        hold = month.hold_w(import_w, spare_wh, max_discharge_w, cushion_wh)
+        if hold is not None:
+            control_w = min(control_w, hold)
+    return control_w, charge_limit_w
+
+
 def power_price(tariff: Tariff | None, day: date) -> PowerPrice | None:
     """The power price of ``tariff`` on ``day``, None without one."""
     if tariff is None:

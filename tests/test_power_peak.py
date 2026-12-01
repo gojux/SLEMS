@@ -10,6 +10,7 @@ from custom_components.slems.grid_quarters import SLOT_S, GridQuarters
 from custom_components.slems.power_peak import (
     BUFFER_W,
     MIN_REST_S,
+    interval_limits,
     peak_state,
     power_price,
 )
@@ -116,6 +117,31 @@ def test_hold_this_months_peak_when_it_takes_little_energy() -> None:
     assert state.hold_w(3100, 5000, 1000, 1900) is None
     # Half the cushion must stay.
     assert state.hold_w(3100, 1100, 7500, 1900) is None
+
+
+def test_interval_limits_of_the_control() -> None:
+    inf = float("inf")
+    # Without a power price nothing changes.
+    assert interval_limits(None, True, 4000, 500, inf, 3000, 5000, 7500, 1900) == (4000, inf)
+    price = power_price(tariff(), datetime(2026, 11, 10).date())
+    # The minimum (limit 1.8 kW); 5 minutes at 3 kW so far (250 Wh of the 450 Wh budget).
+    state = peak_state(price, recorded((ts(10, 12), 250)), ts(10, 12, 5))
+    budget = state.allowed_w(state.limit_w)
+    assert budget == pytest.approx(1200, abs=10)
+    # Charging below the month's peak keeps its budget, not only the 1.8 kW now.
+    control, charge = interval_limits(state, True, 4000, 500, state.limit_w, 400, 5000, 7500, 1900)
+    assert charge == pytest.approx(budget)
+    # The house below the budget: the month's peak is held instead of the limit of 4 kW.
+    assert control == pytest.approx(budget)
+    # A peak too large to hold: the limit of peak shaving, over the interval.
+    control, _ = interval_limits(state, True, 4000, 0, inf, 6000, 5000, 7500, 1900)
+    assert control == pytest.approx(state.allowed_w(4000))
+    # The plan charges above the month's peak in this interval: nothing held.
+    control, charge = interval_limits(state, True, 4000, 2000, 4000, 400, 5000, 7500, 1900)
+    assert control == pytest.approx(state.allowed_w(4000))
+    assert charge == pytest.approx(4000)
+    # Peak shaving off: the charging at low prices still keeps its budget, the limit is untouched.
+    assert interval_limits(state, False, 4000, 0, inf, 400, 5000, 7500, 1900) == (4000, inf)
 
 
 def test_only_the_time_window_of_the_power_price_counts() -> None:
