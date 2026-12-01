@@ -16,6 +16,7 @@ from custom_components.slems.peak_shaving import (
     economic_limit,
     first_block,
     hours_until_refill,
+    needed_wh,
 )
 
 
@@ -106,20 +107,20 @@ def test_auto_threshold_keeps_the_energy_for_the_peaks_above_the_limit() -> None
     profile = profile_with_peak()
     # One evening until the refill: 2500 W for 10 minutes above 500 W.
     hours = [(19, 1.0)]
-    threshold, full = auto_threshold(profile, lambda _: hours, 500, 10, 100, 10000, 1.0, 0.0, 20)
+    threshold, full = auto_threshold(profile, lambda *_: hours, 500, 10, 100, 10000, 1.0, 0.0, 20)
     assert threshold == pytest.approx(10 + 2500 * 10 / 60 / 10000 * 100)
     assert not full
     # With a reserve and losses the threshold rises; at the highest SoC it says so.
-    higher, _ = auto_threshold(profile, lambda _: hours, 500, 10, 100, 10000, 0.9, 0.2, 20)
+    higher, _ = auto_threshold(profile, lambda *_: hours, 500, 10, 100, 10000, 0.9, 0.2, 20)
     assert higher > threshold
-    capped, full = auto_threshold(profile, lambda _: hours * 100, 500, 10, 50, 10000, 1.0, 0.0, 20)
+    capped, full = auto_threshold(profile, lambda *_: hours * 100, 500, 10, 50, 10000, 1.0, 0.0, 20)
     assert capped == 50 and full
 
 
 def economic(spread: float, max_discharge_w: float = 5000, floor_w: float = 0) -> object:
     """3 € per kW of the limit, 10 days left, one evening hour until the refill."""
     return economic_limit(
-        profile_with_peak(), lambda _: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, floor_w,
+        profile_with_peak(), lambda *_: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, floor_w,
         10, spread, max_discharge_w, 10, 100, 10000, 1.0, 0.2, 20,
     )
 
@@ -194,7 +195,7 @@ def test_energy_held_back_only_costs_where_the_surplus_no_longer_fits() -> None:
 def test_economic_limit_without_pv_surplus_holds_energy_back() -> None:
     # Energy held back very expensive, but no surplus it would take room from: the lowest limit.
     without = economic_limit(
-        profile_with_peak(), lambda _: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, 0,
+        profile_with_peak(), lambda *_: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, 0,
         10, 50.0, 5000, 10, 100, 10000, 1.0, 0.2, 20, surplus_wh=0.0,
     )
     assert without.limit_w == 0
@@ -206,15 +207,15 @@ def test_cushion_for_an_unexpected_peak() -> None:
     assert cushion_wh(7500, 900) == pytest.approx(1875)
     # On top of the threshold: 1875 Wh in 10 kWh are 18.75 % more.
     hours = [(19, 1.0)]
-    plain, _ = auto_threshold(profile_with_peak(), lambda _: hours, 500, 10, 100, 10000, 1.0, 0.0, 20)
-    kept, _ = auto_threshold(profile_with_peak(), lambda _: hours, 500, 10, 100, 10000, 1.0, 0.0, 20, 1875)
+    plain, _ = auto_threshold(profile_with_peak(), lambda *_: hours, 500, 10, 100, 10000, 1.0, 0.0, 20)
+    kept, _ = auto_threshold(profile_with_peak(), lambda *_: hours, 500, 10, 100, 10000, 1.0, 0.0, 20, 1875)
     assert kept == pytest.approx(plain + 18.75)
 
 
 def test_economic_limit_keeps_the_cushion_with_every_limit() -> None:
     def limit(cushion: float, surplus: float | None) -> object:
         return economic_limit(
-            profile_with_peak(), lambda _: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, 0,
+            profile_with_peak(), lambda *_: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, 0,
             10, 50.0, 5000, 10, 100, 10000, 1.0, 0.2, 20, surplus_wh=surplus, cushion_wh=cushion,
         )
 
@@ -239,22 +240,22 @@ def test_threshold_covers_the_worst_day() -> None:
     # The bad day (second worst) has no peak, the worst day 2500 W for 10 minutes.
     assert worst.energy_above(19, 500) == pytest.approx(2500 * 10 / 60)
     result = economic_limit(
-        bad, lambda _: hours, lambda limit: 3.0 * limit / 1000, 0,
+        bad, lambda *_: hours, lambda limit: 3.0 * limit / 1000, 0,
         10, 0.0, 5000, 10, 100, 10000, 1.0, 0.0, 20, worst=worst,
     )
     # No energy held back costs anything (spread 0): the lowest limit, the threshold for the worst day.
     assert result.limit_w == 0
     assert result.threshold_pct == pytest.approx(
-        auto_threshold(worst, lambda _: hours, 0, 10, 100, 10000, 1.0, 0.0, 20)[0]
+        auto_threshold(worst, lambda *_: hours, 0, 10, 100, 10000, 1.0, 0.0, 20)[0]
     )
-    assert result.threshold_pct > auto_threshold(bad, lambda _: hours, 0, 10, 100, 10000, 1.0, 0.0, 20)[0]
+    assert result.threshold_pct > auto_threshold(bad, lambda *_: hours, 0, 10, 100, 10000, 1.0, 0.0, 20)[0]
 
 
 def test_economic_limit_counts_the_charge_losses() -> None:
     # Charging back each day costs more than the power price saves: a higher limit.
     free = economic(0.2)
     costly = economic_limit(
-        profile_with_peak(), lambda _: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, 0,
+        profile_with_peak(), lambda *_: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, 0,
         10, 0.2, 5000, 10, 100, 10000, 1.0, 0.2, 20, cycle_cost=10.0,
     )
     assert costly.limit_w > free.limit_w
@@ -265,9 +266,60 @@ def test_charge_losses_count_one_day() -> None:
     # 36 hours until the refill: the evening peak twice.
     hours = [(hour % 24, 1.0) for hour in range(18, 18 + 36)]
     result = economic_limit(
-        profile, lambda _: hours, lambda limit: 0.0, 0,
+        profile, lambda *_: hours, lambda limit: 0.0, 0,
         10, 0.0, 5000, 10, 100, 100000, 1.0, 0.0, 20, cycle_cost=1.0,
     )
     cost = dict((limit, cost) for limit, _, cost in result.candidates)
     # At 500 W only the evening peak counts: 2500 W for 10 minutes, once a day for 10 days.
     assert cost[500] == pytest.approx(10 * 2500 * 10 / 60 / 1000)
+
+
+def test_worst_day_is_one_real_day() -> None:
+    """Day 1 a 3000 W peak for 10 minutes at 18:00, day 2 the same at 19:00, else 500 W."""
+    means = {}
+    for day in range(1, 11):
+        for hour in (18, 19):
+            for minute in range(0, 60, 5):
+                peak = (day, hour) in ((1, 18), (2, 19)) and minute < 10
+                means[at(day, hour, minute)] = 3000.0 if peak else 500.0
+    profile = PeakProfile.from_means(means)
+    hours = [(18, 1.0), (19, 1.0)]
+    one_peak = 2500 * 10 / 60
+    # Each hour's worst value added up mixes the days: two peaks.
+    assert needed_wh(profile.with_quantile(1.0), hours, 500) == pytest.approx(2 * one_peak)
+    # The worst single day had one.
+    worst = profile.with_worst_day()
+    assert needed_wh(worst, hours, 500) == pytest.approx(one_peak)
+    # Per hour a peak is expected in both (the block of peaks, the deadline).
+    assert worst.energy_above(18, 500) == worst.energy_above(19, 500) == pytest.approx(one_peak)
+
+
+def test_block_of_peaks_follows_the_limit() -> None:
+    profile = profile_with_peak()
+    hours = [(hour % 24, 1.0) for hour in range(18, 18 + 30)]
+    seen = []
+
+    def hours_for(_level: float, limit_w: float) -> list[tuple[int, float]]:
+        seen.append(limit_w)
+        return first_block(profile, hours, limit_w)
+
+    auto_threshold(profile, hours_for, 1200, 10, 100, 10000, 1.0, 0.0, 20)
+    assert set(seen) == {1200}
+
+
+def test_without_grid_charging_only_what_the_batteries_have() -> None:
+    def limit(available_pct: float | None) -> object:
+        return economic_limit(
+            profile_with_peak(), lambda *_: [(19, 1.0)], lambda limit: 3.0 * limit / 1000, 0,
+            10, 0.0, 5000, 10, 100, 10000, 1.0, 0.0, 20, surplus_wh=0.0, available_pct=available_pct,
+        )
+
+    # Topped up from the grid: the lowest limit, the whole hour (917 Wh) from the batteries.
+    assert limit(None).limit_w == 0
+    assert limit(None).threshold_pct == pytest.approx(10 + (500 * 50 + 3000 * 10) / 60 / 100)
+    # Enough in the batteries: the same.
+    assert limit(20).limit_w == 0
+    # 12.2 %: 220 Wh above the minimum (and the tolerance of 0.5 %): 1600 W above the limit for 10 minutes.
+    assert limit(12.2).limit_w == pytest.approx(1400)
+    # Empty and no surplus: only what the tolerance covers below the highest expected peak.
+    assert limit(10).limit_w == pytest.approx(2700)

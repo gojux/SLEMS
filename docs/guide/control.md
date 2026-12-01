@@ -323,7 +323,8 @@ away. SLEMS therefore takes the 5 minute statistics of the house consumption
 of the last about 10 days: per hour of the day, how much energy was above a
 power. Without a power price the mean of the days counts, with one the second
 worst day (a single missed quarter hour costs the whole month); the threshold
-then keeps the energy even for the worst day, and on top a cushion for a peak
+then keeps the energy even for the worst day (the single day with the most
+energy above the limit), and on top a cushion for a peak
 the last days did not have: one quarter hour (the interval the tariff measures)
 at the full discharge power of the batteries, e.g. 1.9 kWh with 7.5 kW. In
 **Economic** mode every limit keeps it, so it does not change which limit
@@ -393,7 +394,8 @@ the capacity (at least 100 Wh) is missing and then goes on up to the
 threshold; while a peak is expected in the running quarter hour nothing is
 charged above this month's peak. A PV surplus before counts. The energy for
 peaks then only has to last until the end of the next block of peaks (two
-hours without an expected peak end it) instead of until PV refills the
+hours without an expected peak above the limit end it) instead of until PV
+refills the
 batteries. The strategy then shows **Peak shaving: charging from the grid**.
 
 **Economic calculation** (mode **Economic**): SLEMS tries limits in 100 W
@@ -414,7 +416,9 @@ month:
 
 The limit with the lowest cost wins. Limits whose highest expected peak is
 above the discharge power of the batteries, or whose threshold would reach the
-maximum state of charge, are left out. Example: one kW less peak saves at
+maximum state of charge, are left out; without **Charge from the grid for peak
+shaving** also limits whose peaks need more than the batteries have and get
+from the PV surplus of the next 24 hours. Example: one kW less peak saves at
 2.46 € per kW and month net (2.95 € with 20 % VAT) almost 3 € a month;
 charging back 2 kWh a day for the evening peaks costs at 25 ct/kWh and 90 %
 efficiency each way about 12 ct a day, a little over 3.50 € a month (without

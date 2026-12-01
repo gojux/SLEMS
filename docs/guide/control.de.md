@@ -341,7 +341,8 @@ Hausverbrauchs der letzten etwa 10 Tage: je Stunde des Tages, wie viel Energie
 über einer Leistung lag. Ohne Leistungspreis zählt der Mittelwert der Tage,
 mit Leistungspreis der zweitschlechteste Tag (eine einzige verfehlte
 Viertelstunde kostet den ganzen Monat); die Schwelle hält dann die Energie
-sogar für den schlechtesten Tag und zusätzlich ein Polster für eine Spitze,
+sogar für den schlechtesten Tag (den einzelnen Tag mit der meisten Energie
+über der Grenze) und zusätzlich ein Polster für eine Spitze,
 die es in den letzten Tagen nicht gab: eine Viertelstunde (das Intervall, das
 der Tarif misst) mit der vollen Entladeleistung der Batterien, z. B. 1,9 kWh
 bei 7,5 kW. Im Modus **Wirtschaftlich** hält es jede Grenze, es ändert also
@@ -415,7 +416,8 @@ fehlt, und geht dann bis zur Schwelle; solange in der laufenden
 Viertelstunde eine Spitze erwartet wird, lädt nichts über die Monatsspitze.
 Ein PV-Überschuss davor zählt mit. Die Energie für Spitzen
 muss dann nur bis zum Ende des nächsten Spitzenblocks reichen (zwei Stunden
-ohne erwartete Spitze beenden ihn) statt bis zum Nachladen durch PV. Die
+ohne erwartete Spitze über der Grenze beenden ihn) statt bis zum Nachladen
+durch PV. Die
 Strategie zeigt dann **Spitzenabfang: Netzladen**.
 
 **Wirtschaftlichkeitsrechnung** (Modus **Wirtschaftlich**): SLEMS probiert
@@ -437,7 +439,10 @@ erwarteten Kosten bis Monatsende:
 
 Die Grenze mit den niedrigsten Kosten gewinnt. Grenzen, deren höchste
 erwartete Spitze über der Entladeleistung der Batterien liegt oder deren
-Schwelle den maximalen Ladezustand erreichen würde, scheiden aus. Beispiel:
+Schwelle den maximalen Ladezustand erreichen würde, scheiden aus; ohne **Für
+Spitzenabfang aus dem Netz laden** auch Grenzen, deren Spitzen mehr brauchen,
+als die Batterien haben und aus dem PV-Überschuss der nächsten 24 Stunden
+bekommen. Beispiel:
 Ein kW weniger Spitze spart mit 2,46 € pro kW und Monat netto (mit 20 % USt.
 2,95 €) knapp 3 € im Monat; 2 kWh täglich für die Abendspitzen nachzuladen
 kostet bei 25 ct/kWh und 90 % Wirkungsgrad je Richtung etwa 12 ct am Tag,

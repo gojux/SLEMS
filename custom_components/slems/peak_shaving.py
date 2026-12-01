@@ -34,8 +34,11 @@ a single missed quarter hour costs the whole month, so there it is a bad day
 instead (``with_quantile``: per hour the ``PEAK_QUANTILE`` of the days, e.g.
 the second worst of 10); summed over the hours this is on the safe side, as
 the bad hours rarely fall on one day. The threshold covers even the worst of
-the days (``with_quantile(1.0)``), while the energy used each day (the losses
-of charging it back) comes from the bad day. On top the batteries keep a
+the days (``with_worst_day``: the single day with the most energy above the
+limit, not each hour's worst value added up), while the energy used each day
+(the losses of charging it back) comes from the bad day. Without charging
+from the grid a limit must do with what the batteries have and get from the
+PV surplus (``available_pct``). On top the batteries keep a
 cushion for a peak no statistics expect (``cushion_wh``): one measuring
 interval at their full discharge power, with every limit, so it does not
 change which limit is cheapest. The limit is
@@ -89,8 +92,13 @@ class PeakProfile:
     days: dict[int, int] = field(default_factory=dict)
     # hour -> per day its sorted powers and their prefix sums (for the quantile)
     day_powers: dict[int, list[tuple[list[float], list[float]]]] = field(default_factory=dict)
+    # hour -> the days of ``day_powers``, in its order
+    day_dates: dict[int, list[date]] = field(default_factory=dict)
     # None: the mean of the days; else this share of the days (see with_quantile).
     quantile: float | None = None
+    # The energy above a limit over several hours is that of the worst single
+    # day (see with_worst_day).
+    worst_day: bool = False
 
     @classmethod
     def from_means(cls, means: Mapping[datetime, float]) -> PeakProfile:
@@ -104,6 +112,7 @@ class PeakProfile:
             values.sort()
             profile.prefix[hour] = [0.0, *accumulate(values)]
             profile.days[hour] = len(by_day[hour])
+            profile.day_dates[hour] = list(by_day[hour])
             profile.day_powers[hour] = [
                 (day_values, [0.0, *accumulate(day_values)])
                 for day_values in (sorted(values_of_day) for values_of_day in by_day[hour].values())
@@ -113,6 +122,23 @@ class PeakProfile:
     def with_quantile(self, quantile: float = PEAK_QUANTILE) -> PeakProfile:
         """The same statistics, the energy above a limit of a bad day instead of the mean."""
         return replace(self, quantile=quantile)
+
+    def with_worst_day(self) -> PeakProfile:
+        """The same statistics for the worst of the days: per hour the highest
+        energy above a limit of any day, over several hours (``energy_in``) that
+        of the single day with the most. Adding up each hour's worst value
+        would mix the days and give far more than any day ever had."""
+        return replace(self, quantile=1.0, worst_day=True)
+
+    def energy_in(self, hours: list[tuple[int, float]], limit_w: float) -> float:
+        """Energy (Wh) above ``limit_w`` in ``hours`` (hour of the day, share)."""
+        if not self.worst_day:
+            return sum(share * self.energy_above(hour, limit_w) for hour, share in hours)
+        days: dict[date, float] = {}
+        for hour, share in hours:
+            for day, (values, prefix) in zip(self.day_dates.get(hour, ()), self.day_powers.get(hour, ()), strict=False):
+                days[day] = days.get(day, 0.0) + share * _above(values, prefix, limit_w)
+        return max(days.values(), default=0.0)
 
     @property
     def is_empty(self) -> bool:
@@ -281,12 +307,12 @@ def first_block(
 
 def needed_wh(profile: PeakProfile, hours: list[tuple[int, float]], limit_w: float) -> float:
     """Expected energy above ``limit_w`` in ``hours``."""
-    return sum(share * profile.energy_above(hour, limit_w) for hour, share in hours)
+    return profile.energy_in(hours, limit_w)
 
 
 def auto_threshold(
     profile: PeakProfile,
-    hours_for: Callable[[float], list[tuple[int, float]]],
+    hours_for: Callable[[float, float], list[tuple[int, float]]],
     limit_w: float,
     min_soc_pct: float,
     max_soc_pct: float,
@@ -299,8 +325,10 @@ def auto_threshold(
     """Lowest threshold whose energy above the minimum covers the peaks above
     ``limit_w`` until the refill, and whether it reached ``max_soc_pct``.
 
-    ``hours_for``: the hours until the refill for a threshold (the refill
-    depends on how much has to be charged back, see hours_until_refill);
+    ``hours_for``: the hours until the refill for a threshold and the limit
+    (the refill depends on how much has to be charged back, see
+    hours_until_refill; topped up from the grid only the next block of peaks
+    above the limit counts);
     ``efficiency``: of charging and discharging, ``start_pct``: the threshold
     to start from (a few rounds settle it); ``cushion_wh``: energy kept on top
     for an unexpected peak (see cushion_wh).
@@ -309,7 +337,7 @@ def auto_threshold(
     if capacity_wh <= 0:
         return threshold, False
     for _ in range(THRESHOLD_ROUNDS):
-        needed = needed_wh(profile, hours_for(threshold), limit_w) / max(1e-6, 1 - reserve)
+        needed = needed_wh(profile, hours_for(threshold, limit_w), limit_w) / max(1e-6, 1 - reserve)
         energy = (needed + cushion_wh) / efficiency
         threshold = min(max_soc_pct, min_soc_pct + energy / capacity_wh * 100)
     return threshold, threshold >= max_soc_pct - 0.5
@@ -327,7 +355,7 @@ class EconomicLimit:
 
 def economic_limit(
     profile: PeakProfile,
-    hours_for: Callable[[float], list[tuple[int, float]]],
+    hours_for: Callable[[float, float], list[tuple[int, float]]],
     power_cost: Callable[[float], float],
     floor_w: float,
     days_left: float,
@@ -343,6 +371,7 @@ def economic_limit(
     surplus_wh: float | None = None,
     worst: PeakProfile | None = None,
     cushion_wh: float = 0.0,
+    available_pct: float | None = None,
 ) -> EconomicLimit:
     """The limit from ``floor_w`` up with the lowest expected cost.
 
@@ -352,14 +381,18 @@ def economic_limit(
     kWh of peak energy charged back from the grid (losses, wear);
     ``surplus_wh``: forecast PV surplus of a day (see day_surplus_wh), None:
     all energy held back takes room from it; ``worst``: the statistics the
-    threshold covers (the worst day, see with_quantile), ``profile`` gives
+    threshold covers (the worst day, see with_worst_day), ``profile`` gives
     the energy used each day; ``cushion_wh``: energy kept on top for an
-    unexpected peak (see cushion_wh), with every limit.
+    unexpected peak (see cushion_wh), with every limit; ``available_pct``:
+    the state of charge the batteries have or reach from the PV surplus,
+    without charging from the grid (None: they are topped up): a limit whose
+    peaks need more is left out, the batteries could not hold it.
     """
+    cushion_pct = cushion_wh / (efficiency or 1.0) / capacity_wh * 100 if capacity_wh > 0 else 0.0
     room_wh = max(0.0, max_soc_pct - min_soc_pct) / 100 * capacity_wh
     covered = worst or profile
     limit = max(0.0, floor_w)
-    hours = hours_for(start_pct)
+    hours = hours_for(start_pct, limit)
     highest = max((profile.powers[hour][-1] for hour, _ in hours if profile.powers.get(hour)), default=0.0)
 
     def threshold_for(limit_w: float) -> tuple[float, bool]:
@@ -386,8 +419,9 @@ def economic_limit(
     while limit < highest:
         if highest - limit <= max_discharge_w:
             threshold, full = threshold_for(limit)
-            if not full:
-                used_wh = needed_wh(profile, hours_for(threshold), limit)
+            reachable = available_pct is None or threshold - cushion_pct <= available_pct + 0.5
+            if not full and reachable:
+                used_wh = needed_wh(profile, hours_for(threshold, limit), limit)
                 cost = power_cost(limit) + held_cost(threshold, used_wh, daily_wh(limit))
                 candidates.append((limit, threshold, cost))
                 if cost < best.cost - 1e-9:

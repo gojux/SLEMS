@@ -4515,7 +4515,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         first = slot_start(local_now)
         # Until the next quarter hour with a peak on the worst day, which the
         # threshold covers (in one: the current quarter hour).
-        worst = profile.with_quantile(1.0)
+        worst = profile.with_worst_day()
         deadline = horizon
         for start in sorted(nets):
             if worst.energy_above(start.hour, limit_w) > 0:
@@ -5739,7 +5739,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         if profile is not None and peak is not None:
             # A missed interval costs the whole month: plan for a bad day, keep
             # energy for the worst one and a cushion for an unexpected peak.
-            worst = profile.with_quantile(1.0)
+            worst = profile.with_worst_day()
             profile = profile.with_quantile()
             cushion = peak_cushion_wh(battery.max_discharge_w, peak.interval_s) if battery is not None else 0.0
         full = False
@@ -5752,7 +5752,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         ):
             charge_limit = own_charge_limit(own, battery.max_charge_w)
 
-            def hours_for(level_pct: float) -> list[tuple[int, float]]:
+            block_profile = worst or profile
+
+            def hours_for(level_pct: float, limit_w: float) -> list[tuple[int, float]]:
                 # AC energy that charges the batteries from the minimum back to the threshold.
                 refill_wh = (
                     max(0.0, level_pct - battery.min_soc_pct)
@@ -5761,16 +5763,24 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     / battery.charge_efficiency
                 )
                 hours = hours_until_refill(wall_now, pv_hourly, consumption_hourly, refill_wh, charge_limit)
-                # Topped up from the grid between the blocks of peaks: only the next one counts.
-                return first_block(profile, hours, floor) if topped_up else hours
+                # Topped up from the grid between the blocks of peaks: only the
+                # next block of peaks above this limit counts (of any day).
+                return first_block(block_profile, hours, limit_w) if topped_up else hours
 
             topped_up = settings.peak_grid_charge and peak is not None
             reserve = settings.peak_shaving_reserve_pct / 100
             if mode is PeakShavingMode.ECONOMIC and peak is not None:
                 surplus = day_surplus_wh(wall_now, pv_hourly, consumption_hourly, charge_limit)
+                # Without charging from the grid a limit must do with what the
+                # batteries have and get from the PV surplus.
+                available = (
+                    None
+                    if topped_up
+                    else battery.soc_pct + surplus * battery.charge_efficiency / battery.capacity_wh * 100
+                )
                 economic = self._economic_limit(
                     battery, wall_now, peak, profile, hours_for, floor, reserve, threshold, topped_up, tariff, surplus,
-                    worst, cushion,
+                    worst, cushion, available,
                 )
                 limit, threshold = economic.limit_w, economic.threshold_pct
             if mode is PeakShavingMode.AUTO_LIMIT:
@@ -5780,7 +5790,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     * battery.capacity_wh
                     * battery.charge_efficiency
                 )
-                limit = auto_limit(profile, hours_for(threshold), usable_wh - cushion, reserve)
+                limit = auto_limit(profile, hours_for(threshold, floor), usable_wh - cushion, reserve)
             elif mode is PeakShavingMode.AUTO_THRESHOLD:
                 threshold, full = auto_threshold(
                     worst or profile,
@@ -5813,7 +5823,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         wall_now: datetime,
         peak: PeakState,
         profile: PeakProfile,
-        hours_for: Callable[[float], list[tuple[int, float]]],
+        hours_for: Callable[[float, float], list[tuple[int, float]]],
         floor_w: float,
         reserve: float,
         start_pct: float,
@@ -5822,13 +5832,15 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         surplus_wh: float | None = None,
         worst: PeakProfile | None = None,
         cushion_wh: float = 0.0,
+        available_pct: float | None = None,
     ) -> EconomicLimit:
         """The economic limit (see peak_shaving.economic_limit), kept for a minute
         (with the current tariff); ``topped_up``: the peak energy is charged back
         from the grid; ``tariff``: instead of the current one (the simulation);
         ``surplus_wh``: forecast PV surplus of a day (see day_surplus_wh);
         ``worst``: the statistics the threshold covers; ``cushion_wh``: energy
-        for an unexpected peak (see peak_shaving.cushion_wh)."""
+        for an unexpected peak (see peak_shaving.cushion_wh); ``available_pct``:
+        the state of charge reachable without charging from the grid."""
         price = self._current_power_price(dt_util.as_local(wall_now).date(), tariff)
         local = dt_util.as_local(wall_now)
         month_end = dt_util.start_of_local_day((local.replace(day=28) + timedelta(days=4)).replace(day=1))
@@ -5852,6 +5864,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             int(wall_now.timestamp() // 60), round(battery.soc_pct), round(battery.capacity_wh),
             round(battery.max_discharge_w), round(floor_w), reserve, round(start_pct, 1), round(spread, 4),
             round(cycle_cost, 4), None if surplus_wh is None else round(surplus_wh, -2),
+            None if available_pct is None else round(available_pct),
         )
         if tariff is None and self._economic_cache is not None and self._economic_cache[0] == key:
             return self._economic_cache[1]
@@ -5878,6 +5891,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             surplus_wh,
             worst,
             cushion_wh,
+            available_pct,
         )
         if tariff is not None:
             return result
