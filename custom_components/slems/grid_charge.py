@@ -246,6 +246,7 @@ def plan_grid_charge(
     battery_export: bool = True,
     period: timedelta = QUARTER,
     grid_loads: Mapping[datetime, float] | None = None,
+    hold_limit_w: float = math.inf,
 ) -> GridChargePlan | None:
     """Plan of the periods from now until ``until`` (refill) or the last known price.
 
@@ -256,7 +257,10 @@ def plan_grid_charge(
     (ct/kWh), per local period start. ``battery_export``: feeding in from the
     batteries beyond the deficit is allowed. ``grid_loads``: import (Wh per
     period) the batteries do not cover and ``deficits`` leave out, counted
-    against ``import_limit_w``. None without a price for the
+    against ``import_limit_w``. ``hold_limit_w``: import the house may reach
+    while the batteries keep their energy (with a power price this month's
+    peak: a few cents saved per kWh are not worth a higher peak for the whole
+    month); beyond it they cover the deficit. None without a price for the
     current period or if the plan does not differ from the batteries working
     as usual.
     """
@@ -298,7 +302,9 @@ def plan_grid_charge(
         early = (battery.wear_ct + min_gain_ct + EARLY_CT * (len(hours) - index) * length) / 1000
         span = share * length
         # Import the batteries do not cover counts against the import limit.
-        import_room = import_limit_w * span - (grid_loads or {}).get(hour, 0.0) * share
+        uncovered = (grid_loads or {}).get(hour, 0.0) * share
+        import_room = import_limit_w * span - uncovered
+        hold_room = hold_limit_w * span - uncovered
         if net < 0:
             surplus = -net
             room = max(0.0, full_top - x) * step / eff
@@ -333,6 +339,10 @@ def plan_grid_charge(
         k = 0
         while k * step * eff < full - 1e-6:
             part = k * step * eff
+            if deficit - part > hold_room + 1e-6:
+                # Keeping that much would raise this month's peak.
+                k += 1
+                continue
             money = price * (deficit - part) / 1000
             result.append(("part" if k else "hold", x - k, part, money + min_gain_ct * (full - part) / 1000, money))
             k += 1

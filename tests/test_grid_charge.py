@@ -88,6 +88,42 @@ def test_import_the_batteries_do_not_cover_counts_against_the_limit() -> None:
     assert plan.charge_w
 
 
+def test_keeping_the_energy_does_not_raise_the_months_peak() -> None:
+    h = hours(6)
+    # Three cheap hours with 3 kWh deficit each, then three expensive ones with 1 kWh.
+    prices = dict(zip(h, [10.0, 10.0, 10.0, 40.0, 40.0, 40.0]))
+    deficits = dict(zip(h, [3000.0, 3000.0, 3000.0, 1000.0, 1000.0, 1000.0]))
+    # 2.85 kWh usable, less than the expensive hours need; no charging from the grid.
+    full = replace(battery(stored=3500), max_discharge_w=3000, grid_charge_w=0.0)
+    until = night() + timedelta(hours=6)
+    # Without a power price the batteries keep their energy in the cheap hours.
+    free = plan_grid_charge(night(), full, deficits, prices, until, 2.0)
+    assert free is not None and free.limits_w[h[0]] == pytest.approx(0, abs=1)
+    # This month's peak at 2.5 kW: they cover at least 500 W there.
+    capped = plan_grid_charge(night(), full, deficits, prices, until, 2.0, hold_limit_w=2500)
+    assert capped is not None
+    assert all(capped.limits_w.get(hour, 3000) >= 500 - 1 for hour in h[:3])
+
+
+def test_energy_below_the_floor_is_not_planned_for_the_house() -> None:
+    h = hours(8)
+    prices = dict(zip(h, [10.0] * 5 + [40.0] * 3))
+    deficits = {hour: 500.0 for hour in h}
+    until = night() + timedelta(hours=8)
+    # 2 kWh stored, the minimum at 500 Wh: the expensive morning (1.5 kWh) is covered, no charge needed.
+    assert not (plan_grid_charge(night(), battery(stored=2100), deficits, prices, until, 2.0) or no_plan()).charge_w
+    # The peak shaving threshold at 2 kWh: that energy is not for the house, the morning is charged for.
+    held = replace(battery(stored=2100), floor_wh=2000)
+    plan = plan_grid_charge(night(), held, deficits, prices, until, 2.0)
+    assert plan is not None and sum(plan.charge_w.values()) > 1000
+
+
+def no_plan() -> object:
+    from types import SimpleNamespace
+
+    return SimpleNamespace(charge_w={})
+
+
 def test_no_plan_without_prices() -> None:
     assert plan_grid_charge(night(), battery(), {}, {}, None, 2.0) is None
 

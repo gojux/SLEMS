@@ -4185,14 +4185,18 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     live=background and tariff is None,
                 )
             if settings.price_control and consumption_hourly:
+                # Below the peak shaving threshold the batteries only cover
+                # peaks: the price plans cannot count on that energy for the house.
+                price_floor = result.peak_threshold_pct if settings.peak_shaving else None
                 result.grid_charge = self._grid_charge(
                     battery, wall_now, pv_forecast, pv_hourly, consumption_hourly, grid_load, until, settings,
                     result.peak_limit_w, cap, tariff, background,
-                    own=own,
+                    own=own, floor_pct=price_floor,
                 )
                 if result.grid_charge is None:
                     result.price_hold = self._price_hold(
-                        battery, wall_now, pv_forecast, consumption_hourly, grid_load, until, settings, tariff
+                        battery, wall_now, pv_forecast, consumption_hourly, grid_load, until, settings, tariff,
+                        price_floor,
                     )
                 limits = (result.grid_charge or result.price_hold)
                 if limits is not None:
@@ -4330,8 +4334,11 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         until: datetime | None,
         settings: ControlSettings,
         tariff: Tariff | None = None,
+        floor_pct: float | None = None,
     ) -> PriceHold | None:
-        """Quarter hours in which the batteries keep their energy for more expensive ones."""
+        """Quarter hours in which the batteries keep their energy for more expensive
+        ones. ``floor_pct``: the state of charge down to which they cover the
+        house (the peak shaving threshold, below it only peaks)."""
         if until is None:
             return None
         prices = self._import_prices(wall_now, until, tariff=tariff)
@@ -4342,7 +4349,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             for start, wh in _quarter_nets(wall_now, until, pv_forecast, consumption_hourly, grid_load).items()
         }
         stored = battery.soc_pct / 100 * battery.capacity_wh
-        floor = battery.min_soc_pct / 100 * battery.capacity_wh
+        floor = max(battery.min_soc_pct, floor_pct or 0.0) / 100 * battery.capacity_wh
         usable = max(0.0, stored - floor) * (battery.charge_efficiency or 1.0)
         return plan_price_hold(wall_now, usable, deficits, prices, until, settings.price_min_gain_ct)
 
@@ -4361,8 +4368,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         tariff: Tariff | None = None,
         background: bool = False,
         own: Sequence[OwnPvBattery] = (),
+        floor_pct: float | None = None,
     ) -> GridChargePlan | None:
         """Price plan of the batteries (see grid_charge).
+
+        ``floor_pct``: the state of charge down to which the batteries cover
+        the house (the peak shaving threshold, below it only peaks).
 
         Until the refill (a day whose PV surplus fills the batteries, see
         next_refill) or the last known price; smaller PV surpluses before are
@@ -4413,9 +4424,15 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         import_limit = peak_limit_w if settings.peak_shaving else math.inf
         if settings.grid_import_max_w > 0:
             import_limit = min(import_limit, settings.grid_import_max_w)
+        hold_limit = math.inf
         if (peak := self.peak_state(tariff=tariff)) is not None:
-            # Cheap energy is not worth raising this month's peak for.
+            # Cheap energy is not worth raising this month's peak for, neither
+            # by charging nor by leaving the house to the grid.
             import_limit = min(import_limit, peak.limit_w)
+            hold_limit = peak.limit_w
+        # Whole per cent: the threshold moves a little with every forecast, the
+        # plan is kept while its inputs stay the same.
+        floor_wh = max(battery.min_soc_pct, math.ceil(floor_pct or 0.0)) / 100 * battery.capacity_wh
         day_start = dt_util.start_of_local_day(local_now) + timedelta(days=1)
         tomorrow = sum(
             wh for start, wh in consumption_hourly.items() if day_start <= start < day_start + timedelta(days=1)
@@ -4423,7 +4440,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         charge_battery = ChargeBattery(
             capacity_wh=capacity,
             stored_wh=battery.soc_pct / 100 * capacity,
-            floor_wh=battery.min_soc_pct / 100 * capacity,
+            floor_wh=floor_wh,
             grid_max_wh=min(
                 min(settings.grid_charge_max_soc_pct, battery.full_soc_pct) / 100 * capacity,
                 battery.full_soc_pct / 100 * capacity - cap.space_needed_at(horizon)
@@ -4439,7 +4456,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             grid_charge_w=grid_power,
         )
         # Not below the morning reserve (as the night discharge).
-        export_floor = battery.min_soc_pct / 100 * capacity + self.night_reserve_pct(settings) / 100 * tomorrow
+        export_floor = floor_wh + self.night_reserve_pct(settings) / 100 * tomorrow
         export_max = min(settings.discharge_max_grid_export_w, cap.limit_w if cap is not None else math.inf)
         # The plan takes a noticeable time: made again for a new quarter hour,
         # a step of the stored energy, other settings or at least every minute.
@@ -4450,6 +4467,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             until,
             settings.price_min_gain_ct,
             import_limit,
+            hold_limit,
             round(export_floor / step),
             export_max,
             settings.battery_export,
@@ -4479,6 +4497,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             grid_loads={
                 start: grid_load.get(start.replace(minute=0), 0.0) * (QUARTER / timedelta(hours=1)) for start in nets
             },
+            hold_limit_w=hold_limit,
         )
         if not background:
             started = time.perf_counter()

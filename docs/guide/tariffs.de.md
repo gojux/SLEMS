@@ -300,7 +300,11 @@ die vereinbarte Anschlussleistung; schützt keine einzelne Phase und nicht die
 Hauptsicherung) und die Bezugsgrenze von Bezugsspitzen abfangen begrenzen
 den Bezug; mit Leistungspreis bleibt er außerdem unter der bisherigen
 Monatsspitze (günstige Energie ist keinen höheren Leistungspreis für den
-ganzen Monat wert). Der Plan reicht dann bis zum letzten bekannten Preis (höchstens 36
+ganzen Monat wert), und wo die Batterien ihre Energie für teurere Stunden
+aufheben, decken sie trotzdem, was das Haus darüber bezieht. Mit
+**Bezugsspitzen abfangen** rechnen die Pläne nur mit der Energie über dessen
+Ladezustand-Schwelle: Darunter decken die Batterien nur Spitzen. Der Plan
+reicht dann bis zum letzten bekannten Preis (höchstens 36
 Stunden) und wird im Hintergrund gerechnet; bis er fertig ist, gilt der
 vorige.
 

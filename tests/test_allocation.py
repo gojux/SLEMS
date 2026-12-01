@@ -481,6 +481,13 @@ def test_price_hold_leaves_the_deficit_to_the_grid() -> None:
     assert held.battery_power_w == 0
     partly = allocate(-800, battery(50), [], SETTINGS, None, discharge_limit_w=300.0)
     assert partly.battery_power_w == -300
+    # With a power price not beyond this month's peak: of 3 kW the house draws 2 kW from the grid.
+    capped = allocate(-3000, battery(50), [], SETTINGS, None, discharge_limit_w=0.0, grid_charge_limit_w=2000.0)
+    assert capped.strategy is Strategy.PRICE_HOLD
+    assert capped.battery_power_w == -1000
+    # Below it the hold is as planned.
+    below = allocate(-800, battery(50), [], SETTINGS, None, discharge_limit_w=0.0, grid_charge_limit_w=2000.0)
+    assert below.battery_power_w == 0
     # Peak shaving at low state of charge still covers the import above its limit.
     peak = _with(peak_shaving=True)
     shaved = allocate(-4000, battery(10), [], peak, None, discharge_limit_w=0.0)

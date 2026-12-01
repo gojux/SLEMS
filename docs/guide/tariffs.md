@@ -279,7 +279,10 @@ grid** (sum of all phases, 0 = no limit, e.g. for the agreed connection power;
 it does not protect a single phase or the main fuse) and the import limit of
 peak shaving cap the import; with a power price it also stays below this
 month's peak (cheap energy is not worth a higher power price for the whole
-month). The plan then reaches the last known price (at
+month), and where the batteries keep their energy for more expensive hours
+they still cover what the house draws above it. With **Import peak
+shaving** the plans only count on the energy above its state of charge
+threshold: below it the batteries cover peaks only. The plan then reaches the last known price (at
 most 36 hours) and is computed in the background; until it is ready, the
 previous one applies.
 

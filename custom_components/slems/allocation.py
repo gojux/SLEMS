@@ -300,7 +300,9 @@ def allocate(
     minimum SoC, whatever the prices; ``peak_charge_limit_w``: import the
     charging for peak shaving must not exceed (mostly this month's peak, see
     peak_charge) when it is the largest of the three; ``grid_charge_limit_w``:
-    the same for the charging at low prices (this month's peak).
+    the same for the charging at low prices (this month's peak), and the
+    import up to which the batteries keep their energy for more expensive
+    hours (``discharge_limit_w``).
 
     ``unsupported`` are controllable consumers whose planned power the
     batteries must not cover, ``unsupported_measured_w`` the measured power of
@@ -402,7 +404,7 @@ def allocate(
             )
     if remaining < discharge_target:
         allocation = _cover_deficit(
-            remaining, discharge_target, battery, settings, unsupported_w, discharge_limit_w
+            remaining, discharge_target, battery, settings, unsupported_w, discharge_limit_w, grid_charge_limit_w
         )
         allocation.consumer_power_w = consumer_power
         allocation.charge_secured = charge_secured
@@ -536,6 +538,7 @@ def _cover_deficit(
     settings: AllocationSettings,
     unsupported_w: float = 0.0,
     limit_w: float | None = None,
+    hold_import_limit_w: float = math.inf,
 ) -> Allocation:
     if battery is None:
         return Allocation(strategy=Strategy.SELF_CONSUMPTION)
@@ -550,8 +553,12 @@ def _cover_deficit(
         discharge = max(0.0, grid_target_w - remaining_w - unsupported_w)
         strategy = Strategy.SELF_CONSUMPTION
         if limit_w is not None:
-            discharge = min(discharge, limit_w)
-            strategy = Strategy.PRICE_HOLD
+            # Kept for more expensive hours, but not where the house would
+            # raise this month's peak.
+            held = max(limit_w, -remaining_w - hold_import_limit_w)
+            if held < discharge:
+                discharge = held
+                strategy = Strategy.PRICE_HOLD
         if peak_w > discharge:
             discharge = peak_w
             strategy = Strategy.PEAK_SHAVING
