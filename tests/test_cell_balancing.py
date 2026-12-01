@@ -39,6 +39,12 @@ def test_last_full_charge() -> None:
     restored.restore(monitor.as_dict())
     restored.observe_full(3.60, 100, 5000)
     assert restored.last_full == 3000
+    # Stored below the top and full at the start: it became full meanwhile.
+    monitor.observe_full(3.30, 60, 5500)
+    below = CellMonitor()
+    below.restore(monitor.as_dict())
+    below.observe_full(3.60, 100, 6000)
+    assert below.last_full == 6000
     # Without cell voltages the SoC decides.
     soc_only = CellMonitor()
     soc_only.observe_full(None, 99.6, 100)
@@ -48,6 +54,24 @@ def test_last_full_charge() -> None:
     soc_only.observe_full(None, 90.0, 400)
     soc_only.observe_full(None, 99.6, 500)
     assert soc_only.last_full == 500
+
+
+def test_full_charge_counts_after_a_restart_while_charging() -> None:
+    # Restarted at 83 % while charging: the cells show 3.42 V, never below 3.40 V again.
+    monitor = CellMonitor()
+    monitor.restore({"last_full": 1000})
+    monitor.observe_full(3.42, 83, 5000)
+    monitor.observe_full(3.50, 95, 5100)
+    monitor.observe_full(3.45, 100, 5200)
+    assert monitor.last_full == 5200
+    # A top measurement newer than the stored full charge: the full charge was not recorded.
+    missed = CellMonitor()
+    missed.restore({"last_full": 1000, "delta_mv": 119.0, "timestamp": 4000, "source": "rest"})
+    assert missed.last_full == 4000
+    # An older measurement changes nothing.
+    kept = CellMonitor()
+    kept.restore({"last_full": 5000, "delta_mv": 119.0, "timestamp": 4000, "source": "rest"})
+    assert kept.last_full == 5000
 
 
 def test_full_when_the_bms_ends_the_charge() -> None:

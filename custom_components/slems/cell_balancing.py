@@ -162,7 +162,10 @@ class CellMonitor:
         (``bms_full``, detected by the delivery monitor). The battery counts as
         having left the top below ``TOP_EXIT_CELL_V`` (cells) or
         ``TOP_EXIT_SOC_PCT`` without cell voltages. A battery already full at a
-        start keeps the stored time.
+        start keeps the stored time; one that is not full at a start (and not
+        known to be at the top, see restore) is taken as below it, so charging
+        on to full counts: under a charge its cells may never show less than
+        ``TOP_EXIT_CELL_V`` again before they are full.
         """
         full = (max_cell_v is not None and max_cell_v >= CHARGE_STOP_V) or (
             soc_pct is not None and soc_pct >= BMS_FULL_SOC_PCT
@@ -177,8 +180,10 @@ class CellMonitor:
             if self._at_top is False or (self._at_top is None and self.last_full is None):
                 self.last_full = wall_timestamp
             self._at_top = True
-        elif (max_cell_v is not None and max_cell_v < TOP_EXIT_CELL_V) or (
-            max_cell_v is None and soc_pct is not None and soc_pct < TOP_EXIT_SOC_PCT
+        elif (
+            self._at_top is None
+            or (max_cell_v is not None and max_cell_v < TOP_EXIT_CELL_V)
+            or (max_cell_v is None and soc_pct is not None and soc_pct < TOP_EXIT_SOC_PCT)
         ):
             self._at_top = False
 
@@ -223,7 +228,7 @@ class CellMonitor:
         return self.last is not None and self.last.delta_mv >= SUGGEST_BALANCING_MV
 
     def as_dict(self) -> dict:
-        data: dict = {"last_full": self.last_full}
+        data: dict = {"last_full": self.last_full, "at_top": self._at_top}
         if self.last is not None:
             data |= {
                 "delta_mv": self.last.delta_mv,
@@ -238,6 +243,13 @@ class CellMonitor:
         if "delta_mv" in data:
             self.last = TopMeasurement(data["delta_mv"], data["timestamp"], data["source"])
         self.last_full = data.get("last_full")
+        # Whether it stood at the top when stored: full at the start then
+        # keeps the stored time, below the top it became full meanwhile.
+        self._at_top = data.get("at_top")
+        # A top measurement is taken only when full: one newer than the stored
+        # time shows a full charge that was not recorded.
+        if self.last is not None and (self.last_full is None or self.last.timestamp > self.last_full):
+            self.last_full = self.last.timestamp
 
     def pause(self) -> None:
         """No rest measurement (e.g. during a balancing run, which measures itself)."""
