@@ -323,7 +323,10 @@ darüber bezieht. Mit
 Ladezustand-Schwelle: Darunter decken die Batterien nur Spitzen. Der Plan
 reicht dann bis zum letzten bekannten Preis (höchstens 36
 Stunden) und wird im Hintergrund gerechnet; bis er fertig ist, gilt der
-vorige.
+vorige. Was der Plan für die Batterien entscheidet (laden, Energie aufheben,
+einspeisen), bleibt für die laufende Viertelstunde, damit sie nicht anlaufen
+und stoppen, während der Plan jede Minute neu gerechnet wird; neue Preise
+oder geänderte Einstellungen gelten sofort.
 
 ### Batterien ins Netz entladen
 

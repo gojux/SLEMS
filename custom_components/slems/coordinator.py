@@ -266,6 +266,7 @@ from .grid_charge import (
     GridChargePlan,
     PlanChanges,
     PlanTiming,
+    QuarterDecision,
     choose_import_limit,
     price_decision,
     plan_grid_charge,
@@ -1048,6 +1049,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # Duration of the price plans made since the start (also for the simulation).
         self.grid_charge_timing = PlanTiming()
         self.plan_changes = PlanChanges()
+        self._price_decision = QuarterDecision()
         # Last tariff comparison for the dashboard: (monotonic time, result).
         self.tariff_comparison_cache: tuple[float, tuple, dict] | None = None
         # Last comparison with the simulation's hardware: (monotonic time, request key, result).
@@ -3414,6 +3416,17 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         grid_charge_w = forecast_plan.grid_charge.charge_at(wall_now) if forecast_plan.grid_charge else 0.0
         battery_export_w = forecast_plan.grid_charge.export_at(wall_now) if forecast_plan.grid_charge else 0.0
         charge_cap_w = forecast_plan.grid_charge.charge_cap_at(wall_now) if forecast_plan.grid_charge else None
+        # The import limit the price plan chose above this month's peak (0: none).
+        price_raised_w = (forecast_plan.grid_charge.raised_limit_w or 0.0) if forecast_plan.grid_charge else 0.0
+        # The first decision of a quarter hour stays for it (see QuarterDecision).
+        price_limit_w, grid_charge_w, battery_export_w, charge_cap_w, price_raised_w = self._price_decision.keep(
+            wall_now,
+            (
+                settings.price_control, settings.grid_charge, settings.battery_export, settings.price_min_gain_ct,
+                settings.price_raise_peak, self.market_prices.last_update,
+            ),
+            (price_limit_w, grid_charge_w, battery_export_w, charge_cap_w, price_raised_w),
+        )
         quarter = slot_start(dt_util.as_local(wall_now))
         peak_charge_w = forecast_plan.peak_charge.get(quarter, 0.0) if settings.peak_shaving else 0.0
         if settings.peak_shaving and quarter in forecast_plan.peak_charge_eager and battery is not None:
@@ -3502,8 +3515,6 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # interval: what is left of its budget over the time left.
         month = self.peak_state()
         peak = month if settings.peak_shaving else None
-        # The import limit the price plan chose above this month's peak (0: none).
-        price_raised_w = (forecast_plan.grid_charge.raised_limit_w or 0.0) if forecast_plan.grid_charge else 0.0
         control_limit_w, peak_charge_limit_w = interval_limits(
             month,
             settings.peak_shaving,

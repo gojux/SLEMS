@@ -298,7 +298,10 @@ expensive hours: they still cover what the house draws above it. With **Import p
 shaving** the plans only count on the energy above its state of charge
 threshold: below it the batteries cover peaks only. The plan then reaches the last known price (at
 most 36 hours) and is computed in the background; until it is ready, the
-previous one applies.
+previous one applies. What the plan decides for the batteries (charge, keep
+the energy, feed in) stays for the running quarter hour, so they do not start
+and stop while the plan is made again every minute; new prices or changed
+settings count at once.
 
 ### Feed in from the batteries
 

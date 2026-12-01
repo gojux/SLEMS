@@ -158,6 +158,22 @@ def test_import_limit_above_the_months_peak_only_where_it_pays() -> None:
     assert asked == pytest.approx([2200, 2875, 3550])
 
 
+def test_decision_of_a_quarter_hour_is_kept() -> None:
+    from custom_components.slems.grid_charge import QuarterDecision
+
+    decision = QuarterDecision()
+    start = night()
+    # The first decision of the quarter hour: charge 2 kW.
+    assert decision.keep(start, "a", (None, 2000.0)) == (None, 2000.0)
+    # The plan made again for the rest of it wants more power, then to keep the energy: no change.
+    assert decision.keep(start + timedelta(minutes=5), "a", (None, 2400.0)) == (None, 2000.0)
+    assert decision.keep(start + timedelta(minutes=13), "a", (0.0, 0.0)) == (None, 2000.0)
+    # The next quarter hour decides anew.
+    assert decision.keep(start + timedelta(minutes=15), "a", (0.0, 0.0)) == (0.0, 0.0)
+    # New prices or settings: at once.
+    assert decision.keep(start + timedelta(minutes=16), "b", (None, 0.0)) == (None, 0.0)
+
+
 def test_no_plan_without_prices() -> None:
     assert plan_grid_charge(night(), battery(), {}, {}, None, 2.0) is None
 

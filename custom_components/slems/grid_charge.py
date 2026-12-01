@@ -29,7 +29,8 @@ if the plan ends before (prices unknown), it is worth the lowest import
 price of the plan (at least 0), after the discharge losses.
 
 The plan is made again with every new state of charge, so deviations of the
-forecast correct themselves; only its first period is acted on. The SoC
+forecast correct themselves; only its first period is acted on, and what it
+decides there stays for the running quarter hour (``QuarterDecision``). The SoC
 projection works with hours and gets the plan summed up per hour
 (``GridChargePlan.hourly_*``).
 """
@@ -175,6 +176,31 @@ def price_decision(
     if charge_cap_w is not None:
         return "room"
     return "normal"
+
+
+@dataclass
+class QuarterDecision:
+    """What the price plans decide for the batteries, kept for the running quarter hour.
+
+    The plan is made again every minute for what is left of the quarter hour:
+    its charge power then rises in steps as the time shrinks and drops out
+    for the last minutes, and between keeping the energy and covering the
+    house it changes back and forth, which starts and stops the batteries.
+    The first decision of a quarter hour stays until it ends; the following
+    quarter hours take up what that leaves over. A new one at once when what
+    the plans rest on changes (``token``: settings, new prices).
+    """
+
+    _slot: datetime | None = None
+    _token: object = None
+    _values: tuple = ()
+
+    def keep(self, moment: datetime, token: object, values: tuple) -> tuple:
+        """``values`` for the quarter hour of ``moment``: those of its first call."""
+        slot = slot_start(moment)
+        if slot != self._slot or token != self._token:
+            self._slot, self._token, self._values = slot, token, values
+        return self._values
 
 
 @dataclass
