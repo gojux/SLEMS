@@ -306,6 +306,12 @@ actions:
   boiler then: leave out the `standby` condition and the trigger
   `standby_long`. If your heat pump heats less often than every 4 hours in
   the transition season, raise the duration.
+- **Restart during the charge**: if Home Assistant restarts while the
+  automation waits for the end of the charge, the offset stays until the
+  automation runs the next time. To avoid that, add a second small
+  automation: when Home Assistant starts, it sets the offset to 0 if the
+  heat pump is not in hot water operation. That way it does not interrupt a
+  running charge.
 
 ## What SLEMS does
 

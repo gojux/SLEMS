@@ -309,6 +309,12 @@ actions:
   übernimmt: die Bedingung `standby` und den Trigger `standby_long`
   weglassen. Heizt deine Wärmepumpe in der Übergangszeit seltener als alle
   4 Stunden, die Dauer verlängern.
+- **Neustart während der Ladung**: Startet Home Assistant neu, während die
+  Automation auf das Ende der Ladung wartet, bleibt der Offset stehen, bis
+  sie das nächste Mal durchläuft. Wer das vermeiden will, legt eine zweite
+  kleine Automation an: Beim Start von Home Assistant setzt sie den Offset
+  auf 0, wenn die Wärmepumpe nicht im Warmwasserbetrieb ist. Eine laufende
+  Ladung bricht sie so nicht ab.
 
 ## Was SLEMS dabei tut
 
