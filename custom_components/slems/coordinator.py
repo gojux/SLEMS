@@ -863,6 +863,9 @@ class ForecastPlan:
     # Why the economic mode works as the automatic limit: "no_power_price";
     # None otherwise.
     peak_economic_fallback: str | None = None
+    # Share of the capacity (%) the bad day needs above the limit; None
+    # without a power price or in the manual mode (see _peak_shaving).
+    peak_expected_pct: float | None = None
     # Charging from the grid for peak shaving: AC power per local quarter hour
     # start, and the import it may reach then (see peak_charge); in the eager
     # quarter hours with all the room below the month's peak.
@@ -4086,6 +4089,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             result.peak_limit_w,
             result.peak_threshold_full,
             result.peak_economic_fallback,
+            result.peak_expected_pct,
         ) = self._peak_shaving(battery, wall_now, pv_hourly, consumption_hourly, settings, own, tariff)
         if pv_forecast is None:
             return result
@@ -4137,7 +4141,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 result.peak_charge, result.peak_charge_limit_w, result.peak_charge_eager = self._peak_charge(
                     battery, wall_now, pv_forecast, consumption_hourly,
                     result.peak_threshold_pct, result.peak_limit_w, tariff,
-                    settings.peak_shaving_mode is not PeakShavingMode.MANUAL,
+                    settings.peak_shaving_mode is not PeakShavingMode.MANUAL, result.peak_expected_pct,
                 )
             if settings.price_control and consumption_hourly:
                 result.grid_charge = self._grid_charge(
@@ -4371,7 +4375,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         if (peak := self.peak_state(tariff=tariff)) is not None:
             # Cheap energy is not worth raising this month's peak for.
             import_limit = min(import_limit, peak.limit_w)
-        day_start =dt_util.start_of_local_day(local_now) + timedelta(days=1)
+        day_start = dt_util.start_of_local_day(local_now) + timedelta(days=1)
         tomorrow = sum(
             wh for start, wh in consumption_hourly.items() if day_start <= start < day_start + timedelta(days=1)
         )
@@ -4408,6 +4412,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             round(export_floor / step),
             export_max,
             settings.battery_export,
+            tuple(sorted(grid_load.items())),
             self.market_prices.last_update,
             None if tariff is None else (tariff.items, tuple(sorted(tariff.vat_pct.items()))),
         )
@@ -4430,6 +4435,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             export_floor_wh=export_floor,
             export_max_w=export_max,
             battery_export=settings.battery_export,
+            grid_loads={
+                start: grid_load.get(start.replace(minute=0), 0.0) * (QUARTER / timedelta(hours=1)) for start in nets
+            },
         )
         if not background:
             started = time.perf_counter()
@@ -4454,13 +4462,16 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         limit_w: float,
         tariff: Tariff | None = None,
         cushion: bool = True,
+        expected_pct: float | None = None,
     ) -> tuple[dict[datetime, float], dict[datetime, float], set[datetime]]:
         """Charging from the grid up to the peak shaving threshold, the import it
         may reach per quarter hour (see peak_charge.staged_peak_charge) and the
         quarter hours with all the room below the month's peak (see
-        peak_charge.eager_quarters); only with a power price. ``tariff``: instead of the current one (the
-        simulation); ``cushion``: the threshold holds the cushion for an
-        unexpected peak (not in the manual mode)."""
+        peak_charge.eager_quarters); only with a power price. ``tariff``:
+        instead of the current one (the simulation); ``cushion``: the
+        threshold holds the cushion for an unexpected peak (not in the manual
+        mode); ``expected_pct``: the share the bad day needs above the limit,
+        the only part that may raise the month's peak (None: all)."""
         profile = self.forecaster.peak_profile
         peak = self.peak_state(tariff=tariff)
         if peak is None or profile is None or profile.is_empty:
@@ -4479,23 +4490,36 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             if worst.energy_above(start.hour, limit_w) > 0:
                 deadline = max(start, first + QUARTER)
                 break
-        efficiency = battery.charge_efficiency or 1.0
-        missing = max(0.0, (threshold_pct - battery.soc_pct) / 100 * battery.capacity_wh)
-        # The cushion is the lowest part above the minimum.
-        cushion_wh = peak_cushion_wh(battery.max_discharge_w, peak.interval_s) / efficiency if cushion else 0.0
-        cushion_missing = min(
-            missing, max(0.0, battery.min_soc_pct / 100 * battery.capacity_wh + cushion_wh - battery.soc_pct / 100 * battery.capacity_wh)
+        # The bad day's first peak, which the economic calculation counts on.
+        bad = profile.with_quantile()
+        bad_deadline = next(
+            (max(start, first + QUARTER) for start in sorted(nets) if bad.energy_above(start.hour, limit_w) > 0),
+            horizon,
         )
+        efficiency = battery.charge_efficiency or 1.0
+        capacity = battery.capacity_wh / 100
+        missing = max(0.0, (threshold_pct - battery.soc_pct) * capacity)
+        # Above the minimum the cushion, then the bad day, then the rest of the worst day.
+        cushion_top = battery.min_soc_pct * capacity + (
+            peak_cushion_wh(battery.max_discharge_w, peak.interval_s) / efficiency if cushion else 0.0
+        )
+        stored = battery.soc_pct * capacity
+        cushion_missing = min(missing, max(0.0, cushion_top - stored))
         # A PV surplus before the peak charges the batteries anyway.
         surplus = sum(-wh for start, wh in nets.items() if start < deadline and wh < 0) * efficiency
         peak_missing = max(0.0, missing - cushion_missing - surplus)
+        above_wh = (
+            None
+            if expected_pct is None
+            else max(0.0, cushion_top + expected_pct * capacity - max(stored, cushion_top) - surplus)
+        )
         # Batteries with own PV and without an input do not charge from the grid.
         own = self._own_pv_batteries(self.data, wall_now) if self.data is not None else []
         charge_w = max(0.0, battery.max_charge_w - sum(b.max_charge_w for b in own))
         prices = self._import_prices(wall_now, horizon, tariff=tariff) or {}
         plan, limits = staged_peak_charge(
             wall_now, cushion_missing, peak_missing, efficiency, charge_w, nets, peak.limit_w, limit_w,
-            prices, deadline, horizon,
+            prices, deadline, horizon, above_wh, bad_deadline,
         )
         free_w = min(peak.limit_w, limit_w)
         eager = eager_quarters(nets, plan, limits, prices, free_w, max([deadline, *(s + QUARTER for s in plan)]))
@@ -4503,10 +4527,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         planned = bool(plan)
         if tariff is None and planned != self._peak_charge_planned:
             _LOGGER.debug(
-                "Peak shaving charge from the grid %s: %.0f Wh missing to %.1f %% (cushion %.0f Wh), before %s, "
-                "below the month's peak %.0f W, above it up to %.0f W: %s",
+                "Peak shaving charge from the grid %s: %.0f Wh missing to %.1f %% (cushion %.0f Wh, "
+                "bad day %s Wh), before %s, below the month's peak %.0f W, above it up to %.0f W: %s",
                 "planned" if planned else "not needed", missing, threshold_pct, cushion_missing,
-                deadline.isoformat(), peak.limit_w, limit_w,
+                None if above_wh is None else round(above_wh), deadline.isoformat(), peak.limit_w, limit_w,
                 {
                     start.strftime("%H:%M") + ("+" if limits[start] > peak.limit_w else ""): round(power)
                     for start, power in sorted(plan.items())
@@ -5634,10 +5658,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         settings: ControlSettings,
         own: Sequence[OwnPvBattery] = (),
         tariff: Tariff | None = None,
-    ) -> tuple[float, float, bool, str | None]:
+    ) -> tuple[float, float, bool, str | None, float | None]:
         """SoC threshold and import limit of peak shaving in effect, whether
-        the automatic threshold reached the highest SoC and why the economic
-        mode works as the automatic limit (see ForecastPlan).
+        the automatic threshold reached the highest SoC, why the economic
+        mode works as the automatic limit and, with a power price outside the
+        manual mode, the share of the capacity the bad day needs above the
+        limit (see ForecastPlan).
 
         The threshold never lies below the minimum SoC of the batteries. With
         the automatic limit (see peak_shaving) the usable energy above the
@@ -5659,8 +5685,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         fallback = None
         if mode is PeakShavingMode.ECONOMIC and peak is None:
             mode, fallback = PeakShavingMode.AUTO_LIMIT, "no_power_price"
+        expected = None
         if battery is None:
-            return threshold, max(limit, floor), False, fallback
+            return threshold, max(limit, floor), False, fallback, expected
         threshold = max(threshold, battery.min_soc_pct)
         profile = self.forecaster.peak_profile
         worst = None
@@ -5723,7 +5750,18 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     threshold,
                     cushion,
                 )
-        return threshold, max(limit, floor), full, fallback
+            if peak is not None:
+                # The share (% of the capacity) the bad day needs above the
+                # limit, which the economic calculation counts on: only that
+                # may raise the month's peak when charging (see peak_charge).
+                expected = (
+                    auto_threshold(
+                        profile, hours_for, max(limit, floor), battery.min_soc_pct, battery.full_soc_pct,
+                        battery.capacity_wh, battery.charge_efficiency, reserve, threshold,
+                    )[0]
+                    - battery.min_soc_pct
+                )
+        return threshold, max(limit, floor), full, fallback, expected
 
     def _economic_limit(
         self,

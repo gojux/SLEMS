@@ -98,6 +98,8 @@ def staged_peak_charge(
     prices: Mapping[datetime, float | None],
     deadline: datetime,
     horizon: datetime,
+    above_wh: float | None = None,
+    above_deadline: datetime | None = None,
 ) -> tuple[dict[datetime, float], dict[datetime, float]]:
     """The charging in its three parts (see the module) and the import it may
     reach per quarter hour (the month's peak, or the limit where the last part
@@ -107,7 +109,9 @@ def staged_peak_charge(
     for the expected peaks; ``nets_wh``: forecast import (+) or surplus (−)
     per quarter hour; ``month_peak_w``: import that does not raise the
     month's peak; ``deadline``: the first expected peak; ``horizon``: the end
-    of the forecast.
+    of the forecast; ``above_wh``: of what is missing, the most the last part
+    may charge above the month's peak (None: all), before ``above_deadline``
+    (default ``deadline``).
     """
     local_now = dt_util.as_local(now)
     first = slot_start(local_now)
@@ -129,8 +133,13 @@ def staged_peak_charge(
         )
 
     add(plan_peak_charge(now, cushion_wh, efficiency, max_charge_w, room(free_w), prices, horizon, earliest=True))
-    left_wh = peak_wh - add(plan_peak_charge(now, peak_wh, efficiency, max_charge_w, room(free_w), prices, deadline))
-    above = plan_peak_charge(now, left_wh, efficiency, max_charge_w, room(limit_w), prices, deadline)
+    free_wh = add(plan_peak_charge(now, peak_wh, efficiency, max_charge_w, room(free_w), prices, deadline))
+    left_wh = peak_wh - free_wh
+    if above_wh is not None:
+        # What charges below the month's peak fills the batteries from below:
+        # first the part that may go above it.
+        left_wh = min(left_wh, max(0.0, above_wh - free_wh))
+    above = plan_peak_charge(now, left_wh, efficiency, max_charge_w, room(limit_w), prices, above_deadline or deadline)
     add(above)
     limits = {start: limit_w if start in above else free_w for start in plan}
     return plan, limits

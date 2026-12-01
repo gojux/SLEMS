@@ -368,20 +368,27 @@ def economic_limit(
             cushion_wh,
         )
 
-    def held_cost(threshold: float, used_wh: float) -> float:
+    def held_cost(threshold: float, used_wh: float, daily_wh: float) -> float:
+        """``used_wh``: drawn until the refill, ``daily_wh``: drawn in a day (charged back each day)."""
         held_wh = (threshold - min_soc_pct) / 100 * capacity_wh
         left_wh = displaced_wh(max(0.0, held_wh - used_wh), surplus_wh, room_wh, efficiency)
-        return days_left * (left_wh * spread + used_wh * cycle_cost) / 1000
+        return days_left * (left_wh * spread + daily_wh * cycle_cost) / 1000
+
+    def daily_wh(limit_w: float) -> float:
+        # Every hour of the day once: the hours until the refill may be more
+        # (up to 36) or fewer than a day.
+        return sum(profile.energy_above(hour, limit_w) for hour in range(24))
 
     top = max(limit, highest)
     top_threshold = threshold_for(top)[0] if cushion_wh > 0 else min_soc_pct
-    best = EconomicLimit(top, top_threshold, power_cost(top) + held_cost(top_threshold, 0.0))
+    best = EconomicLimit(top, top_threshold, power_cost(top) + held_cost(top_threshold, 0.0, 0.0))
     candidates = [(best.limit_w, best.threshold_pct, best.cost)]
     while limit < highest:
         if highest - limit <= max_discharge_w:
             threshold, full = threshold_for(limit)
             if not full:
-                cost = power_cost(limit) + held_cost(threshold, needed_wh(profile, hours_for(threshold), limit))
+                used_wh = needed_wh(profile, hours_for(threshold), limit)
+                cost = power_cost(limit) + held_cost(threshold, used_wh, daily_wh(limit))
                 candidates.append((limit, threshold, cost))
                 if cost < best.cost - 1e-9:
                     best = EconomicLimit(limit, threshold, cost)

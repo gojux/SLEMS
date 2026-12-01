@@ -74,6 +74,20 @@ def test_grid_charging_stops_at_its_maximum_and_respects_the_import_limit() -> N
     assert all(power <= 500 + 1 for power in plan.charge_w.values())
 
 
+def test_import_the_batteries_do_not_cover_counts_against_the_limit() -> None:
+    h = hours(6)
+    prices = dict(zip(h, [5.0, 5.0, 5.0, 50.0, 50.0, 50.0]))
+    deficits = {hour: 1000.0 for hour in h}
+    # A forced run of 1 kW from the grid in the cheap hours: 500 W left below 2.5 kW.
+    plan = plan_grid_charge(
+        night(), battery(), deficits, prices, night() + timedelta(hours=6), 2.0,
+        import_limit_w=2500, grid_loads={hour: 1000.0 for hour in h[:3]},
+    )
+    assert plan is not None
+    assert all(power <= 500 + 1 for power in plan.charge_w.values())
+    assert plan.charge_w
+
+
 def test_no_plan_without_prices() -> None:
     assert plan_grid_charge(night(), battery(), {}, {}, None, 2.0) is None
 

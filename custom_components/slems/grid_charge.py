@@ -245,6 +245,7 @@ def plan_grid_charge(
     export_max_w: float = math.inf,
     battery_export: bool = True,
     period: timedelta = QUARTER,
+    grid_loads: Mapping[datetime, float] | None = None,
 ) -> GridChargePlan | None:
     """Plan of the periods from now until ``until`` (refill) or the last known price.
 
@@ -253,7 +254,9 @@ def plan_grid_charge(
     the rest is fed in at the period's credit) and may charge from the grid
     on top. ``prices``: import price, ``export_prices``: feed-in credit
     (ct/kWh), per local period start. ``battery_export``: feeding in from the
-    batteries beyond the deficit is allowed. None without a price for the
+    batteries beyond the deficit is allowed. ``grid_loads``: import (Wh per
+    period) the batteries do not cover and ``deficits`` leave out, counted
+    against ``import_limit_w``. None without a price for the
     current period or if the plan does not differ from the batteries working
     as usual.
     """
@@ -294,6 +297,8 @@ def plan_grid_charge(
         credit = credits.get(hour) or 0.0
         early = (battery.wear_ct + min_gain_ct + EARLY_CT * (len(hours) - index) * length) / 1000
         span = share * length
+        # Import the batteries do not cover counts against the import limit.
+        import_room = import_limit_w * span - (grid_loads or {}).get(hour, 0.0) * share
         if net < 0:
             surplus = -net
             room = max(0.0, full_top - x) * step / eff
@@ -309,7 +314,7 @@ def plan_grid_charge(
                 k += 1
             # The whole surplus and more from the grid.
             grid_max = min(
-                battery.max_charge_w * span - pv_max, grid_power * span, import_limit_w * span
+                battery.max_charge_w * span - pv_max, grid_power * span, max(0.0, import_room)
             )
             level = x + pv_max * eff / step
             k = 1
@@ -345,7 +350,7 @@ def plan_grid_charge(
                 k += 1
         # Charging from the grid (the house from the grid too).
         charge_ac_max = min(
-            battery.max_charge_w * span, grid_power * span, max(0.0, import_limit_w * span - deficit)
+            battery.max_charge_w * span, grid_power * span, max(0.0, import_room - deficit)
         )
         k = 1
         while x + k <= grid_top + 1e-9 and k * step / eff <= charge_ac_max + 1e-6:

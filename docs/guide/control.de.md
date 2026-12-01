@@ -390,9 +390,12 @@ der Prognose und beim Laden selbst:
   schlechtesten der Tage): in den günstigsten Viertelstunden (mit
   dynamischem Tarif), mit festem Preis möglichst spät (Heimbatterien altern
   vor allem mit der Zeit bei hohem Ladezustand),
-- nur was unter der Monatsspitze nicht rechtzeitig Platz hat, lädt bis zur
-  Grenze, möglichst spät: Das hebt die Monatsspitze an, die erwartete Spitze
-  würde sie aber weiter anheben.
+- nur was unter der Monatsspitze nicht rechtzeitig Platz hat und schon der
+  schlechte Tag (zweitschlechtester) braucht, lädt bis zur Grenze, möglichst
+  spät vor seiner ersten Spitze: Das hebt die Monatsspitze an, die erwartete
+  Spitze würde sie aber weiter anheben, und die Wirtschaftlichkeitsrechnung
+  rechnet damit. Das Polster und was nur der schlechteste Tag braucht, heben
+  die Monatsspitze nie an.
 
 Der Plan kommt aus der Stundenprognose; braucht das Haus weniger, laden die
 Batterien mit dem ganzen Platz unter der bisherigen Monatsspitze, solange
@@ -417,7 +420,8 @@ erwarteten Kosten bis Monatsende:
   Überschuss kostet zurückgehaltene Energie (fast) nichts, sie bleibt für die
   nächsten Spitzen in den Batterien,
 - mit Nachladen aus dem Netz die **Lade- und Entladeverluste** und der
-  **Verschleiß** der täglich nachgeladenen Spitzenenergie.
+  **Verschleiß** der täglich nachgeladenen Spitzenenergie (die Energie über
+  der Grenze in den 24 Stunden eines Tages).
 
 Die Grenze mit den niedrigsten Kosten gewinnt. Grenzen, deren höchste
 erwartete Spitze über der Entladeleistung der Batterien liegt oder deren

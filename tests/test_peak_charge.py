@@ -103,3 +103,27 @@ def test_eager_quarters_use_the_room_while_energy_is_missing() -> None:
     plan, limits = staged_peak_charge(at(12), 0, 75, 1.0, 7500, {s: 375.0 for s in nets}, 1800, 4400, dynamic, at(18), at(23))
     assert set(plan) == {at(13)}
     assert eager_quarters(nets, plan, limits, dynamic, 1800, at(18)) == {at(13)}
+
+
+def test_only_the_bad_day_raises_the_months_peak() -> None:
+    nets = {start: 375.0 for start in quarters(at(12), at(23))}
+    prices = {start: 25.0 for start in nets}
+
+    def charge(above_wh: float | None) -> tuple[dict, dict]:
+        return staged_peak_charge(
+            at(12), 0, 2400, 1.0, 7500, nets, 1800, 4400, prices, at(18), at(23), above_wh, at(20)
+        )
+
+    # 1.8 kWh fit below the month's peak before 18:00 (the worst day's first peak).
+    # The bad day needs nothing more: nothing above the month's peak.
+    plan, limits = charge(1000)
+    assert set(limits.values()) == {1800}
+    assert sum(plan.values()) / 4 == pytest.approx(1800)
+    # The bad day needs 2.1 kWh: 0.3 kWh above the month's peak, before its first peak at 20:00.
+    plan, limits = charge(2100)
+    above = sorted(start for start, limit in limits.items() if limit == 4400)
+    assert sum(plan.values()) / 4 == pytest.approx(2100)
+    assert above == [at(19, 45)]
+    # None: all of it may.
+    plan, _ = charge(None)
+    assert sum(plan.values()) / 4 == pytest.approx(2400)

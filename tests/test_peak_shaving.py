@@ -258,3 +258,16 @@ def test_economic_limit_counts_the_charge_losses() -> None:
         10, 0.2, 5000, 10, 100, 10000, 1.0, 0.2, 20, cycle_cost=10.0,
     )
     assert costly.limit_w > free.limit_w
+
+
+def test_charge_losses_count_one_day() -> None:
+    profile = profile_with_peak()
+    # 36 hours until the refill: the evening peak twice.
+    hours = [(hour % 24, 1.0) for hour in range(18, 18 + 36)]
+    result = economic_limit(
+        profile, lambda _: hours, lambda limit: 0.0, 0,
+        10, 0.0, 5000, 10, 100, 100000, 1.0, 0.0, 20, cycle_cost=1.0,
+    )
+    cost = dict((limit, cost) for limit, _, cost in result.candidates)
+    # At 500 W only the evening peak counts: 2500 W for 10 minutes, once a day for 10 days.
+    assert cost[500] == pytest.approx(10 * 2500 * 10 / 60 / 1000)

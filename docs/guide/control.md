@@ -369,9 +369,12 @@ power counts as one), in the forecast and while charging:
   worst of the days): in the cheapest quarter hours (with a dynamic tariff),
   with a fixed price as late as possible (home storage ages mostly with time
   at a high state of charge),
-- only what does not fit below this month's peak in time is charged up to the
-  limit, as late as possible: that raises the month's peak, but the expected
-  peak would raise it further.
+- only what does not fit below this month's peak in time and what the bad
+  day (second worst) already needs is charged up to the limit, as late as
+  possible before its first peak: that raises the month's peak, but the
+  expected peak would raise it further, and the economic calculation counts
+  on it. The cushion and what only the worst day needs never raise the
+  month's peak.
 
 The plan comes from the hourly forecast; when the house draws less, the
 batteries charge with all the room below this month's peak as long as energy
@@ -394,7 +397,8 @@ month:
   that no longer fits counts: in winter, with little surplus, energy held
   back costs (almost) nothing, it stays in the batteries for the next peaks,
 - with charging from the grid, the **conversion losses** and the **wear** of
-  the peak energy charged back every day.
+  the peak energy charged back every day (the energy above the limit over the
+  24 hours of a day).
 
 The limit with the lowest cost wins. Limits whose highest expected peak is
 above the discharge power of the batteries, or whose threshold would reach the
