@@ -277,7 +277,9 @@ from the grid when the import price including all fees is negative. Your own
 PV surplus is taken first. **Highest grid import while charging from the
 grid** (sum of all phases, 0 = no limit, e.g. for the agreed connection power;
 it does not protect a single phase or the main fuse) and the import limit of
-peak shaving cap the import. The plan then reaches the last known price (at
+peak shaving cap the import; with a power price it also stays below this
+month's peak (cheap energy is not worth a higher power price for the whole
+month). The plan then reaches the last known price (at
 most 36 hours) and is computed in the background; until it is ready, the
 previous one applies.
 

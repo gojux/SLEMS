@@ -298,7 +298,9 @@ Entgelten negativ ist. Der eigene PV-Überschuss geht dabei vor. **Höchster
 Netzbezug beim Netzladen** (Summe aller Phasen, 0 = keine Grenze, z. B. für
 die vereinbarte Anschlussleistung; schützt keine einzelne Phase und nicht die
 Hauptsicherung) und die Bezugsgrenze von Bezugsspitzen abfangen begrenzen
-den Bezug. Der Plan reicht dann bis zum letzten bekannten Preis (höchstens 36
+den Bezug; mit Leistungspreis bleibt er außerdem unter der bisherigen
+Monatsspitze (günstige Energie ist keinen höheren Leistungspreis für den
+ganzen Monat wert). Der Plan reicht dann bis zum letzten bekannten Preis (höchstens 36
 Stunden) und wird im Hintergrund gerechnet; bis er fertig ist, gilt der
 vorige.
 

@@ -3473,7 +3473,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         unsupported_measured_w = self._update_unsupported(snapshot, beyond_w)
         # With a power price the limit holds on average over the running
         # interval: what is left of its budget over the time left.
-        peak = self.peak_state() if settings.peak_shaving else None
+        month = self.peak_state()
+        peak = month if settings.peak_shaving else None
         control_limit_w = peak.allowed_w(peak_limit_w) if peak is not None else peak_limit_w
         snapshot.peak_shaving_allowed_w = control_limit_w if peak is not None else None
         allocation = allocate(
@@ -3505,6 +3506,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             peak_charge_w=peak_charge_w,
             protect_charge_w=protect_charge_w,
             peak_charge_limit_w=peak_charge_limit_w,
+            grid_charge_limit_w=month.limit_w if month is not None else math.inf,
         )
         # Resting consumers draw nothing: the batteries take their allocation.
         # Counted at their command (controller cycle), that command is not in
@@ -4128,7 +4130,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             )
             if settings.peak_shaving and settings.peak_grid_charge and consumption_hourly:
                 result.peak_charge, result.peak_charge_limit_w = self._peak_charge(
-                    battery, wall_now, pv_forecast, consumption_hourly, grid_load,
+                    battery, wall_now, pv_forecast, consumption_hourly,
                     result.peak_threshold_pct, result.peak_limit_w, tariff,
                     settings.peak_shaving_mode is not PeakShavingMode.MANUAL,
                 )
@@ -4361,7 +4363,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         import_limit = peak_limit_w if settings.peak_shaving else math.inf
         if settings.grid_import_max_w > 0:
             import_limit = min(import_limit, settings.grid_import_max_w)
-        day_start = dt_util.start_of_local_day(local_now) + timedelta(days=1)
+        if (peak := self.peak_state(tariff=tariff)) is not None:
+            # Cheap energy is not worth raising this month's peak for.
+            import_limit = min(import_limit, peak.limit_w)
+        day_start =dt_util.start_of_local_day(local_now) + timedelta(days=1)
         tomorrow = sum(
             wh for start, wh in consumption_hourly.items() if day_start <= start < day_start + timedelta(days=1)
         )
@@ -4440,7 +4445,6 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         wall_now: datetime,
         pv_forecast: PvForecast | None,
         consumption_hourly: Mapping[datetime, float],
-        grid_load: Mapping[datetime, float],
         threshold_pct: float,
         limit_w: float,
         tariff: Tariff | None = None,
@@ -4457,7 +4461,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             return {}, {}
         local_now = dt_util.as_local(wall_now)
         horizon = local_now + MAX_GRID_CHARGE_HORIZON
-        nets = _quarter_nets(wall_now, horizon, pv_forecast, consumption_hourly, grid_load)
+        # The whole import counts against the month's peak, also the forced
+        # runs the batteries do not cover (see _support_loads).
+        nets = _quarter_nets(wall_now, horizon, pv_forecast, consumption_hourly, {})
         first = slot_start(local_now)
         # Until the next quarter hour with a peak on the worst day, which the
         # threshold covers (in one: the current quarter hour).
