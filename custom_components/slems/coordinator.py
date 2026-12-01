@@ -143,6 +143,7 @@ from .battery_limits import (
     TopTaper,
     power_limits,
 )
+from .charge_targets import ChargeTarget, TargetBattery, charge_targets
 from .cell_balancing import BMS_END_CELL_V, BMS_END_SOC_PCT, BalancingPhase, CellBalancer, CellMonitor
 from .own_pv import CurtailControl, feasible_command_w
 from .response_probe import (
@@ -1021,6 +1022,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # Charging for peak shaving started (more than the hysteresis was
         # missing) and goes on until the threshold (see peak_charge).
         self._peak_charge_active = False
+        # Base and target SoC per battery of the last control cycle (see charge_targets).
+        self.charge_targets: dict[str, ChargeTarget] = {}
         # Configuration the setup depends on (see __init__._setup_key).
         self.setup_key: str | None = None
         # Price plans of the last inputs (real and simulated) -> (monotonic expiry, plan).
@@ -3560,7 +3563,15 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 -snapshot.grid_without_batteries_filtered_w,
                 self.grid_target_w(settings, charging=True),
             )
-        units = self._battery_units(snapshot)
+        units = self._battery_units(
+            snapshot,
+            self._charge_targets(
+                snapshot,
+                peak_threshold_pct if settings.peak_shaving and month is not None else None,
+                peak_limit_w,
+                month.interval_s if month is not None else 900.0,
+            ),
+        )
         gate = (
             self._apply_min_power(allocation, units, previous_total_w, settings, wall_now, now)
             if previous_total_w is not None
@@ -6063,8 +6074,36 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.data = snapshot
         self.async_update_listeners()
 
-    def _battery_units(self, snapshot: SystemSnapshot) -> list[BatteryUnit]:
+    def _charge_targets(
+        self, snapshot: SystemSnapshot, threshold_pct: float | None, limit_w: float, interval_s: float
+    ) -> dict[str, ChargeTarget]:
+        """Base and target SoC per battery (see charge_targets); ``threshold_pct``:
+        of peak shaving with a power price, None otherwise."""
+        batteries = [
+            TargetBattery(
+                battery_id=battery.subentry_id,
+                capacity_wh=battery.capacity_wh,
+                min_soc_pct=battery.limits.min_soc_pct,
+                max_soc_pct=100.0 if battery.subentry_id == self.full_charge_battery else battery.limits.max_soc_pct,
+                max_discharge_w=battery.driver.capabilities.max_discharge_power_w or 0.0,
+                efficiency=battery.efficiency.one_way or 1.0,
+            )
+            for battery in self.batteries
+            if battery.participating
+            and (telemetry := snapshot.batteries.get(battery.subentry_id)) is not None
+            and telemetry.soc_pct is not None
+            and battery.capacity_wh
+        ]
+        profile = self.forecaster.peak_profile
+        peak_w = max(0.0, profile.max_power_w - limit_w) if profile is not None else 0.0
+        self.charge_targets = charge_targets(batteries, threshold_pct, peak_w, interval_s, self.full_charge_battery)
+        return self.charge_targets
+
+    def _battery_units(
+        self, snapshot: SystemSnapshot, targets: Mapping[str, ChargeTarget] | None = None
+    ) -> list[BatteryUnit]:
         units = []
+        targets = targets or {}
         for battery in self.batteries:
             telemetry = snapshot.batteries.get(battery.subentry_id)
             if not battery.participating or telemetry is None or telemetry.soc_pct is None:
@@ -6081,6 +6120,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     response_s=self.controller.battery_responses.learned(battery.subentry_id),
                     min_charge_w=limits.min_charge_w,
                     below_min_soc=telemetry.soc_pct < battery.limits.min_soc_pct,
+                    base_pct=target.base_pct if (target := targets.get(battery.subentry_id)) else None,
+                    target_pct=target.target_pct if target else None,
                     leaving_fraction=(
                         None
                         if battery.plannable

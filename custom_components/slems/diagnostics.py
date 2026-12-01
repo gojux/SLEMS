@@ -114,6 +114,8 @@ def _battery(coordinator: SlemsCoordinator, battery: BatteryRuntime) -> dict:
         "own_pv": battery.driver.own_pv_diagnostics(),
         "telemetry": _plain(telemetry),
         "planned_power_w": distribution.power_w.get(battery.subentry_id) if distribution else None,
+        # Order of charging (see charge_targets).
+        "charge_target": _plain(coordinator.charge_targets.get(battery.subentry_id)),
         "last_command": None
         if command is None
         else {"power_w": command[0], "seconds_ago": _ago(command[1], now)},

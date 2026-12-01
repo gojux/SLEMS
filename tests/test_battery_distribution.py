@@ -209,18 +209,34 @@ def test_rotation_to_a_battery_below_its_minimum_soc_ignores_the_threshold() -> 
     assert result.selected == ("a",)
 
 
-def test_full_charge_battery_spared_while_the_others_are_above_half() -> None:
-    units = [unit("a", 70), unit("b", 60), unit("c", 95)]
+def test_full_charge_battery_discharges_last() -> None:
+    units = [unit("a", 30), unit("b", 20), unit("c", 95)]
     result = settle(BatteryDistributor(), -1500, units, full_charge="c")
     assert result.power_w["c"] == 0
     assert result.power_w["a"] + result.power_w["b"] == pytest.approx(-1500)
-    # One of the others at 50 %: no longer spared.
-    low = [unit("a", 70), unit("b", 50), unit("c", 95)]
-    result = settle(BatteryDistributor(), -1500, low, full_charge="c")
-    assert result.power_w["c"] < 0
     # The others cannot deliver the power: it helps.
     result = settle(BatteryDistributor(), -6000, units, full_charge="c")
     assert result.power_w["c"] < 0
+
+
+def test_charging_stages_base_target_then_full_charge() -> None:
+    from dataclasses import replace
+
+    def staged(battery_id: str, soc: float, target: float) -> object:
+        return replace(unit(battery_id, soc), base_pct=20.0, target_pct=target)
+
+    # Below the base the lowest first, even before the battery due for its full charge.
+    units = [staged("a", 15, 30), staged("b", 12, 30), staged("c", 25, 90)]
+    result = settle(BatteryDistributor(), 300, units, full_charge="c")
+    assert result.selected == ("b",)
+    # Above the base: the one furthest behind its target (c, 65 % behind).
+    units = [staged("a", 22, 30), staged("b", 21, 30), staged("c", 25, 90)]
+    result = settle(BatteryDistributor(), 300, units, full_charge="c")
+    assert result.selected == ("c",)
+    # All at their targets: the full charge first, the others the rest.
+    units = [staged("a", 30, 30), staged("b", 31, 30), staged("c", 90, 90)]
+    result = settle(BatteryDistributor(), 300, units, full_charge="c")
+    assert result.power_w["c"] == pytest.approx(300)
 
 
 def _speed_units(fast_s: float = 1.0, slow_s: float = 6.0):

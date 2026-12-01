@@ -253,12 +253,27 @@ a Venus keeps its remote control on for this.
 
 With several batteries SLEMS decides how many run and which: at low power a
 single battery is usually more efficient, at high power sharing is. When
-discharging the battery with the highest state of charge runs, when charging
-the one with the lowest, but first batteries below their **Minimum state of
-charge**. If
+discharging the battery with the highest state of charge runs. When charging
+the energy goes in this order:
+
+1. batteries below their **Minimum state of charge**,
+2. a base of 20 %: all batteries up to the same state of charge (only an
+   order: it never makes charging from the grid start; batteries with a
+   minimum of 20 % or more have none),
+3. with peak shaving and a power price, the energy up to the threshold, by
+   the power each battery delivers in a peak: the battery due for its full
+   charge its whole discharge power, the others the rest of the expected
+   peak by their discharge power; each keeps at least its part of the cushion
+   (its discharge power for one quarter hour), and what does not fit into a
+   battery goes to the others,
+4. the rest: the battery due for its full charge first, else the lowest state
+   of charge.
+
+Within a step the battery furthest behind runs first; how many run still
+follows the losses, so e.g. batteries 1 and 3 charge, then 1 and 2. If
 the running battery drifts more than **Battery rotation threshold** (default 5
-%) away from the best inactive one, or when charging an inactive one is below
-its minimum SoC, SLEMS switches, at most once per **Battery rotation minimum interval** (default 15
+%) away from the best inactive one, or when charging an inactive one is in an
+earlier step, SLEMS switches, at most once per **Battery rotation minimum interval** (default 15
 min) and with a smooth transition: the power moves with **Battery rotation ramp
 rate** (default 100 W/s), but never takes longer than **Battery rotation maximum
 ramp time** (default 30 s). The conversion losses per power level are learned
@@ -563,12 +578,13 @@ battery not full for longer than **Full charge at the latest every** (default 7
 days), or never full since SLEMS records it, is charged first until it was
 full once. Only one battery at a time, the one whose last full charge is the
 oldest (never full first, then by name). The split between batteries and
-consumers does not change; the battery only gets the charge power before the
-other batteries, and not while another battery is below its minimum SoC: that
-one is charged up to it first. It may exceed its maximum SoC once; afterwards the
-limit applies again. If it does not get full for lack of PV, it stays first
-the next days. When discharging it is spared while all other batteries have
-more than 50 % and can deliver the power, so it starts the next day higher.
+consumers does not change; the battery gets the charge power before the
+other batteries once those reached their minimum, base and target (see
+[Distribution between batteries](#distribution-between-batteries)). It may
+exceed its maximum SoC once; afterwards the limit applies again. If it does
+not get full for lack of PV, it stays first the next days. When discharging
+it runs last, while the others can deliver the power, so it starts the next
+day higher.
 Once full it rests 90 seconds, so the cell delta at the top is measured. Its
 card shows **full charge due** meanwhile; after 14 days without a full charge
 the overview names the battery.

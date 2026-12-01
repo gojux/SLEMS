@@ -8,11 +8,12 @@ the current number is kept while it is within ``KEEP_TOLERANCE`` of the best,
 to avoid toggling around the break-even point.
 
 Which batteries: when discharging the ones with the highest state of charge,
-when charging the ones with the lowest, but first those below their minimum
-SoC. An active battery is replaced when it is more than the rotation threshold
-below (discharging) or above (charging) the best inactive one, or when charging
-by one below its minimum SoC, but not more often than the minimum rotation
-interval.
+when charging first those below their minimum SoC, then by the stages of
+charge_targets (up to the base the lowest SoC, up to the target the one
+furthest behind it, then the lowest SoC). An active battery is replaced when
+it is more than the rotation threshold behind the best inactive one, or when
+charging by one in an earlier stage, but not more often than the minimum
+rotation interval.
 
 Transitions are smooth: every battery has a weight that ramps towards 1
 (selected) or 0 (not selected); the total power is split in proportion to
@@ -40,18 +41,15 @@ battery_limits) gets that minimum first, the total less it is distributed as
 above with the rest of its charge power, whatever the direction.
 
 A battery due for its regular full charge (see full_charge) gets the charge
-power first; the others share the rest as above. Not while another battery is
-below its minimum SoC: those are charged up to it first. When discharging it is
-spared while all others have more than ``SPARE_OTHERS_MIN_SOC_PCT`` and can
-deliver the power.
+power first once the others reached their minimum, base and target; the
+others share the rest as above. When discharging it is spared while the
+others can deliver the power, so what it got towards its full charge stays.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-
-from .full_charge import SPARE_OTHERS_MIN_SOC_PCT
 
 KEEP_TOLERANCE = 1.05
 # Fast batteries first only with clearly different response times.
@@ -99,6 +97,10 @@ class BatteryUnit:
     min_charge_w: float = 0.0
     # Below its minimum SoC: preferred when charging.
     below_min_soc: bool = False
+    # Charging stages (see charge_targets): up to the base, then up to the
+    # target; None: by the state of charge only.
+    base_pct: float | None = None
+    target_pct: float | None = None
 
     @property
     def leaving(self) -> bool:
@@ -206,22 +208,23 @@ class BatteryDistributor:
         full_charge: str | None,
     ) -> Distribution:
         unit = next((u for u in units if u.battery_id == full_charge), None)
-        others_below_min = any(
-            u.below_min_soc and u.can(True) and not u.leaving for u in units if u is not unit
+        # Its turn once the others are below neither their minimum, their base
+        # nor their target (see charge_targets).
+        others_behind = any(
+            (u.below_min_soc or _stage(u)[0] < 2) and u.can(True) and not u.leaving
+            for u in units
+            if u is not unit
         )
-        if unit is not None and total_w > 0 and unit.can(True) and not others_below_min:
+        if unit is not None and total_w > 0 and unit.can(True) and not others_behind:
             first = min(total_w, unit.max_charge_w)
             others = [u for u in units if u is not unit]
             result = self._distribute(total_w - first, others, settings, now, elapsed)
             result.power_w[unit.battery_id] = first
             return result
         if unit is not None and total_w < 0:
+            # Discharged last: the energy charged towards its full charge stays.
             others = [u for u in units if u is not unit and u.can(False) and not u.leaving]
-            if (
-                others
-                and all(u.soc_pct > SPARE_OTHERS_MIN_SOC_PCT for u in others)
-                and sum(u.max_discharge_w for u in others) >= -total_w
-            ):
+            if others and sum(u.max_discharge_w for u in others) >= -total_w:
                 result = self._distribute(
                     total_w, [u for u in units if u is not unit], settings, now, elapsed
                 )
@@ -329,10 +332,12 @@ class BatteryDistributor:
         if rotation_due and selected and inactive:
             worst = max(selected, key=lambda b: _rank(by_id[b], charging))
             best_inactive = inactive[0]
-            gap = abs(by_id[worst].soc_pct - best_inactive.soc_pct)
-            better = _rank(best_inactive, charging) < _rank(by_id[worst], charging)
-            to_min_soc = charging and best_inactive.below_min_soc and not by_id[worst].below_min_soc
-            if better and (gap > settings.soc_threshold_pct or to_min_soc):
+            worst_rank, best_rank = _rank(by_id[worst], charging), _rank(best_inactive, charging)
+            gap = abs(worst_rank[2] - best_rank[2])
+            better = best_rank < worst_rank
+            # Below the minimum or an earlier stage: at once, not only after the threshold.
+            earlier = charging and best_rank[:2] < worst_rank[:2]
+            if better and (gap > settings.soc_threshold_pct or earlier):
                 selected[selected.index(worst)] = best_inactive.battery_id
                 self._last_rotation = now
         self._selected = tuple(selected)
@@ -463,12 +468,23 @@ def _shift_to_fast(
             break
 
 
-def _rank(unit: BatteryUnit, charging: bool) -> tuple[bool, float]:
+def _stage(unit: BatteryUnit) -> tuple[int, float]:
+    """Charging stage (see charge_targets) and the order within it (lower first):
+    below the base the lowest SoC, below the target the furthest behind it,
+    then the lowest SoC."""
+    if unit.base_pct is not None and unit.soc_pct < unit.base_pct:
+        return 0, unit.soc_pct
+    if unit.target_pct is not None and unit.soc_pct < unit.target_pct:
+        return 1, unit.soc_pct - unit.target_pct
+    return 2, unit.soc_pct
+
+
+def _rank(unit: BatteryUnit, charging: bool) -> tuple[bool, int, float]:
     """Lower is preferred: when charging those below their minimum SoC, then
-    the lowest SoC; when discharging the highest SoC."""
+    by stage (see _stage); when discharging the highest SoC."""
     if charging:
-        return (not unit.below_min_soc, unit.soc_pct)
-    return (False, -unit.soc_pct)
+        return (not unit.below_min_soc, *_stage(unit))
+    return (False, 0, -unit.soc_pct)
 
 
 def _ordered(units: Sequence[BatteryUnit], charging: bool) -> list[BatteryUnit]:

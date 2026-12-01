@@ -261,11 +261,28 @@ Fernsteuerung.
 
 Bei mehreren Batterien entscheidet SLEMS, wie viele und welche laufen: Bei
 kleiner Leistung ist meist eine einzelne Batterie effizienter, bei großer das
-Aufteilen. Beim Entladen läuft die Batterie mit dem höchsten Ladezustand, beim
-Laden die mit dem niedrigsten, vorher aber Batterien unter ihrem **minimalen
-Ladezustand**. Entfernt sich die laufende Batterie um mehr als die **Schwelle
-Batteriewechsel** (Standard 5 %) von der besten inaktiven oder liegt beim Laden
-eine inaktive unter ihrem minimalen Ladezustand, wird gewechselt, höchstens einmal pro **Mindestabstand Batteriewechsel** (Standard 15
+Aufteilen. Beim Entladen läuft die Batterie mit dem höchsten Ladezustand. Beim
+Laden geht die Energie in dieser Reihenfolge:
+
+1. Batterien unter ihrem **minimalen Ladezustand**,
+2. ein Sockel von 20 %: alle Batterien auf denselben Ladezustand (nur eine
+   Reihenfolge: Er löst nie Laden aus dem Netz aus; Batterien mit einem
+   Minimum ab 20 % haben keinen),
+3. mit Spitzenabfang und Leistungspreis die Energie bis zur Schwelle, nach
+   der Leistung, die jede Batterie in einer Spitze liefert: die Batterie mit
+   fälliger Vollladung ihre ganze Entladeleistung, die anderen den Rest der
+   erwarteten Spitze nach ihrer Entladeleistung; jede hält mindestens ihren
+   Teil des Polsters (ihre Entladeleistung für eine Viertelstunde), und was in
+   eine Batterie nicht passt, geht an die anderen,
+4. der Rest: zuerst die Batterie mit fälliger Vollladung, sonst die mit dem
+   niedrigsten Ladezustand.
+
+Innerhalb eines Schritts läuft die Batterie zuerst, die am weitesten zurück
+liegt; wie viele laufen, richtet sich weiter nach den Verlusten, so laden
+z. B. Batterie 1 und 3, danach 1 und 2. Entfernt sich die laufende Batterie um
+mehr als die **Schwelle Batteriewechsel** (Standard 5 %) von der besten
+inaktiven oder ist beim Laden eine inaktive in einem früheren Schritt, wird
+gewechselt, höchstens einmal pro **Mindestabstand Batteriewechsel** (Standard 15
 min) und mit sanftem Übergang: Die Leistung wandert mit der **Rampe
 Batteriewechsel** (Standard 100 W/s), aber nie länger als die **Maximale
 Übergangszeit Batteriewechsel** (Standard 30 s). Die Umwandlungsverluste je
@@ -594,13 +611,13 @@ Tage) nicht voll war oder seit der Aufzeichnung durch SLEMS noch nie, wird
 zuerst geladen, bis sie einmal voll war. Immer nur eine Batterie, die mit der
 ältesten letzten Vollladung (noch nie voll zuerst, dann nach Namen). Die
 Aufteilung zwischen Batterien und Verbrauchern ändert sich nicht; die Batterie
-bekommt die Ladeleistung nur vor den anderen Batterien, und nicht, solange
-eine andere unter ihrem minimalen Ladezustand liegt: Diese wird zuerst bis
-dorthin geladen. Sie darf ihren
+bekommt die Ladeleistung vor den anderen Batterien, sobald diese ihr Minimum,
+ihren Sockel und ihr Ziel erreicht haben (siehe
+[Aufteilung auf die Batterien](#aufteilung-auf-die-batterien)). Sie darf ihren
 maximalen Ladezustand einmal überschreiten, danach gilt die Grenze wieder.
 Wird sie mangels PV nicht voll, bleibt sie an den nächsten Tagen zuerst dran.
-Beim Entladen wird sie geschont, solange alle anderen Batterien über 50 %
-haben und die Leistung liefern können; so startet sie am nächsten Tag höher.
+Beim Entladen läuft sie zuletzt, solange die anderen die Leistung liefern
+können; so startet sie am nächsten Tag höher.
 Ist sie voll, ruht sie 90 Sekunden, damit das Zell-Delta am oberen Ladeende
 gemessen wird. Ihre Karte zeigt solange **Vollladung fällig**; nach 14 Tagen
 ohne Vollladung nennt die Übersicht die Batterie.
