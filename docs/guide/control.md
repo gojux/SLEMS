@@ -377,6 +377,8 @@ power counts as one), in the forecast and while charging:
   worst of the days): in the cheapest quarter hours (with a dynamic tariff),
   with a fixed price as late as possible (home storage ages mostly with time
   at a high state of charge),
+- what does not fit before that still charges below this month's peak until
+  the first peak of the bad day (second worst),
 - only what does not fit below this month's peak in time and what the bad
   day (second worst) already needs is charged up to the limit, as late as
   possible before its first peak: that raises the month's peak, but the

@@ -116,22 +116,24 @@ def test_only_the_bad_day_raises_the_months_peak() -> None:
 
     def charge(above_wh: float | None) -> tuple[dict, dict]:
         return staged_peak_charge(
-            at(12), 0, 2400, 1.0, 7500, nets, 1800, 4400, prices, at(18), at(23), above_wh, at(20)
+            at(12), 0, 3600, 1.0, 7500, nets, 1800, 4400, prices, at(18), at(23), above_wh, at(20)
         )
 
-    # 1.8 kWh fit below the month's peak before 18:00 (the worst day's first peak).
-    # The bad day needs nothing more: nothing above the month's peak.
+    # 1.8 kWh fit below the month's peak before 18:00 (the worst day's first peak),
+    # another 0.6 kWh until 20:00 (the bad day's first peak).
+    # The bad day needs no more than that: nothing above the month's peak.
     plan, limits = charge(1000)
     assert set(limits.values()) == {1800}
-    assert sum(plan.values()) / 4 == pytest.approx(1800)
-    # The bad day needs 2.1 kWh: 0.3 kWh above the month's peak, before its first peak at 20:00.
-    plan, limits = charge(2100)
+    assert sum(plan.values()) / 4 == pytest.approx(2400)
+    assert plan[at(19)] == pytest.approx(300)
+    # The bad day needs 3 kWh: 0.6 kWh above the month's peak, right before 20:00.
+    plan, limits = charge(3000)
     above = sorted(start for start, limit in limits.items() if limit == 4400)
-    assert sum(plan.values()) / 4 == pytest.approx(2100)
+    assert sum(plan.values()) / 4 == pytest.approx(3000)
     assert above == [at(19, 45)]
     # None: all of it may.
     plan, _ = charge(None)
-    assert sum(plan.values()) / 4 == pytest.approx(2400)
+    assert sum(plan.values()) / 4 == pytest.approx(3600)
 
 
 def test_charge_hysteresis() -> None:

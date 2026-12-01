@@ -2588,13 +2588,15 @@ class SlemsPanel extends HTMLElement {
       a.interval_counted === false
         ? t.peakNotCounted
         : (a.interval_min === 60 ? t.peakHour : t.peakQuarter).replace("{mean}", kw(a.interval_mean_kw ?? 0));
-    // Free up to the peak itself unless the minimum or rounding up raise it: then it says nothing new.
+    // Free up to the peak itself unless the minimum or rounding up raise it: then it says nothing new
+    // (the free power is searched in steps, so it may lie a few W beside the peak).
     const free = kw(a.free_kw ?? billed);
+    const beyondPeak = Math.abs((a.free_kw ?? billed) - (a.measured_kw ?? 0)) > 0.011;
     const lines = [
       a.peak_start && a.measured_kw > (a.min_kw ?? 0)
         ? t.peakHighest.replace("{kw}", kw(a.measured_kw)).replace("{time}", `${day(a.peak_start)} ${this._time(a.peak_start)}`)
         : t.peakMinimum,
-      free !== kw(a.measured_kw ?? 0) ? t.peakFree.replace("{kw}", free) : null,
+      beyondPeak ? t.peakFree.replace("{kw}", free) : null,
       t.peakCost.replace("{extra}", money.format(a.extra_cost ?? 0)).replace("{cost}", money.format(a.cost ?? 0)),
       a.allowed_w === null || a.allowed_w === undefined
         ? running

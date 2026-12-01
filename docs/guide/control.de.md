@@ -398,6 +398,8 @@ der Prognose und beim Laden selbst:
   schlechtesten der Tage): in den günstigsten Viertelstunden (mit
   dynamischem Tarif), mit festem Preis möglichst spät (Heimbatterien altern
   vor allem mit der Zeit bei hohem Ladezustand),
+- was davor nicht Platz hat, lädt weiter unter der Monatsspitze bis zur
+  ersten Spitze des schlechten Tags (zweitschlechtester),
 - nur was unter der Monatsspitze nicht rechtzeitig Platz hat und schon der
   schlechte Tag (zweitschlechtester) braucht, lädt bis zur Grenze, möglichst
   spät vor seiner ersten Spitze: Das hebt die Monatsspitze an, die erwartete

@@ -145,12 +145,16 @@ def staged_peak_charge(
 
     add(plan_peak_charge(now, cushion_wh, efficiency, max_charge_w, room(free_w), prices, horizon, earliest=True))
     free_wh = add(plan_peak_charge(now, peak_wh, efficiency, max_charge_w, room(free_w), prices, deadline))
+    # What did not fit before the first peak of the worst day still charges
+    # below the month's peak until the bad day's first peak.
+    later = above_deadline or deadline
+    free_wh += add(plan_peak_charge(now, peak_wh - free_wh, efficiency, max_charge_w, room(free_w), prices, later))
     left_wh = peak_wh - free_wh
     if above_wh is not None:
         # What charges below the month's peak fills the batteries from below:
         # first the part that may go above it.
         left_wh = min(left_wh, max(0.0, above_wh - free_wh))
-    above = plan_peak_charge(now, left_wh, efficiency, max_charge_w, room(limit_w), prices, above_deadline or deadline)
+    above = plan_peak_charge(now, left_wh, efficiency, max_charge_w, room(limit_w), prices, later)
     add(above)
     limits = {start: limit_w if start in above else free_w for start in plan}
     return plan, limits
