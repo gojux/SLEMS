@@ -269,6 +269,11 @@ the energy goes in this order:
 4. the rest: the battery due for its full charge first, else the lowest state
    of charge.
 
+Step 3 counts when discharging too: while the batteries cover the house with
+the energy above the threshold, a battery at or below its part of the
+threshold delivers only what the others cannot. Its energy stays for peaks,
+even where sharing would lose a little less.
+
 Within a step the battery furthest behind runs first; how many run still
 follows the losses, so e.g. batteries 1 and 3 charge, then 1 and 2. If
 the running battery drifts more than **Battery rotation threshold** (default 5

@@ -3652,6 +3652,13 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             ),
             now,
             full_charge=self.full_charge_battery,
+            # Above the threshold of peak shaving the batteries cover the house.
+            spare_reserve=(
+                settings.peak_shaving
+                and peak_threshold_pct is not None
+                and battery is not None
+                and battery.soc_pct > peak_threshold_pct
+            ),
         )
         self._own_pv_control(snapshot, allocation, cap_control, controller_cycle=previous_total_w is not None)
 

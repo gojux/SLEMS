@@ -277,6 +277,11 @@ Laden geht die Energie in dieser Reihenfolge:
 4. der Rest: zuerst die Batterie mit fälliger Vollladung, sonst die mit dem
    niedrigsten Ladezustand.
 
+Beim Entladen zählt Schritt 3 ebenfalls: Solange die Batterien das Haus mit
+der Energie über der Schwelle versorgen, liefert eine Batterie an oder unter
+ihrem Teil der Schwelle nur, was die anderen nicht schaffen. Ihre Energie
+bleibt so für Spitzen, auch wo das Aufteilen etwas weniger Verlust hätte.
+
 Innerhalb eines Schritts läuft die Batterie zuerst, die am weitesten zurück
 liegt; wie viele laufen, richtet sich weiter nach den Verlusten, so laden
 z. B. Batterie 1 und 3, danach 1 und 2. Entfernt sich die laufende Batterie um

@@ -315,3 +315,44 @@ def test_forced_charge_comes_first_whatever_the_direction() -> None:
     result = settle(BatteryDistributor(), 500, units)
     assert result.power_w["plug_in"] >= 200
     assert sum(result.power_w.values()) == pytest.approx(500)
+
+
+def test_a_battery_at_its_target_only_helps_out_above_the_peak_threshold() -> None:
+    """The evening of 2026-12-01: one battery at 58 %, two at 23 % just below
+    their targets; at 3.2 kW the load was shared equally for the lower loss
+    and the two fell below their base."""
+    from dataclasses import replace
+
+    def staged(battery_id: str, soc: float) -> BatteryUnit:
+        return replace(unit(battery_id, soc), base_pct=20.0, target_pct=25.0)
+
+    def spared(total: float, units: list[BatteryUnit], **kwargs) -> dict[str, float]:
+        distributor = BatteryDistributor()
+        result = None
+        for t in range(0, 300, 5):
+            result = distributor.distribute(total, units, SETTINGS, float(t), spare_reserve=True, **kwargs)
+        return result.power_w
+
+    units = [staged("a", 58), staged("b", 23), staged("c", 23.5)]
+    # What the one above its target can deliver, it delivers alone, also where sharing loses less.
+    assert spared(-2400, units) == {"a": pytest.approx(-2400), "b": 0, "c": 0}
+    # More: it runs at its maximum, the others take only the rest.
+    power = spared(-3200, units)
+    assert power["a"] == pytest.approx(-2500)
+    assert power["b"] + power["c"] == pytest.approx(-700)
+    # Without the flag (peaks are covered, or no peak shaving): shared as before.
+    shared = settle(BatteryDistributor(), -3200, units).power_w
+    assert shared == {name: pytest.approx(-3200 / 3) for name in "abc"}
+    # Two above their targets share between themselves.
+    power = spared(-3200, [staged("a", 58), staged("b", 40), staged("c", 23)])
+    assert power == {"a": pytest.approx(-1600), "b": pytest.approx(-1600), "c": 0}
+    # None above its target, or no targets at all: as before.
+    power = spared(-3200, [staged("a", 25), staged("b", 23), staged("c", 23.5)])
+    assert sum(power.values()) == pytest.approx(-3200) and power["a"] > -2500
+    power = spared(-3200, [unit("a", 58), unit("b", 23)])
+    assert power == {"a": pytest.approx(-1600), "b": pytest.approx(-1600)}
+    # The battery due for its full charge is still spared first.
+    power = spared(-1500, [staged("a", 58), staged("b", 23), staged("c", 95)], full_charge="c")
+    assert power == {"a": pytest.approx(-1500), "b": 0, "c": 0}
+    # Charging is not affected.
+    assert sum(spared(600, units).values()) == pytest.approx(600)

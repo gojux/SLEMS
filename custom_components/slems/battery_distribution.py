@@ -44,6 +44,13 @@ A battery due for its regular full charge (see full_charge) gets the charge
 power first once the others reached their minimum, base and target; the
 others share the rest as above. When discharging it is spared while the
 others can deliver the power, so what it got towards its full charge stays.
+
+Energy kept for peaks: while the batteries cover the house with what they
+hold above the threshold of peak shaving (``spare_reserve``), a battery at
+or below its own target (its part of that threshold, see charge_targets)
+delivers only what the batteries above theirs cannot: sharing for the lower
+loss would take it further below, and then it has less for a peak. Among
+the batteries above their target the split is as above.
 """
 
 from __future__ import annotations
@@ -151,11 +158,14 @@ class BatteryDistributor:
         settings: RotationSettings,
         now: float,
         full_charge: str | None = None,
+        spare_reserve: bool = False,
     ) -> Distribution:
         """Split ``total_w`` (+charge / -discharge) between ``units``.
 
         ``full_charge`` is the battery due for its full charge: charged first,
-        spared when discharging while the others can do it.
+        spared when discharging while the others can do it. ``spare_reserve``:
+        the discharge takes what is stored above the threshold of peak
+        shaving; batteries at or below their target only help out.
         """
         forced = {u.battery_id: u.min_charge_w for u in units if u.min_charge_w > 0}
         if forced:
@@ -165,7 +175,9 @@ class BatteryDistributor:
                 else u
                 for u in units
             ]
-            result = self.distribute(total_w - sum(forced.values()), units, settings, now, full_charge)
+            result = self.distribute(
+                total_w - sum(forced.values()), units, settings, now, full_charge, spare_reserve
+            )
             for battery_id, power in forced.items():
                 result.power_w[battery_id] = result.power_w.get(battery_id, 0.0) + power
             return result
@@ -174,14 +186,14 @@ class BatteryDistributor:
         fast, slow_s = _fast_battery(units, total_w)
         if fast is None:
             self._settled = None
-            return self._distribute_all(total_w, units, settings, now, elapsed, full_charge)
+            return self._distribute_all(total_w, units, settings, now, elapsed, full_charge, spare_reserve)
         settled = total_w if self._settled is None else self._settled
         if settled * total_w < 0:
             # The direction changed: the slow batteries leave it at once.
             settled = 0.0
         settled += (total_w - settled) * min(1.0, elapsed / slow_s)
         self._settled = settled
-        result = self._distribute_all(settled, units, settings, now, elapsed, full_charge)
+        result = self._distribute_all(settled, units, settings, now, elapsed, full_charge, spare_reserve)
         _shift_to_fast(result, total_w - settled, fast, units, total_w)
         return result
 
@@ -206,6 +218,7 @@ class BatteryDistributor:
         now: float,
         elapsed: float,
         full_charge: str | None,
+        spare_reserve: bool = False,
     ) -> Distribution:
         unit = next((u for u in units if u.battery_id == full_charge), None)
         # Its turn once the others are below neither their minimum, their base
@@ -225,12 +238,46 @@ class BatteryDistributor:
             # Discharged last: the energy charged towards its full charge stays.
             others = [u for u in units if u is not unit and u.can(False) and not u.leaving]
             if others and sum(u.max_discharge_w for u in others) >= -total_w:
-                result = self._distribute(
-                    total_w, [u for u in units if u is not unit], settings, now, elapsed
+                result = self._discharge(
+                    total_w, [u for u in units if u is not unit], settings, now, elapsed, spare_reserve
                 )
                 result.power_w[unit.battery_id] = 0.0
                 return result
+        if total_w < 0:
+            return self._discharge(total_w, units, settings, now, elapsed, spare_reserve)
         return self._distribute(total_w, units, settings, now, elapsed)
+
+    def _discharge(
+        self,
+        total_w: float,
+        units: Sequence[BatteryUnit],
+        settings: RotationSettings,
+        now: float,
+        elapsed: float,
+        spare_reserve: bool,
+    ) -> Distribution:
+        """Discharge; with ``spare_reserve`` the batteries above their target
+        first, those at or below it only with what is left."""
+        able = [u for u in units if u.can(False) and not u.leaving]
+        kept = [u for u in able if _at_target(u)]
+        above = [u for u in able if not _at_target(u)]
+        if not spare_reserve or not kept or not above:
+            return self._distribute(total_w, units, settings, now, elapsed)
+        kept_ids = {u.battery_id for u in kept}
+        capacity = sum(u.max_discharge_w for u in above)
+        if capacity >= -total_w:
+            result = self._distribute(
+                total_w, [u for u in units if u.battery_id not in kept_ids], settings, now, elapsed
+            )
+            result.power_w.update({battery_id: 0.0 for battery_id in kept_ids})
+            return result
+        # More than they can deliver: they run at their maximum, the rest as usual.
+        above_ids = {u.battery_id for u in above}
+        result = self._distribute(
+            total_w + capacity, [u for u in units if u.battery_id not in above_ids], settings, now, elapsed
+        )
+        result.power_w.update({u.battery_id: -u.max_discharge_w for u in above})
+        return result
 
     def _distribute(
         self,
@@ -466,6 +513,11 @@ def _shift_to_fast(
         rest -= target - current
         if abs(rest) < 1e-6:
             break
+
+
+def _at_target(unit: BatteryUnit) -> bool:
+    """At or below its target: what it holds is kept for peaks (see charge_targets)."""
+    return unit.target_pct is not None and unit.soc_pct <= unit.target_pct
 
 
 def _stage(unit: BatteryUnit) -> tuple[int, float]:
