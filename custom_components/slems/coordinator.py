@@ -277,6 +277,7 @@ from .grid_charge import (
 )
 from .energy_history import async_grid_energy, async_hourly_changes
 from .price_backtest import BacktestBattery, measured_saving
+from .peak_history import PeakHistory
 from .price_savings import PriceSavings
 from .price_hold import PriceHold, cheapest_start, plan_price_hold
 from .tariff import Role, Side, Tariff, Unit
@@ -376,6 +377,7 @@ BATTERY_PRIORITY_STORE_KEY = "battery_priority"
 # Seconds between two checks whether the battery priority of today is due.
 BATTERY_PRIORITY_CHECK_S = 60.0
 PRICE_SAVINGS_STORE_KEY = "price_savings"
+PEAK_HISTORY_STORE_KEY = "peak_history"
 GRID_COSTS_STORE_KEY = "grid_costs"
 # Sensor key and energy counter setting of the cost sensor of each side (see grid_costs).
 GRID_COST_SENSORS = {
@@ -1017,6 +1019,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         )
         # Measured saving of the price aware control (see price_savings).
         self.price_savings = PriceSavings()
+        # Peak shaving with a power price, a record per day (see peak_history).
+        self.peak_history = PeakHistory()
         # Running costs of the import and credit of the feed-in (see grid_costs),
         # and the sides whose enabled cost sensor has no energy counter.
         self.grid_costs: dict[Side, CostCounter] = {side: CostCounter() for side in Side}
@@ -1175,6 +1179,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.morning_gap = MorningGapLearner.from_dict(stored.get(MORNING_GAP_STORE_KEY))
         self.battery_priority_day = BatteryPriorityDay.from_dict(stored.get(BATTERY_PRIORITY_STORE_KEY))
         self.price_savings = PriceSavings.from_dict(stored.get(PRICE_SAVINGS_STORE_KEY))
+        self.peak_history = PeakHistory.from_dict(stored.get(PEAK_HISTORY_STORE_KEY))
         costs = stored.get(GRID_COSTS_STORE_KEY) or {}
         self.grid_costs = {side: CostCounter.from_dict(costs.get(side.value)) for side in Side}
         self.plan_changes = PlanChanges.from_dict(stored.get(PLAN_CHANGES_STORE_KEY))
@@ -1774,6 +1779,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         data[MORNING_GAP_STORE_KEY] = self.morning_gap.as_dict()
         data[BATTERY_PRIORITY_STORE_KEY] = self.battery_priority_day.as_dict()
         data[PRICE_SAVINGS_STORE_KEY] = self.price_savings.as_dict()
+        data[PEAK_HISTORY_STORE_KEY] = self.peak_history.as_dict()
         data[GRID_COSTS_STORE_KEY] = {side.value: counter.as_dict() for side, counter in self.grid_costs.items()}
         data[PLAN_CHANGES_STORE_KEY] = self.plan_changes.as_dict()
         data[VACATION_DAYS_STORE_KEY] = self.vacation_days.as_list()
@@ -3633,6 +3639,23 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         for subentry_id, power in allocation.consumer_power_w.items():
             self._runtime.update(subentry_id, power > 0, now)
         snapshot.allocation = allocation
+        if (
+            settings.peak_shaving
+            and settings.operating_mode is OperatingMode.ACTIVE
+            and month is not None
+            and battery is not None
+            and peak_threshold_pct is not None
+            and self.peak_history.observe(
+                wall_now,
+                limit_w=peak_limit_w,
+                threshold_pct=peak_threshold_pct,
+                soc_pct=battery.soc_pct,
+                month_peak_kw=month.billed_kw,
+                charge_w=allocation.battery_power_w if allocation.strategy is Strategy.PEAK_CHARGE else 0.0,
+                discharge_w=-allocation.battery_power_w if allocation.strategy is Strategy.PEAK_SHAVING else 0.0,
+            )
+        ):
+            self._schedule_save(BALANCING_SAVE_DELAY_S)
         if self.price_savings.observe(
             wall_now,
             price_plan is not None,

@@ -255,6 +255,8 @@ def _system(coordinator: SlemsCoordinator) -> dict:
     return {
         "settings": _plain(coordinator.settings),
         "peak_shaving": _peak_shaving(coordinator),
+        # Peak shaving per day (raw values of the last weeks, see peak_history).
+        "peak_history": coordinator.peak_history.summary(quarters),
         "grid_quarters": {
             "recorded": len(quarters.covered),
             "complete": sum(1 for slot in quarters.covered if quarters.complete(slot)),
