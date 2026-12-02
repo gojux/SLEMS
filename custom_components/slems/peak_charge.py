@@ -33,6 +33,8 @@ from .grid_charge import QUARTER, slot_start
 from .local_time import next_start
 
 QUARTER_H = QUARTER / timedelta(hours=1)
+# A plan charging less than this in total (Wh) is none.
+PEAK_CHARGE_MIN_WH = 10.0
 # Hysteresis: charging starts once this much is missing (the larger one), then
 # goes on up to the threshold.
 HYSTERESIS_MIN_WH = 100.0

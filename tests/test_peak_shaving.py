@@ -365,3 +365,33 @@ def test_economic_limit_keeps_the_limit_in_effect() -> None:
     assert limit(1000) == pytest.approx(3000)
     assert limit(2940) == pytest.approx(2900)
     assert limit(5000) == pytest.approx(3000)
+
+
+def test_an_hour_the_pv_nearly_covers_counts_with_the_rest_only() -> None:
+    """The morning of 2026-12-02: 2055 Wh of PV against 1909 Wh of consumption
+    forecast for 9 to 10 h. A new forecast a little above the PV made the
+    whole hour count (the threshold rose from 25 to 30 %, the batteries
+    charged from the grid half an hour before the PV surplus began)."""
+    from custom_components.slems.peak_shaving import uncovered_share
+
+    def morning(consumption_at_9: float) -> tuple[dict, dict]:
+        pv_by_hour = {8: 644.0, 9: 2055.0, 10: 3222.0, 11: 3642.0, 12: 3667.0, 13: 2907.0}
+        pv, consumption = forecasts(lambda hour: pv_by_hour.get(hour, 0.0))
+        consumption = {start: 1900.0 for start in consumption}
+        consumption[at(1, 9)] = consumption_at_9
+        return pv, consumption
+
+    # A little below the PV: the period starts when the surplus ends (as before).
+    assert hours_until_refill(at(1, 9, 0), *morning(1909.0), 2000)[0] == (14, 1.0)
+    # A little above: the hour counts with the 3 % the PV leaves, not whole.
+    hours = hours_until_refill(at(1, 9, 0), *morning(2109.0), 2000)
+    assert hours == [(9, pytest.approx(1 - 2055 / 2109))]
+    # An hour before: the rest of an hour the PV covers by a third, then that hour.
+    hours = hours_until_refill(at(1, 8, 30), *morning(2109.0), 2000)
+    assert hours == [(8, pytest.approx(0.5 * (1 - 644 / 1900))), (9, pytest.approx(1 - 2055 / 2109))]
+    # The hours of a day in which peaks take energy: the same shares.
+    assert (9, pytest.approx(1 - 2055 / 2109)) in deficit_hours(at(1, 8, 0), *morning(2109.0))
+    # Without PV or without a consumption forecast an hour counts whole.
+    assert uncovered_share(0.0, 1900.0) == 1.0
+    assert uncovered_share(0.0, 0.0) == 1.0
+    assert uncovered_share(950.0, 1900.0) == pytest.approx(0.5)

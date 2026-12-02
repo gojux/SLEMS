@@ -121,6 +121,21 @@ def test_charging_starts_with_the_hysteresis_and_a_simulation_leaves_it_alone() 
     assert not control._peak_charge_active
 
 
+def test_a_few_wh_are_no_charge() -> None:
+    """The morning of 2026-12-02: with next to nothing left to charge the plan
+    held 1 W in one quarter hour and came and went every few seconds."""
+    control = coordinator()
+    control._peak_charge_active = True
+    # 5 Wh missing to 30 % while charging goes on.
+    args = (group(30 - 5 / 150), at(10, 12), None, consumption(1000), 30.0, LIMIT_W)
+    plan, limits, eager = control._peak_charge(*args, expected_pct=0.0, live=True)
+    assert plan == {} and limits == {} and eager == set()
+    # 20 Wh are charged.
+    args = (group(30 - 20 / 150), *args[1:])
+    plan, _, _ = control._peak_charge(*args, expected_pct=0.0, live=True)
+    assert charged_wh(plan) == pytest.approx(20, abs=1)
+
+
 def test_only_the_bad_days_need_charges_above_the_months_peak() -> None:
     # A peak on two days: the bad day (second worst) expects it at 19:00 too.
     control = coordinator(peak_days=(9, 10))

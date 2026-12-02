@@ -171,6 +171,22 @@ def _above(values: list[float], prefix: list[float], limit_w: float) -> float:
     return (prefix[-1] - prefix[index] - (len(values) - index) * limit_w) * SAMPLE_HOURS
 
 
+def uncovered_share(pv_wh: float, consumption_wh: float) -> float:
+    """Share of an hour without PV surplus that counts for peaks: what the PV
+    forecast leaves of the consumption.
+
+    An hour counted whole as soon as the forecast lies a few Wh below the
+    consumption, and not at all a few Wh above: a small change of a forecast
+    then moved the threshold by the peaks of a whole hour (and made the
+    batteries charge from the grid just before the PV surplus began). PV
+    takes more off the peaks above a limit than off the consumption, so the
+    share is on the safe side.
+    """
+    if pv_wh <= 0 or consumption_wh <= 0:
+        return 1.0
+    return min(1.0, max(0.0, 1 - pv_wh / consumption_wh))
+
+
 def hours_until_refill(
     now: datetime,
     pv: Mapping[datetime, float],
@@ -184,7 +200,8 @@ def hours_until_refill(
     count as refilled once the forecast surplus adds up to ``refill_wh`` (AC
     energy to charge them back to the threshold): a short, small surplus on a
     rainy day does not end the period. Hours with surplus are not included
-    (the batteries charge then). During a surplus right now the period starts
+    (the batteries charge then), an hour the PV covers in part counts with the
+    rest (see uncovered_share). During a surplus right now the period starts
     when it ends, e.g. in the evening, because peak shaving only acts then.
     ``charge_limit``: charge power of the batteries per hour start, with
     batteries with own PV (see soc_projection.own_charge_limit).
@@ -211,8 +228,8 @@ def hours_until_refill(
             charged += surplus * share(hour)
             if charged >= refill_wh:
                 break
-        else:
-            result.append((hour.hour, share(hour)))
+        elif (part := share(hour) * uncovered_share(pv.get(hour, 0.0), consumption.get(hour, 0.0))) > 0:
+            result.append((hour.hour, part))
         hour = next_start(hour, PERIOD)
     return result
 
@@ -252,14 +269,17 @@ def cushion_wh(max_discharge_w: float, interval_s: float) -> float:
 def deficit_hours(
     now: datetime, pv: Mapping[datetime, float], consumption: Mapping[datetime, float]
 ) -> list[tuple[int, float]]:
-    """(local hour of the day, share) of the 24 hours from ``now`` without a forecast PV surplus."""
+    """(local hour of the day, share) of the 24 hours from ``now`` without a
+    forecast PV surplus; an hour the PV covers in part with the rest (see uncovered_share)."""
     local_now = dt_util.as_local(now)
     end = local_now + timedelta(days=1)
     hour = local_now.replace(minute=0, second=0, microsecond=0)
     result: list[tuple[int, float]] = []
     while hour < end:
-        if pv.get(hour, 0.0) - consumption.get(hour, 0.0) <= 0:
-            result.append((hour.hour, (min(hour + PERIOD, end) - max(hour, local_now)) / PERIOD))
+        part = (min(hour + PERIOD, end) - max(hour, local_now)) / PERIOD
+        part *= uncovered_share(pv.get(hour, 0.0), consumption.get(hour, 0.0))
+        if pv.get(hour, 0.0) - consumption.get(hour, 0.0) <= 0 and part > 0:
+            result.append((hour.hour, part))
         hour = next_start(hour, PERIOD)
     return result
 

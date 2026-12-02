@@ -437,7 +437,8 @@ erwarteten Kosten bis Monatsende:
   nächsten Spitzen in den Batterien,
 - mit Nachladen aus dem Netz die **Lade- und Entladeverluste** und der
   **Verschleiß** der täglich nachgeladenen Spitzenenergie (die Energie über
-  der Grenze in den Stunden eines Tages ohne PV-Überschuss).
+  der Grenze in den Stunden eines Tages ohne PV-Überschuss; eine Stunde, die
+  die PV laut Prognose zum Teil deckt, zählt mit dem Rest).
 
 Die Grenze mit den niedrigsten Kosten gewinnt; die wirksame Grenze bleibt,
 solange sie höchstens 2 % mehr kostet, sie folgt also nicht jeder Änderung

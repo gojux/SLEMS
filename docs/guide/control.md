@@ -414,7 +414,8 @@ month:
   back costs (almost) nothing, it stays in the batteries for the next peaks,
 - with charging from the grid, the **conversion losses** and the **wear** of
   the peak energy charged back every day (the energy above the limit over the
-  hours of a day without a PV surplus).
+  hours of a day without a PV surplus; an hour the PV forecast covers in part
+  counts with the rest).
 
 The limit with the lowest cost wins; the limit in effect stays while it costs
 at most 2 % more, so it does not follow every change of the forecasts. Limits

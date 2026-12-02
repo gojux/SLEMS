@@ -281,7 +281,7 @@ from .price_savings import PriceSavings
 from .price_hold import PriceHold, cheapest_start, plan_price_hold
 from .tariff import Role, Side, Tariff, Unit
 from .tariff_comparison import configured_tariffs
-from .peak_charge import charging_active, eager_quarters, missing_parts, staged_peak_charge
+from .peak_charge import PEAK_CHARGE_MIN_WH, QUARTER_H, charging_active, eager_quarters, missing_parts, staged_peak_charge
 from .peak_shaving import (
     EconomicLimit,
     PeakProfile,
@@ -4709,6 +4709,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             wall_now, cushion_missing, peak_missing, efficiency, charge_w, nets, peak.limit_w, limit_w,
             prices, deadline, horizon, above_wh, bad_deadline,
         )
+        # A few Wh left over (the PV surplus before the peak nearly covers
+        # what is missing) are no charge: the plan came and went every few seconds.
+        if sum(plan.values()) * QUARTER_H < PEAK_CHARGE_MIN_WH:
+            plan, limits = {}, {}
         free_w = min(peak.limit_w, limit_w)
         eager = eager_quarters(nets, plan, limits, prices, free_w, max([deadline, *(s + QUARTER for s in plan)]))
         limits = {**{start: free_w for start in eager}, **limits}
