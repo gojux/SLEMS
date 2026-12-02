@@ -52,7 +52,7 @@ def battery(**changes) -> BatteryFacts:
 
 def test_basic_rules_without_tariff() -> None:
     result = by_key(context())
-    for key in ("auto_gain", "timing_auto", "night_reserve_auto", "feed_in_cap_auto_buffer", "battery_priority_auto"):
+    for key in ("auto_gain", "timing_auto", "night_reserve_auto", "charge_secured_buffer_auto", "battery_priority_auto"):
         assert result[(key, None)].value is True
         assert result[(key, None)].sources[0].kind == "rule"
     # The learned grid targets are under review.
@@ -425,7 +425,7 @@ def test_grid_friendly_buffer_from_the_days_not_full() -> None:
     few = Observations(friendly_days=20, friendly_short_days=2, friendly_missing_wh=1300.0)
     assert len(by_key(context(observations=few))[("grid_friendly_buffer_auto", None)].sources) == 1
     off = ControlSettings(grid_friendly_charging=False)
-    assert len(by_key(context(settings=off, observations=seen))[("grid_friendly_buffer_auto", None)].sources) == 1
+    assert ("grid_friendly_buffer_auto", None) not in by_key(context(settings=off, observations=seen))
 
 
 def test_no_pv_no_pv_suggestions() -> None:
@@ -534,3 +534,22 @@ def test_days_charging_at_full_power_are_no_buffer_question() -> None:
     # Not full although fed in, but charging at full power meanwhile: a larger buffer would not help.
     assert short_days([FriendlyDay(80.0, 100.0, 3000.0, charge_limited=True)], 10000.0) == (0, 0.0)
     assert short_days([FriendlyDay(80.0, 100.0, 3000.0)], 10000.0) == (1, 2000.0)
+
+
+def test_automatic_values_of_a_function_switched_off_are_not_suggested() -> None:
+    """The buffer of the feed-in cap was suggested "on" while the feed-in cap was off."""
+    off = ControlSettings(feed_in_cap=False, grid_friendly_charging=False)
+    result = by_key(context(settings=off))
+    assert ("feed_in_cap_auto_buffer", None) not in result
+    assert ("grid_friendly_buffer_auto", None) not in result
+    # Automatic values several functions use stay.
+    assert ("charge_secured_buffer_auto", None) in result and ("night_reserve_auto", None) in result
+    # With the function on they are suggested.
+    on = ControlSettings(feed_in_cap=True, grid_friendly_charging=True)
+    result = by_key(context(settings=on))
+    assert ("feed_in_cap_auto_buffer", None) in result and ("grid_friendly_buffer_auto", None) in result
+    # A cap seen in the feed-in suggests the feed-in cap itself: its automatic buffer with it.
+    seen = Observations(export_cap_w=7000.0, export_cap_days=12, export_days=20)
+    result = by_key(context(settings=off, observations=seen))
+    assert result[("feed_in_cap", None)].value is True
+    assert ("feed_in_cap_auto_buffer", None) in result

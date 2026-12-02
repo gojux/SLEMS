@@ -58,6 +58,13 @@ AUTO_SWITCHES = (
     "night_reserve_auto",
     "feed_in_cap_auto_buffer",
 )
+# Automatic values of one function: suggested only while that function is on
+# or suggested itself (the buffer of charge secured and the night reserve are
+# used by several functions).
+AUTO_SWITCH_OF = {
+    "feed_in_cap_auto_buffer": "feed_in_cap",
+    "grid_friendly_buffer_auto": "grid_friendly_charging",
+}
 # Observations are only suggested from this saving per month on (currency of
 # the tariffs), from at least one complete month and of the last ones at most.
 MIN_SAVING_PER_MONTH = 1.0
@@ -757,7 +764,18 @@ def suggestions(ctx: Context) -> list[Suggestion]:
             merged[slot] = suggestion
         elif known.value == suggestion.value:
             known.sources.extend(suggestion.sources)
-    return list(merged.values())
+
+    def in_use(function: str) -> bool:
+        suggested = merged.get((function, None))
+        if suggested is not None:
+            return bool(suggested.value)
+        return bool(getattr(ctx.settings, SETTING_SWITCHES.get(function) or function))
+
+    return [
+        suggestion
+        for suggestion in merged.values()
+        if (function := AUTO_SWITCH_OF.get(suggestion.key)) is None or in_use(function)
+    ]
 
 
 async def _async_statistics(
