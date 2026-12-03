@@ -108,6 +108,61 @@ class PeakHistory:
         return result
 
 
+class QuarterTrace:
+    """The values of the running quarter hour for the debug log: what the
+    batteries did for the peaks and where threshold and limit stood."""
+
+    def __init__(self) -> None:
+        self._slot: int | None = None
+        self._last: float | None = None
+        self._values: dict[str, float] = {}
+        self._strategies: dict[str, float] = {}
+
+    def observe(
+        self,
+        moment: datetime,
+        *,
+        limit_w: float,
+        threshold_pct: float,
+        soc_pct: float,
+        battery_w: float,
+        strategy: str,
+    ) -> dict[str, Any] | None:
+        """One control cycle (``battery_w``: + charge / - discharge). Returns
+        the finished quarter hour when a new one begins: its start, lowest and
+        highest limit, threshold and state of charge, the energy charged and
+        discharged (Wh), the number of changes between the two and the
+        seconds per strategy."""
+        now = moment.timestamp()
+        slot = int(now - now % SLOT_S)
+        finished = None
+        if self._slot is not None and slot != self._slot:
+            finished = {
+                "start": dt_util.as_local(dt_util.utc_from_timestamp(self._slot)),
+                **{name: round(value, 1) for name, value in self._values.items() if name != "direction"},
+                "strategies": {name: round(seconds) for name, seconds in sorted(self._strategies.items())},
+            }
+            self._values, self._strategies = {}, {}
+            self._last = None
+        self._slot = slot
+        seconds = 0.0 if self._last is None else min(max(0.0, now - self._last), MAX_GAP_S)
+        self._last = now
+        values = self._values
+        for name, value in (("limit_w", limit_w), ("threshold_pct", threshold_pct), ("soc_pct", soc_pct)):
+            values[f"{name}_min"] = min(values.get(f"{name}_min", value), value)
+            values[f"{name}_max"] = max(values.get(f"{name}_max", value), value)
+        values["charged_wh"] = values.get("charged_wh", 0.0) + max(0.0, battery_w) * seconds / 3600
+        values["discharged_wh"] = values.get("discharged_wh", 0.0) + max(0.0, -battery_w) * seconds / 3600
+        direction = (battery_w > 0) - (battery_w < 0)
+        values.setdefault("changes", 0.0)
+        if direction and values.get("direction", direction) != direction:
+            values["changes"] += 1
+        if direction:
+            values["direction"] = direction
+        self._strategies[strategy] = self._strategies.get(strategy, 0.0) + seconds
+        return finished
+
+
 def highest_quarter(quarters: GridQuarters, day: date) -> tuple[float, datetime] | None:
     """Highest complete quarter hour of the grid import of a local day (kW) and its local start."""
     start = datetime.combine(day, day_time.min, tzinfo=dt_util.get_default_time_zone())

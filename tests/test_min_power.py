@@ -108,3 +108,21 @@ def test_gate_starts_at_the_threshold_and_stops_below_it_minus_the_band() -> Non
     assert result.suppressed and not result.stop
     # Without a threshold nothing changes.
     assert gate.apply(10.0, 0.0, None, 0.0, 2.7, 30.0).target_w == 10
+
+
+def test_a_charge_that_can_wait_needs_the_typical_efficiency() -> None:
+    """Charging from the grid for peak shaving took what the quarter hour left
+    below the month's peak: 12 W on the morning of 2026-12-03, 29 % of a night
+    below 60 W, where a Venus loses about 40 W."""
+    from custom_components.slems.min_power import MAX_THRESHOLD_W, deferrable_charge_threshold_w
+
+    table = learned_table()
+    # 80 % reached at about 220 W; whatever the prices, in both automatic modes.
+    for mode in (MinPowerMode.AUTO_ECONOMIC, MinPowerMode.AUTO_ENERGY):
+        assert 200 <= deferrable_charge_threshold_w(table, mode, 60, 0.8) <= 240
+    # The typical efficiency of 93 % lies above what the table knows: its upper end.
+    assert deferrable_charge_threshold_w(table, MinPowerMode.AUTO_ECONOMIC, 60, 0.93) == MAX_THRESHOLD_W
+    # Manual and off as set; not learned: none.
+    assert deferrable_charge_threshold_w(table, MinPowerMode.MANUAL, 60, 0.93) == 60
+    assert deferrable_charge_threshold_w(table, MinPowerMode.OFF, 60, 0.93) is None
+    assert deferrable_charge_threshold_w(LowLossTable(), MinPowerMode.AUTO_ECONOMIC, 60, 0.93) is None

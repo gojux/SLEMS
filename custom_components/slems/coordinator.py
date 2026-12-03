@@ -183,6 +183,7 @@ from .min_power import (
     Prices,
     charge_floor_w,
     charge_threshold_w,
+    deferrable_charge_threshold_w,
     discharge_threshold_w,
 )
 from .forecast import (
@@ -277,7 +278,7 @@ from .grid_charge import (
 )
 from .energy_history import async_grid_energy, async_hourly_changes
 from .price_backtest import BacktestBattery, measured_saving
-from .peak_history import PeakHistory
+from .peak_history import PeakHistory, QuarterTrace
 from .price_savings import PriceSavings
 from .price_hold import PriceHold, cheapest_start, plan_price_hold
 from .tariff import Role, Side, Tariff, Unit
@@ -1021,6 +1022,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.price_savings = PriceSavings()
         # Peak shaving with a power price, a record per day (see peak_history).
         self.peak_history = PeakHistory()
+        self._peak_trace = QuarterTrace()
         # Running costs of the import and credit of the feed-in (see grid_costs),
         # and the sides whose enabled cost sensor has no energy counter.
         self.grid_costs: dict[Side, CostCounter] = {side: CostCounter() for side in Side}
@@ -3639,6 +3641,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         for subentry_id, power in allocation.consumer_power_w.items():
             self._runtime.update(subentry_id, power > 0, now)
         snapshot.allocation = allocation
+        if settings.peak_shaving and month is not None and battery is not None and peak_threshold_pct is not None:
+            self._log_peak_quarter(wall_now, month, battery, peak_limit_w, peak_threshold_pct, allocation)
         if (
             settings.peak_shaving
             and settings.operating_mode is OperatingMode.ACTIVE
@@ -3698,11 +3702,14 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         controller cycle; None where it does not apply."""
         target = allocation.battery_power_w
         charging = target > 0
+        # Charging from the grid for peaks takes what the quarter hour leaves
+        # below the month's peak: with too little of it nothing is charged.
+        peak_charge = charging and allocation.strategy is Strategy.PEAK_CHARGE
         if (
             target == 0
-            or allocation.strategy not in MIN_POWER_STRATEGIES
+            or not (peak_charge or allocation.strategy in MIN_POWER_STRATEGIES)
             or self.measurement_holds
-            or (charging and self.full_charge_battery is not None)
+            or (charging and not peak_charge and self.full_charge_battery is not None)
             or any(unit.min_charge_w > 0 for unit in units)
         ):
             return None
@@ -3711,6 +3718,13 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         if battery is None:
             return None
         charge_w, discharge_w = self._min_power_thresholds(battery, allocation.charge_secured, settings, wall_now)
+        if peak_charge:
+            charge_w = deferrable_charge_threshold_w(
+                battery.low_loss,
+                MinPowerMode(battery.limits.min_power_mode),
+                battery.limits.min_power_w,
+                battery.efficiency.one_way,
+            )
         floor = (charge_floor_w(battery.low_loss) or 0.0) if charging else 0.0
         result = self._min_power_gate.apply(
             target,
@@ -5646,6 +5660,44 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 )) is not None
             ):
                 self.target_demands.append(current)
+
+    def _log_peak_quarter(
+        self,
+        wall_now: datetime,
+        month: PeakState,
+        battery: BatteryGroup,
+        limit_w: float,
+        threshold_pct: float,
+        allocation: Allocation,
+    ) -> None:
+        """Debug log: a line per quarter hour of peak shaving with a power
+        price, so a log shows how often threshold and limit moved and whether
+        the batteries charged and discharged in turns."""
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
+            return
+        done = self._peak_trace.observe(
+            wall_now,
+            limit_w=limit_w,
+            threshold_pct=threshold_pct,
+            soc_pct=battery.soc_pct,
+            battery_w=allocation.battery_power_w,
+            strategy=allocation.strategy.value,
+        )
+        if done is None:
+            return
+        start = done["start"]
+        imported = self.grid_quarters.imported.get(int(start.timestamp()))
+        _LOGGER.debug(
+            "Peak shaving quarter %s: import %s kW (month's peak %.2f kW, kept below %.0f W), limit %.0f-%.0f W, "
+            "threshold %.1f-%.1f %%, SoC %.1f-%.1f %%, charged %.0f Wh, discharged %.0f Wh, %d changes of "
+            "direction, strategies (s) %s",
+            start.strftime("%H:%M"),
+            "-" if imported is None else f"{imported * 4 / 1000:.2f}",
+            month.billed_kw, month.limit_w,
+            done["limit_w_min"], done["limit_w_max"], done["threshold_pct_min"], done["threshold_pct_max"],
+            done["soc_pct_min"], done["soc_pct_max"], done["charged_wh"], done["discharged_wh"], done["changes"],
+            done["strategies"],
+        )
 
     def _log_target(self, consumer: ConsumerConfig, state: TargetState, temperature_c: float | None) -> None:
         """Debug log: a change of a consumer's daily target (waiting, released

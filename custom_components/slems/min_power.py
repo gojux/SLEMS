@@ -19,6 +19,11 @@ distribution starts at 100 W in 250 W bins). The thresholds per mode:
 * ``MANUAL``: one value for both directions.
 * ``OFF``: no threshold.
 
+Charging from the grid for peak shaving takes what the quarter hour leaves
+below the month's peak, down to a few watts: there the threshold is the power
+of the typical charge efficiency in both automatic modes (the energy can be
+charged later with more power), see ``deferrable_charge_threshold_w``.
+
 With "no import" (grid targets) there is no discharge threshold. Both
 automatic modes need the table learned (``LOW_MIN_BINS`` bins with
 ``LOW_MIN_SAMPLES`` samples, one below ``LOW_LEARNED_BELOW_W``); until then no
@@ -174,6 +179,23 @@ def charge_threshold_w(
     else:
         needed = prices.export_price / (prices.import_price * discharge_efficiency)
     return max(floor, _first_power(points, lambda p, loss: (p - loss) / p > needed))
+
+
+def deferrable_charge_threshold_w(
+    table: LowLossTable, mode: MinPowerMode, manual_w: float, charge_efficiency: float
+) -> float | None:
+    """Least power of a charge that can as well happen later with more power
+    (charging from the grid for peak shaving, which takes what the quarter
+    hour leaves below the month's peak): where the battery reaches its
+    typical charge efficiency, whatever the prices. None: no threshold."""
+    if mode is MinPowerMode.OFF:
+        return None
+    if mode is MinPowerMode.MANUAL:
+        return manual_w or None
+    points = table.points("charge")
+    if not points:
+        return None
+    return _first_power(points, lambda p, loss: (p - loss) / p > charge_efficiency)
 
 
 def discharge_threshold_w(

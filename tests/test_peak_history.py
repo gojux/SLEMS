@@ -84,3 +84,31 @@ def test_the_highest_quarter_hour_of_a_day_comes_from_the_recorded_quarters() ->
     day = history.summary(quarters)[0]
     assert day["highest_quarter_kw"] == 3.6 and day["highest_quarter_start"] == "08:15"
     assert history.summary()[0]["highest_quarter_kw"] is None
+
+
+def test_the_trace_of_a_quarter_hour_counts_the_changes_of_direction() -> None:
+    from custom_components.slems.peak_history import QuarterTrace
+
+    trace = QuarterTrace()
+
+    def cycle(moment: datetime, battery_w: float, strategy: str = "peak_charge", **changes):
+        values = {"limit_w": 3500.0, "threshold_pct": 32.8, "soc_pct": 27.0}
+        values.update(changes)
+        return trace.observe(moment, battery_w=battery_w, strategy=strategy, **values)
+
+    assert cycle(at(3, 0, 0), 600.0) is None
+    assert cycle(at(3, 0, 5), 600.0) is None  # 5 minutes are counted as at most one
+    assert cycle(at(3, 0, 6), -400.0, "peak_shaving", soc_pct=27.2) is None
+    assert cycle(at(3, 0, 7), 0.0, "idle") is None
+    assert cycle(at(3, 0, 8), 600.0, threshold_pct=33.1) is None
+    done = cycle(at(3, 0, 15), 600.0)
+    assert done["start"] == at(3, 0, 0)
+    # 600 W for the minute until 0:05 and until 0:06, then 400 W out for the minute until 0:07.
+    assert done["charged_wh"] == pytest.approx(20, abs=0.1) and done["discharged_wh"] == pytest.approx(6.7, abs=0.1)
+    # Charge, discharge, (standing still does not count) charge: two changes.
+    assert done["changes"] == 2
+    assert (done["threshold_pct_min"], done["threshold_pct_max"]) == (32.8, 33.1)
+    assert (done["soc_pct_min"], done["soc_pct_max"]) == (27.0, 27.2)
+    assert done["strategies"] == {"idle": 60, "peak_charge": 120, "peak_shaving": 60}
+    # The next quarter hour starts fresh.
+    assert cycle(at(3, 0, 30), 0.0, "idle")["changes"] == 0
