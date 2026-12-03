@@ -300,6 +300,7 @@ from .power_peak import (
     BUFFER_W as POWER_BUFFER_W,
     PeakState,
     PowerPrice,
+    RecentImport,
     interval_limits,
     peak_state as compute_peak_state,
     power_price,
@@ -1023,6 +1024,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # Peak shaving with a power price, a record per day (see peak_history).
         self.peak_history = PeakHistory()
         self._peak_trace = QuarterTrace()
+        self._recent_import = RecentImport()
         # Running costs of the import and credit of the feed-in (see grid_costs),
         # and the sides whose enabled cost sensor has no energy counter.
         self.grid_costs: dict[Side, CostCounter] = {side: CostCounter() for side in Side}
@@ -3534,6 +3536,13 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # interval: what is left of its budget over the time left.
         month = self.peak_state()
         peak = month if settings.peak_shaving else None
+        recent_import_w = (
+            self._recent_import.add(
+                wall_now.timestamp(), snapshot.grid_without_batteries_filtered_w or 0.0, month.interval_s
+            )
+            if month is not None
+            else None
+        )
         control_limit_w, peak_charge_limit_w = interval_limits(
             month,
             settings.peak_shaving,
@@ -3551,6 +3560,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             if battery is not None and month is not None
             else 0.0,
             price_raised_w if grid_charge_w > 0 or price_limit_w is not None else 0.0,
+            # Charging ahead of the plan leaves room for the house (see interval_limits).
+            recent_import_w if settings.peak_shaving and quarter in forecast_plan.peak_charge_eager else None,
         )
         snapshot.peak_shaving_allowed_w = control_limit_w if peak is not None else None
         allocation = allocate(

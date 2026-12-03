@@ -157,3 +157,48 @@ def test_only_the_time_window_of_the_power_price_counts() -> None:
     assert not state.counted
     assert state.allowed_w(2000) == float("inf")
     assert state.free_kw == pytest.approx(3.0, abs=0.01)
+
+
+def test_charging_ahead_leaves_room_for_the_house() -> None:
+    """The night to 2026-12-03: the heat pump paused for a few minutes, the
+    batteries charged with all the room below the month's peak and had to
+    discharge when it ran on (about 320 Wh in a night, 100 changes of direction)."""
+    price = power_price(tariff(), datetime(2026, 11, 10).date())
+    # The minimum (limit 1.8 kW, 450 Wh budget). The last quarter hour the house drew 1.7 kW.
+    # A new quarter hour, the heat pump just stopped: 600 W now.
+    start = peak_state(price, recorded(), ts(10, 12, 0))
+    args = (True, 4000, 7500, start.limit_w, 600, 5000, 7500, 1900)
+    _, charge = interval_limits(start, *args)
+    assert charge - 600 == pytest.approx(1200, abs=10)  # as before: all the room at once
+    _, charge = interval_limits(start, *args, recent_import_w=1700)
+    # Room only for what is left if the house draws 1.7 kW again: 100 W.
+    assert charge - 600 == pytest.approx(100, abs=10)
+    # 6 minutes later, still 600 W: 60 Wh imported, 390 Wh left for 9 minutes (2.6 kW).
+    later = peak_state(price, recorded((ts(10, 12), 60)), ts(10, 12, 6))
+    _, charge = interval_limits(later, *args, recent_import_w=1700)
+    assert charge - 600 == pytest.approx(2600 - 1700, abs=15)
+    # The house draws more now than in the last quarter hour: what it draws now counts.
+    busy = (True, 4000, 7500, start.limit_w, 2000, 5000, 7500, 1900)
+    assert interval_limits(start, *busy, recent_import_w=1700) == interval_limits(start, *busy)
+    # A quiet last quarter hour takes nothing away.
+    assert interval_limits(start, *args, recent_import_w=400) == interval_limits(start, *args)
+
+
+def test_the_mean_import_of_the_last_full_quarter_hour() -> None:
+    from custom_components.slems.power_peak import RecentImport
+
+    recent = RecentImport()
+    start = ts(10, 12)
+    # The first quarter hour began in the middle: no mean yet.
+    for second in range(600, 900, 10):
+        assert recent.add(start + second, 2000.0, 900) is None
+    assert recent.add(start + 900, 1000.0, 900) is None
+    # A full quarter hour at 1 kW, then 3 kW; feed-in counts as no import.
+    for second in range(910, 1800, 10):
+        recent.add(start + second, 1000.0, 900)
+    assert recent.add(start + 1800, -500.0, 900) == pytest.approx(1000)
+    for second in range(1810, 2700, 10):
+        recent.add(start + second, -500.0 if second < 2250 else 3000.0, 900)
+    assert recent.add(start + 2700, 0.0, 900) == pytest.approx(1500, abs=30)
+    # A quarter hour without values in between: the old mean no longer counts.
+    assert recent.add(start + 4500, 0.0, 900) is None

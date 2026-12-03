@@ -37,6 +37,10 @@ HOLD_CUSHION_SHARE = 0.25
 KEEP_CUSHION_SHARE = 0.5
 # Resolution of the search for the free interval mean (kW).
 FREE_RESOLUTION_KW = 0.005
+# The mean import of an interval counts when values cover this share of it; a
+# longer pause between two values is not bridged (s).
+COVERED_SHARE = 0.8
+MAX_GAP_S = 60.0
 
 
 @dataclass(frozen=True)
@@ -88,6 +92,7 @@ def interval_limits(
     max_discharge_w: float,
     cushion_wh: float,
     raised_w: float = 0.0,
+    recent_import_w: float | None = None,
 ) -> tuple[float, float]:
     """Import limit of peak shaving and import limit of the charging for peak
     shaving for the control now.
@@ -105,10 +110,23 @@ def interval_limits(
     the plan charges above the month's peak in, nor while the price plan acts
     with an import limit above it (``raised_w``, see
     grid_charge.choose_import_limit).
+
+    ``recent_import_w``: with charging ahead of the plan (see
+    peak_charge.eager_quarters) the mean import without the batteries of the
+    last full interval. The charge leaves room for the house drawing that
+    much again for the rest of the interval: in a short pause of a heat pump
+    it does not start, in a longer one it starts with what the interval has
+    left over by then. Charging with all the room at once had to be
+    discharged again as soon as the heat pump ran on.
     """
     if month is None:
         return limit_w, charge_limit_w
-    charge_limit_w = min(charge_limit_w, month.allowed_w(charge_limit_w))
+    budget_w = month.allowed_w(charge_limit_w)
+    if recent_import_w is None:
+        charge_limit_w = min(charge_limit_w, budget_w)
+    else:
+        # What the interval has left over may be used at once, up to the limit of peak shaving.
+        charge_limit_w = max(0.0, min(limit_w, budget_w) - max(0.0, recent_import_w - import_w))
     if not peak_shaving:
         return limit_w, charge_limit_w
     control_w = month.allowed_w(limit_w)
@@ -118,6 +136,33 @@ def interval_limits(
         if hold is not None:
             control_w = min(control_w, hold)
     return control_w, charge_limit_w
+
+
+class RecentImport:
+    """Mean import without the batteries (W) of the last full interval."""
+
+    def __init__(self) -> None:
+        self._slot: int | None = None
+        self._last: float | None = None
+        self._energy = 0.0
+        self._seconds = 0.0
+        self.mean_w: float | None = None
+
+    def add(self, now: float, import_w: float, interval_s: int) -> float | None:
+        """A value at unix time ``now``; returns the mean of the last full
+        interval (None until one was covered by ``COVERED_SHARE``)."""
+        slot = int(now - now % interval_s)
+        if self._slot is not None and slot != self._slot:
+            covered = slot - self._slot == interval_s and self._seconds >= COVERED_SHARE * interval_s
+            self.mean_w = self._energy / self._seconds if covered else None
+            self._energy = self._seconds = 0.0
+            self._last = None
+        self._slot = slot
+        if self._last is not None and 0 < now - self._last <= MAX_GAP_S:
+            self._energy += max(0.0, import_w) * (now - self._last)
+            self._seconds += now - self._last
+        self._last = now
+        return self.mean_w
 
 
 def power_price(tariff: Tariff | None, day: date) -> PowerPrice | None:
