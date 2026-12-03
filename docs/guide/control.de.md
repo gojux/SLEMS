@@ -377,7 +377,11 @@ wäre sie erreicht, tagsüber für den kommenden Abend und die Nacht.
   halten die Batterien die bisherige Monatsspitze statt der Grenze (auch die
   Mindestleistung). Beispiel: Die Wärmepumpe zieht 4 Minuten 3,1 kW bei einer
   Monatsspitze von 2 kW: etwa 75 Wh aus den Batterien statt des
-  Leistungspreises einer Spitze von 2,2 kW für den ganzen Monat.
+  Leistungspreises einer Spitze von 2,2 kW für den ganzen Monat. Gehalten
+  wird erst knapp unter der Monatsspitze (3 % darunter, zwischen 50 und
+  100 W), geladen wird nur bis 200 W darunter: Dazwischen tun die Batterien
+  weder das eine noch das andere, statt bei einem Verbrauch um die
+  Monatsspitze ständig zwischen Laden und Entladen zu wechseln.
 - **Zeitfenster**: Hat der Leistungspreis eines, zählen Viertelstunden
   außerhalb nicht; die Batterien heben ihre Energie für das Fenster auf.
 - **Verbraucher treten zurück**: Können die Batterien den Bezug über der

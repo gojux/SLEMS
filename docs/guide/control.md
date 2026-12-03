@@ -357,7 +357,10 @@ reached, during the day for the coming evening and night.
   this month's peak instead of the limit (also the minimum power). Example:
   the heat pump draws 3.1 kW for 4 minutes at a month's peak of 2 kW: about
   75 Wh from the batteries instead of the power price of a 2.2 kW peak for
-  the whole month.
+  the whole month. The peak is kept only from close below it (3 % below,
+  between 50 and 100 W), charging goes up to 200 W below it only: in between
+  the batteries do neither, instead of changing between charging and
+  discharging all the time with a consumption around the month's peak.
 - **Time window**: if the power price has one, quarter hours outside it do
   not count; the batteries keep their energy for the window.
 - **Consumers give way**: when the batteries cannot cover the import above

@@ -101,17 +101,18 @@ def test_budget_of_the_running_quarter_hour() -> None:
 
 def test_hold_this_months_peak_when_it_takes_little_energy() -> None:
     price = power_price(tariff(), datetime(2026, 11, 10).date())
-    # The minimum (2 kW, limit 1.8 kW): 450 Wh budget; after 5 minutes 150 Wh imported,
-    # 300 Wh left for 10 minutes (1.8 kW).
+    # The minimum (2 kW) is kept from 1.94 kW on (3 % below it): 485 Wh budget; after
+    # 5 minutes 150 Wh imported, 335 Wh left for 10 minutes (2.01 kW).
     state = peak_state(price, recorded((ts(10, 12), 150)), ts(10, 12, 5))
-    allowed = state.allowed_w(state.limit_w)
-    assert allowed == pytest.approx(1800, abs=10)
+    assert state.hold_limit_w == pytest.approx(1940, abs=5)
+    allowed = state.allowed_w(state.hold_limit_w)
+    assert allowed == pytest.approx(2010, abs=10)
     # Cushion 1.9 kWh: a quarter of it is 475 Wh.
-    # The house draws 3.1 kW: 1.3 kW × 10 minutes = 217 Wh: held.
+    # The house draws 3.1 kW: 1.1 kW × 10 minutes = 182 Wh: held.
     assert state.hold_w(3100, 5000, 7500, 1900) == pytest.approx(allowed)
     # Below the budget: held as well.
     assert state.hold_w(1000, 5000, 7500, 1900) == pytest.approx(allowed)
-    # 5 kW: 533 Wh, more than a quarter of the cushion.
+    # 5 kW: 498 Wh, more than a quarter of the cushion.
     assert state.hold_w(5000, 5000, 7500, 1900) is None
     # More than the discharge power.
     assert state.hold_w(3100, 5000, 1000, 1900) is None
@@ -131,8 +132,10 @@ def test_interval_limits_of_the_control() -> None:
     # Charging below the month's peak keeps its budget, not only the 1.8 kW now.
     control, charge = interval_limits(state, True, 4000, 500, state.limit_w, 400, 5000, 7500, 1900)
     assert charge == pytest.approx(budget)
-    # The house below the budget: the month's peak is held instead of the limit of 4 kW.
-    assert control == pytest.approx(budget)
+    # The house below the budget: the month's peak is held instead of the limit of 4 kW,
+    # closer to the peak than the charging goes.
+    assert control == pytest.approx(state.allowed_w(state.hold_limit_w))
+    assert control > budget
     # A peak too large to hold: the limit of peak shaving, over the interval.
     control, _ = interval_limits(state, True, 4000, 0, inf, 6000, 5000, 7500, 1900)
     assert control == pytest.approx(state.allowed_w(4000))
@@ -202,3 +205,30 @@ def test_the_mean_import_of_the_last_full_quarter_hour() -> None:
     assert recent.add(start + 2700, 0.0, 900) == pytest.approx(1500, abs=30)
     # A quarter hour without values in between: the old mean no longer counts.
     assert recent.add(start + 4500, 0.0, 900) is None
+
+
+def test_between_charging_and_holding_the_batteries_do_neither() -> None:
+    """The night to 2026-12-03: a month's peak of 2.39 kW, the house between 2.2
+    and 2.39 kW in 18 quarter hours. Both the charging and the holding went
+    by the line 200 W below the peak: every one of them was held down to it
+    (863 Wh) although only one quarter hour would have raised the peak."""
+    price = power_price(tariff(), datetime(2026, 11, 10).date())
+    quarters = recorded((ts(9, 12), 2393 / 4))
+    start = peak_state(price, quarters, ts(10, 12, 0))
+    assert start.billed_kw == pytest.approx(2.393, abs=0.005)
+    # Charging up to 2.2 kW, holding from 2.32 kW on (3 % below the peak).
+    assert start.limit_w == pytest.approx(2197, abs=5)
+    assert start.hold_limit_w == pytest.approx(2325, abs=5)
+    for house in (2250, 2300):
+        control, charge = interval_limits(start, True, 3600, 7500, start.limit_w, house, 5000, 7500, 1900)
+        # Nothing to charge with (the house is above the line of the charging) ...
+        assert charge - house < 0
+        # ... and nothing to discharge for (it is below the line of the holding).
+        assert control - house > 0
+    # 2.6 kW would raise the peak: held.
+    control, _ = interval_limits(start, True, 3600, 7500, start.limit_w, 2600, 5000, 7500, 1900)
+    assert control == pytest.approx(start.hold_limit_w, abs=5)
+    # A large peak: at most half the buffer of the charging, so the band between the two stays.
+    high = peak_state(price, recorded((ts(9, 12), 8000 / 4)), ts(10, 12, 0))
+    assert high.free_kw * 1000 - high.hold_limit_w == pytest.approx(100)
+    assert high.hold_limit_w - high.limit_w == pytest.approx(100)

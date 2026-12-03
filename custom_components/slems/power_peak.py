@@ -30,6 +30,16 @@ from .grid_quarters import SLOT_S, GridQuarters
 from .tariff import Side, Tariff, TariffItem, Unit
 
 BUFFER_W = 200.0
+# Keeping this month's peak (see PeakState.hold_w) starts this close below it:
+# this share of it, at least this power. Two meters differ by their accuracy
+# (class B about 1 %, a meter with current transformers 1 to 2 %) and their
+# clocks (some seconds at a load step), together 2 to 3 %. Between this and
+# the buffer above, which the charging keeps, the batteries do neither: at
+# most half the buffer, so that band stays (above a peak of 3.3 kW the margin
+# is less than the 3 % then; the buffer does not grow with the peak yet).
+HOLD_MARGIN_SHARE = 0.03
+HOLD_MARGIN_MIN_W = 50.0
+HOLD_MARGIN_MAX_W = BUFFER_W / 2
 MIN_REST_S = 120.0
 # Keeping this month's peak (see PeakState.hold_w): at most this share of the
 # cushion per interval, and at least this share of it stays.
@@ -211,6 +221,13 @@ class PeakState:
         """Import limit below which a new interval adds nothing (minus the buffer)."""
         return max(0.0, self.free_kw * 1000 - BUFFER_W)
 
+    @property
+    def hold_limit_w(self) -> float:
+        """Import above which an interval is kept below this month's peak (see hold_w)."""
+        free_w = self.free_kw * 1000
+        margin = min(max(HOLD_MARGIN_MIN_W, HOLD_MARGIN_SHARE * free_w), HOLD_MARGIN_MAX_W)
+        return max(self.limit_w, free_w - margin)
+
     def allowed_w(self, limit_w: float) -> float:
         """Import allowed for the rest of the running interval to stay within ``limit_w`` on average."""
         if not self.counted:
@@ -221,8 +238,11 @@ class PeakState:
 
     def hold_w(self, import_w: float, spare_wh: float, max_discharge_w: float, cushion_wh: float) -> float | None:
         """Import allowed for the rest of the running interval to keep this
-        month's peak (``limit_w``), if that takes little battery energy; None
-        otherwise (the limit of peak shaving applies).
+        month's peak (``hold_limit_w``, closer to the peak than ``limit_w``:
+        an interval between the two does not raise the peak, and holding it
+        down to ``limit_w`` took 863 Wh in a night of which 83 Wh were
+        needed), if that takes little battery energy; None otherwise (the
+        limit of peak shaving applies).
 
         ``import_w``: import without the batteries now, ``spare_wh``: what the
         batteries can deliver above their minimum, ``cushion_wh``: the cushion
@@ -235,7 +255,7 @@ class PeakState:
         """
         if not self.counted:
             return None
-        allowed = self.allowed_w(self.limit_w)
+        allowed = self.allowed_w(self.hold_limit_w)
         excess = import_w - allowed
         if excess <= 0:
             return allowed
