@@ -296,7 +296,14 @@ less. The tile **Peak power this month** names the limit and the expected
 gain. An agreed connection power is not in the tariff: enter it as **Highest
 grid import while charging from the grid**, the limit never goes above it
 (the settings assistant reminds you while it is 0). The same limit holds where the batteries keep their energy for more
-expensive hours: they still cover what the house draws above it. With **Import peak
+expensive hours: they still cover what the house draws above it. With an import
+limit (a power price or **Highest grid import while charging from the
+grid**) the plan charges early instead of late in a cheapest block at one
+price without PV surplus, e.g. the low tariff of the night, and while
+charging the batteries take what fits below the limit: below it only the
+limit less the house fits per quarter hour, and at the end of the block
+nothing could be made up for. With a PV surplus in the block it stays late.
+With **Import peak
 shaving** the plans only count on the energy above its state of charge
 threshold: below it the batteries cover peaks only. The plan then reaches the last known price (at
 most 36 hours) and is computed in the background; until it is ready, the

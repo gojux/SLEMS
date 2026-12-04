@@ -121,6 +121,16 @@ class GridChargePlan:
     def charge_at(self, moment: datetime) -> float:
         return self.charge_w.get(slot_start(moment, self.period), 0.0)
 
+    def charge_left_wh(self, moment: datetime) -> float:
+        """Energy (AC Wh) the plan charges from the period of ``moment`` on
+        without a break (0 if it does not charge then)."""
+        start = slot_start(moment, self.period)
+        total = 0.0
+        while self.charge_w.get(start, 0.0) > 0:
+            total += self.charge_w[start] * (self.period / HOUR)
+            start = next_start(start, self.period)
+        return total
+
     def export_at(self, moment: datetime) -> float:
         return self.export_w.get(slot_start(moment, self.period), 0.0)
 
@@ -346,6 +356,7 @@ def plan_grid_charge(
 
     stored = battery.stored_wh / step
     export_floor = export_floor_wh / step
+    position, early_block = _charge_positions(hours, deficits, import_limit_w)
 
     # An option: (kind, stored level after, AC Wh delivered / charged, cost of
     # the hour incl. penalties, money of the hour in ct).
@@ -353,8 +364,10 @@ def plan_grid_charge(
         hour, share, price = hours[index]
         net = deficits.get(hour, 0.0) * share
         credit = credits.get(hour) or 0.0
-        early = (battery.wear_ct + min_gain_ct + EARLY_CT * (len(hours) - index) * length) / 1000
+        early = (battery.wear_ct + min_gain_ct + EARLY_CT * (len(hours) - position[index]) * length) / 1000
         span = share * length
+        # Keeping the energy where the plan charges early is no shift to judge (see _charge_positions).
+        kept_ct = EARLY_CT / 100 if index in early_block else min_gain_ct
         # Import the batteries do not cover counts against the import limit.
         uncovered = (grid_loads or {}).get(hour, 0.0) * share
         import_room = import_limit_w * span - uncovered
@@ -398,7 +411,7 @@ def plan_grid_charge(
                 k += 1
                 continue
             money = price * (deficit - part) / 1000
-            result.append(("part" if k else "hold", x - k, part, money + min_gain_ct * (full - part) / 1000, money))
+            result.append(("part" if k else "hold", x - k, part, money + kept_ct * (full - part) / 1000, money))
             k += 1
         # Feeding in beyond the deficit, with a credit of the hour.
         hour_credit = credits.get(hour)
@@ -420,7 +433,7 @@ def plan_grid_charge(
         while x + k <= grid_top + 1e-9 and k * step / eff <= charge_ac_max + 1e-6:
             charged = k * step / eff
             money = price * (deficit + charged) / 1000
-            result.append(("charge", x + k, charged, money + early * k * step + min_gain_ct * full / 1000, money))
+            result.append(("charge", x + k, charged, money + early * k * step + kept_ct * full / 1000, money))
             k += 1
         return result
 
@@ -530,6 +543,61 @@ def raise_day_share(
         return RAISE_DAY_SHARE
     usual = sum(day_value(day, efficiency, cost_ct) for day in history) / len(history)
     return min(1.0, usual / now)
+
+
+def _charge_positions(
+    hours: list[tuple[datetime, float, float]], deficits: Mapping[datetime, float], import_limit_w: float
+) -> tuple[list[int], set[int]]:
+    """Position of each period for the cost of charging early (see EARLY_CT):
+    its index, so of equal periods the later one wins; and the periods of a
+    block charged early in.
+
+    With an import limit a block of periods at the same price without a
+    forecast PV surplus is turned round, the earlier one wins there: below
+    the limit only the limit less the house fits per period, and at the end
+    of the block nothing is left to make up for a quarter hour the house
+    drew more in (replayed with a night tariff and two real houses, 3 and
+    4 kW: 1.52 / 3.72 and 0.53 / 3.09 € a week late, 2.02 / 3.73 and 0.60 /
+    4.27 € early). With a PV surplus in the block it stays late: the plan
+    then sees what the PV really delivered before it charges from the grid.
+
+    Only the cheapest block of the plan: what is charged early there is kept
+    for the rest of the block, and keeping energy costs the minimum gain
+    (a shift must be worth it). Within that block it is no shift, the same
+    energy would be charged later at the same price, so keeping costs next to
+    nothing there; in a dearer block the minimum gain still decides whether
+    energy is kept for a later one.
+    """
+    position = list(range(len(hours)))
+    early_block: set[int] = set()
+    if not math.isfinite(import_limit_w) or not hours:
+        return position, early_block
+    cheapest = min(price for _, _, price in hours)
+    start = 0
+    while start < len(hours):
+        end = start + 1
+        while end < len(hours) and abs(hours[end][2] - hours[start][2]) < 1e-9:
+            end += 1
+        if (
+            end - start > 1
+            and abs(hours[start][2] - cheapest) < 1e-9
+            and all(deficits.get(hours[index][0], 0.0) >= 0 for index in range(start, end))
+        ):
+            for index in range(start, end):
+                position[index] = start + end - 1 - index
+                early_block.add(index)
+        start = end
+    return position, early_block
+
+
+def filled_charge_w(planned_w: float, left_wh: float, max_charge_w: float, period_h: float = QUARTER / HOUR) -> float:
+    """Charge power of a period the plan charges in, with an import limit:
+    all the batteries take (the control keeps the limit, see allocation), so
+    a quiet quarter hour makes up for one the house drew more in; at most
+    what the plan still charges in this block (``left_wh``) within one period."""
+    if planned_w <= 0:
+        return planned_w
+    return max(planned_w, min(max_charge_w, left_wh / period_h))
 
 
 def choose_import_limit(

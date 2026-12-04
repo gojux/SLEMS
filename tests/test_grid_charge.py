@@ -430,3 +430,41 @@ def test_the_plan_names_from_when_it_acts() -> None:
     # A period without charge power does not count, keeping the energy does.
     assert plan.acts_from(start + 2 * HOUR + QUARTER) == start + 5 * HOUR
     assert plan.acts_from(start + 6 * HOUR) is None
+
+
+def test_with_an_import_limit_a_cheap_block_without_pv_charges_early() -> None:
+    """Replayed with a night tariff and two real houses: charging at the end
+    of the cheap block, nothing was left to make up for a quarter hour the
+    house drew more in (up to 2.5 kWh a day missing in the morning)."""
+    h = hours(8)
+    prices = dict(zip(h, [10.0] * 5 + [40.0] * 3))
+    deficits = {hour: 500.0 for hour in h}
+    until = night() + timedelta(hours=8)
+    late = plan_grid_charge(night(), battery(), deficits, prices, until, 2.0)
+    assert h[4] in late.charge_w and h[0] not in late.charge_w
+    # A limit of 1.5 kW: 1 kW fits beside the house per hour, 1.66 kWh are needed.
+    early = plan_grid_charge(night(), battery(), deficits, prices, until, 2.0, import_limit_w=1500)
+    assert h[0] in early.charge_w and h[4] not in early.charge_w
+    assert sum(early.charge_w.values()) == pytest.approx(sum(late.charge_w.values()), rel=0.1)
+    # A PV surplus in the cheap block: late as before, the plan then sees what the PV delivered.
+    sunny = {**deficits, h[2]: -200.0}
+    plan = plan_grid_charge(night(), battery(), sunny, prices, until, 2.0, import_limit_w=1500)
+    assert h[0] not in plan.charge_w and h[4] in plan.charge_w
+
+
+def test_the_control_fills_up_to_the_import_limit_within_what_the_plan_still_charges() -> None:
+    from custom_components.slems.grid_charge import GridChargePlan, filled_charge_w
+
+    start = night()
+    plan = GridChargePlan(
+        {start: 800.0, start + QUARTER: 800.0, start + 3 * QUARTER: 800.0}, {}, start + timedelta(days=1), 10.0
+    )
+    # Two quarter hours without a break: 400 Wh; the third comes after a break.
+    assert plan.charge_left_wh(start + timedelta(minutes=5)) == pytest.approx(400)
+    assert plan.charge_left_wh(start + 2 * QUARTER) == 0
+    # All the batteries take (the control keeps the limit), at most the 400 Wh within one quarter hour.
+    assert filled_charge_w(800, 400, 7500) == pytest.approx(1600)
+    assert filled_charge_w(800, 5000, 7500) == 7500
+    # Never less than planned; nothing where the plan does not charge.
+    assert filled_charge_w(800, 100, 7500) == 800
+    assert filled_charge_w(0, 400, 7500) == 0

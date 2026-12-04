@@ -271,6 +271,7 @@ from .grid_charge import (
     RAISE_DAY_SHARE,
     RAISE_HISTORY_DAYS,
     choose_import_limit,
+    filled_charge_w,
     raise_day_share,
     price_decision,
     plan_grid_charge,
@@ -3595,7 +3596,16 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             unsupported=self.unsupported,
             unsupported_measured_w=unsupported_measured_w,
             discharge_limit_w=price_limit_w,
-            grid_charge_w=grid_charge_w,
+            # With an import limit the control uses all the room below it (see filled_charge_w).
+            grid_charge_w=(
+                filled_charge_w(
+                    grid_charge_w, forecast_plan.grid_charge.charge_left_wh(wall_now), battery.max_charge_w
+                )
+                if battery is not None
+                and forecast_plan.grid_charge is not None
+                and (month is not None or settings.grid_import_max_w > 0)
+                else grid_charge_w
+            ),
             battery_export_w=battery_export_w,
             charge_cap_w=charge_cap_w,
             grid_import_limit_w=settings.grid_import_max_w or math.inf,

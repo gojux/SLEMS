@@ -321,7 +321,13 @@ Tarif: Trage sie als **Höchster Netzbezug beim Netzladen** ein, die Grenze
 geht nie darüber (der Einstellungs-Assistent erinnert daran, solange dort 0
 steht). Dieselbe Grenze gilt, wo die Batterien ihre
 Energie für teurere Stunden aufheben: Sie decken trotzdem, was das Haus
-darüber bezieht. Mit
+darüber bezieht. Mit einer Bezugsgrenze (Leistungspreis oder **Höchster
+Netzbezug beim Netzladen**) lädt der Plan in einem günstigsten Block mit
+gleichem Preis ohne PV-Überschuss, z. B. dem Niedertarif der Nacht, früh
+statt spät, und die Batterien nehmen beim Laden, was unter der Grenze Platz
+hat: Unter der Grenze passt je Viertelstunde nur die Grenze abzüglich des
+Hauses, und am Ende des Blocks ließe sich nichts mehr nachholen. Mit
+PV-Überschuss im Block bleibt es bei spät. Mit
 **Bezugsspitzen abfangen** rechnen die Pläne nur mit der Energie über dessen
 Ladezustand-Schwelle: Darunter decken die Batterien nur Spitzen. Der Plan
 reicht dann bis zum letzten bekannten Preis (höchstens 36
