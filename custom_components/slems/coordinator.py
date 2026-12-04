@@ -300,10 +300,14 @@ from .power_peak import (
     BUFFER_W as POWER_BUFFER_W,
     PeakState,
     PowerPrice,
+    KEEP_CUSHION_SHARE,
     RecentImport,
     interval_limits,
     peak_state as compute_peak_state,
     power_price,
+    run_reserve_wh,
+    sustainable_hold_w,
+    threshold_with_run,
 )
 from .pv_forecast import (
     PvForecast,
@@ -1025,6 +1029,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.peak_history = PeakHistory()
         self._peak_trace = QuarterTrace()
         self._recent_import = RecentImport()
+        # Highest threshold of peak shaving since a run of a consumer became due (see threshold_with_run).
+        self._run_threshold_pct: float | None = None
+        # What the debug log last said of a run (kept threshold, kept import).
+        self._run_logged: dict[str, tuple | None] = {}
         # Running costs of the import and credit of the feed-in (see grid_costs),
         # and the sides whose enabled cost sensor has no energy counter.
         self.grid_costs: dict[Side, CostCounter] = {side: CostCounter() for side in Side}
@@ -3562,6 +3570,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             price_raised_w if grid_charge_w > 0 or price_limit_w is not None else 0.0,
             # Charging ahead of the plan leaves room for the house (see interval_limits).
             recent_import_w if settings.peak_shaving and quarter in forecast_plan.peak_charge_eager else None,
+            self._run_hold_w(snapshot, battery, month) if settings.peak_shaving else None,
         )
         snapshot.peak_shaving_allowed_w = control_limit_w if peak is not None else None
         allocation = allocate(
@@ -4216,6 +4225,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         ) = self._peak_shaving(
             battery, wall_now, pv_hourly, consumption_hourly, settings, own, tariff, background and tariff is None
         )
+        if background and tariff is None and battery is not None and settings.peak_shaving:
+            result.peak_threshold_pct = self._threshold_with_due_runs(result.peak_threshold_pct, battery, snapshot)
         if pv_forecast is None:
             return result
         if battery is not None:
@@ -5671,6 +5682,94 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 )) is not None
             ):
                 self.target_demands.append(current)
+
+    def _due_runs(self, snapshot: SystemSnapshot) -> list[tuple[float, float, float]]:
+        """Runs of consumers with a daily target that are still due or under
+        way and count at the grid meter: (power W, energy still to take Wh,
+        power drawn now W)."""
+        runs = []
+        for consumer in map(self.effective_consumer, self.consumers):
+            state = self.target_states.get(consumer.subentry_id)
+            energy = self.target_energy_wh.get(consumer.subentry_id) or 0.0
+            if state is None or state.mode in (TargetMode.NONE, TargetMode.DONE) or energy <= 0:
+                continue
+            if not consumer.included_in_meter:
+                continue
+            measured = snapshot.consumers.get(consumer.subentry_id)
+            drawn = (measured.power_w or 0.0) if measured is not None else 0.0
+            # Not what only runs from the surplus: without a latest start nothing is forced.
+            if drawn < RUNNING_W and state.latest_start is None:
+                continue
+            power = drawn if drawn >= RUNNING_W else self._full_power_w(consumer)
+            if power > 0:
+                runs.append((power, energy, drawn))
+        return runs
+
+    def _threshold_with_due_runs(
+        self, threshold_pct: float, battery: BatteryGroup, snapshot: SystemSnapshot
+    ) -> float:
+        """The threshold of peak shaving does not fall while a run of a
+        consumer is still due (see power_peak.threshold_with_run); only with a power price."""
+        month = self.peak_state()
+        runs = self._due_runs(snapshot) if month is not None else []
+        if not runs:
+            self._run_threshold_pct = None
+            self._log_run("threshold", None, "Peak shaving threshold: no run of a consumer due any more")
+            return threshold_pct
+        # The import without the batteries and without what the consumers draw themselves now.
+        drawn_now = sum(
+            (state.total_power_w if state.total_power_w is not None else state.power_w) or 0.0
+            for subentry_id, state in snapshot.consumers.items()
+            if subentry_id in self.target_energy_wh
+        )
+        other_w = (snapshot.grid_without_batteries_filtered_w or 0.0) - drawn_now
+        reserve_wh = sum(run_reserve_wh(power, energy, other_w, month.hold_limit_w) for power, energy, _ in runs)
+        self._run_threshold_pct = max(self._run_threshold_pct or threshold_pct, threshold_pct)
+        reserve_pct = reserve_wh / (battery.charge_efficiency or 1.0) / battery.capacity_wh * 100
+        kept = threshold_with_run(threshold_pct, self._run_threshold_pct, reserve_pct, battery.full_soc_pct)
+        self._log_run(
+            "threshold",
+            (round(kept), kept > threshold_pct + 0.05),
+            "Peak shaving threshold with a run of a consumer due: %.1f %% (computed %.1f %%, highest since it is due "
+            "%.1f %%, the run needs %.0f Wh above the month's peak, %.1f %%)",
+            kept, threshold_pct, self._run_threshold_pct, reserve_wh, reserve_pct,
+        )
+        return kept
+
+    def _run_hold_w(self, snapshot: SystemSnapshot, battery: BatteryGroup | None, month: PeakState | None) -> float | None:
+        """While a consumer with a daily target runs: the import the batteries
+        keep evenly over the rest of its run (see power_peak.sustainable_hold_w); None otherwise."""
+        if battery is None or month is None:
+            return None
+        running = [(power, energy) for power, energy, drawn in self._due_runs(snapshot) if drawn >= RUNNING_W]
+        if not running:
+            self._log_run("hold", None, "Peak shaving: the run of the consumer is over")
+            return None
+        remaining_h = max(energy / power for power, energy in running)
+        spare_wh = (
+            max(0.0, battery.soc_pct - battery.min_soc_pct) / 100 * battery.capacity_wh * (battery.charge_efficiency or 1.0)
+        )
+        available_wh = spare_wh - KEEP_CUSHION_SHARE * peak_cushion_wh(battery.max_discharge_w, month.interval_s)
+        import_w = snapshot.grid_without_batteries_filtered_w or 0.0
+        level = sustainable_hold_w(import_w, remaining_h, available_wh, month.hold_limit_w)
+        self._log_run(
+            "hold",
+            (None if math.isinf(level) else round(level, -2),),
+            "Peak shaving while a consumer runs: keeping %s W (this month's peak from %.0f W; import without the "
+            "batteries %.0f W, %.2f h of the run left, %.0f Wh available above half the cushion)",
+            "no" if math.isinf(level) else f"{level:.0f}", month.hold_limit_w, import_w, remaining_h, available_wh,
+        )
+        return level
+
+    def _log_run(self, what: str, key: tuple | None, message: str, *args: Any) -> None:
+        """Debug log of what peak shaving does for a run of a consumer, when it changes."""
+        if self._run_logged.get(what, None) == key and what in self._run_logged:
+            return
+        first = what not in self._run_logged
+        self._run_logged[what] = key
+        # Nothing due from the start is nothing to say.
+        if not (first and key is None):
+            _LOGGER.debug(message, *args)
 
     def _log_peak_quarter(
         self,

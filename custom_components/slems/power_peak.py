@@ -103,6 +103,7 @@ def interval_limits(
     cushion_wh: float,
     raised_w: float = 0.0,
     recent_import_w: float | None = None,
+    run_hold_w: float | None = None,
 ) -> tuple[float, float]:
     """Import limit of peak shaving and import limit of the charging for peak
     shaving for the control now.
@@ -128,6 +129,10 @@ def interval_limits(
     it does not start, in a longer one it starts with what the interval has
     left over by then. Charging with all the room at once had to be
     discharged again as soon as the heat pump ran on.
+
+    ``run_hold_w``: while a consumer with a daily target runs, the import
+    the batteries can keep evenly over the rest of its run (see
+    sustainable_hold_w); it replaces the judging of the single interval.
     """
     if month is None:
         return limit_w, charge_limit_w
@@ -141,11 +146,55 @@ def interval_limits(
         return limit_w, charge_limit_w
     control_w = month.allowed_w(limit_w)
     planned_above = (charge_w > 0 and charge_limit_w > month.limit_w) or raised_w > month.limit_w
-    if not planned_above:
-        hold = month.hold_w(import_w, spare_wh, max_discharge_w, cushion_wh)
-        if hold is not None:
-            control_w = min(control_w, hold)
+    if planned_above:
+        return control_w, charge_limit_w
+    if run_hold_w is not None:
+        return min(control_w, month.allowed_w(run_hold_w)), charge_limit_w
+    hold = month.hold_w(import_w, spare_wh, max_discharge_w, cushion_wh)
+    if hold is not None:
+        control_w = min(control_w, hold)
     return control_w, charge_limit_w
+
+
+def run_reserve_wh(power_w: float, energy_wh: float, other_import_w: float, hold_limit_w: float) -> float:
+    """Energy (AC) the batteries deliver to keep this month's peak over a run
+    of a consumer still due: ``power_w`` of the consumer, ``energy_wh`` it
+    still takes, ``other_import_w`` the import without the batteries and
+    without the consumer, ``hold_limit_w`` see PeakState.hold_limit_w."""
+    if power_w <= 0 or energy_wh <= 0:
+        return 0.0
+    return max(0.0, power_w + other_import_w - hold_limit_w) * energy_wh / power_w
+
+
+def threshold_with_run(computed_pct: float, highest_pct: float, reserve_pct: float, full_pct: float) -> float:
+    """Threshold of peak shaving while a run of a consumer is still due.
+
+    The threshold falls once the peaks of the statistics lie behind, which
+    says nothing about a run that has not happened yet today: it stays at
+    the highest value since the run became due (``highest_pct``), but not
+    more than ``reserve_pct`` (what the run needs, see run_reserve_wh) above
+    the value computed now. On 2026-12-04 it fell from 38 to 30 % half an
+    hour before the hot water run, 600 Wh went into the house, and the
+    batteries were short of about that when keeping the month's peak.
+    """
+    return min(max(highest_pct, computed_pct), computed_pct + max(0.0, reserve_pct), full_pct)
+
+
+def sustainable_hold_w(import_w: float, remaining_h: float, available_wh: float, hold_limit_w: float) -> float:
+    """Import the batteries can keep evenly over the rest of a run.
+
+    ``import_w``: import without the batteries now, ``remaining_h``: the
+    run's time left, ``available_wh``: what the batteries may deliver for it
+    (AC). If that covers the run at ``hold_limit_w``, this month's peak is
+    kept; otherwise the level at which it lasts for all of the run, instead
+    of keeping the peak until the batteries are down and importing all of
+    the load after that (infinite: nothing to keep with).
+    """
+    if remaining_h <= 0:
+        return hold_limit_w
+    if available_wh <= 0:
+        return math.inf
+    return max(hold_limit_w, import_w - available_wh / remaining_h)
 
 
 class RecentImport:
@@ -229,12 +278,23 @@ class PeakState:
         return max(self.limit_w, free_w - margin)
 
     def allowed_w(self, limit_w: float) -> float:
-        """Import allowed for the rest of the running interval to stay within ``limit_w`` on average."""
+        """Import allowed for the rest of the running interval to stay within ``limit_w`` on average.
+
+        What is left of the budget over the time left. Budget left over
+        (more than ``limit_w`` would fit) counts over at least ``MIN_REST_S``,
+        so the last seconds do not allow any power; on or behind the budget
+        the time left counts as it is: counted over ``MIN_REST_S`` there too,
+        the last two minutes of an interval kept on its budget allowed less
+        and less, and each ended about 100 W below it.
+        """
         if not self.counted:
             return math.inf
-        budget_wh = limit_w * self.interval_s / 3600
-        rest_s = max(self.interval_s - self.elapsed_s, MIN_REST_S)
-        return max(0.0, (budget_wh - self.imported_wh) * 3600 / rest_s)
+        left_wh = limit_w * self.interval_s / 3600 - self.imported_wh
+        rest_s = self.interval_s - self.elapsed_s
+        exact = left_wh * 3600 / max(rest_s, 1.0)
+        if exact <= limit_w:
+            return max(0.0, exact)
+        return max(limit_w, left_wh * 3600 / max(rest_s, MIN_REST_S))
 
     def hold_w(self, import_w: float, spare_wh: float, max_discharge_w: float, cushion_wh: float) -> float | None:
         """Import allowed for the rest of the running interval to keep this

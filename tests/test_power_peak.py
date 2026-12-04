@@ -232,3 +232,58 @@ def test_between_charging_and_holding_the_batteries_do_neither() -> None:
     high = peak_state(price, recorded((ts(9, 12), 8000 / 4)), ts(10, 12, 0))
     assert high.free_kw * 1000 - high.hold_limit_w == pytest.approx(100)
     assert high.hold_limit_w - high.limit_w == pytest.approx(100)
+
+
+def test_an_interval_on_its_budget_ends_on_it() -> None:
+    """Keeping the month's peak on 2026-12-04, the quarter hours ended at 2.21
+    instead of 2.32 kW: in the last two minutes the time left counted as two
+    minutes, the import allowed fell and the batteries delivered more."""
+    price = power_price(tariff(), datetime(2026, 11, 10).date())
+    # 14 minutes at 2 kW: 467 Wh of the 500 Wh a limit of 2 kW allows.
+    late = peak_state(price, recorded((ts(10, 12), 2000 * 14 / 60)), ts(10, 12, 14))
+    assert late.allowed_w(2000) == pytest.approx(2000)
+    # Behind the budget: what is left over the time left.
+    behind = peak_state(price, recorded((ts(10, 12), 480)), ts(10, 12, 14))
+    assert behind.allowed_w(2000) == pytest.approx(20 * 60)
+    # Budget left over: at least the limit, over two minutes at least (no burst in the last seconds).
+    spare = peak_state(price, recorded((ts(10, 12), 400)), ts(10, 12, 14, 30))
+    assert spare.allowed_w(2000) == pytest.approx(100 * 3600 / MIN_REST_S)
+    nearly = peak_state(price, recorded((ts(10, 12), 465)), ts(10, 12, 14, 30))
+    assert nearly.allowed_w(2000) == pytest.approx(2000)
+
+
+def test_a_run_still_due_keeps_the_threshold_and_is_held_evenly() -> None:
+    """The hot water run of 2026-12-04: 4.1 kW for more than an hour at a
+    month's peak of 2.39 kW. The threshold had fallen from 38 to 30 % half an
+    hour before, the batteries kept the peak for three quarter hours, were
+    down then and the peak rose to 3.26 kW."""
+    from custom_components.slems.power_peak import run_reserve_wh, sustainable_hold_w, threshold_with_run
+
+    # 4 kWh still to take at 3.4 kW, the house draws 400 W beside it, the peak is kept at 2325 W.
+    reserve = run_reserve_wh(3400, 4000, 400, 2325)
+    assert reserve == pytest.approx((3400 + 400 - 2325) * 4000 / 3400)
+    assert run_reserve_wh(1500, 4000, 400, 2325) == 0  # fits below the peak
+    assert run_reserve_wh(0, 4000, 400, 2325) == 0
+    # The threshold computed now fell to 30.5 %, since the run became due it was at 39.2 %.
+    assert threshold_with_run(30.5, 39.2, 12.0, 100) == 39.2
+    # Not more than the run needs above the value of now ...
+    assert threshold_with_run(30.5, 60.0, 12.0, 100) == 42.5
+    # ... a threshold that rises counts at once, and never above full.
+    assert threshold_with_run(41.0, 39.2, 12.0, 100) == 41.0
+    assert threshold_with_run(95.0, 99.0, 12.0, 98) == 98
+    # Keeping: 2.4 kWh for 1.2 hours at 4.3 kW import cover the run at the peak.
+    assert sustainable_hold_w(4300, 1.2, 2400, 2325) == 2325
+    # 1.6 kWh do not: evenly 4.3 kW less 1.33 kW, instead of the peak first and all of it later.
+    assert sustainable_hold_w(4300, 1.2, 1600, 2325) == pytest.approx(4300 - 1600 / 1.2)
+    # Nothing left to keep with; the run over.
+    assert sustainable_hold_w(4300, 1.2, 0, 2325) == float("inf")
+    assert sustainable_hold_w(4300, 0, 1600, 2325) == 2325
+    # In the control: the level replaces the judging of the single quarter hour.
+    price = power_price(tariff(), datetime(2026, 11, 10).date())
+    start = peak_state(price, recorded(), ts(10, 12, 0))
+    args = (start, True, 4000, 0, float("inf"), 4300, 5000, 7500, 1900)
+    # 4.3 kW for a whole quarter hour is too much for the single quarter hour: the limit of 4 kW ...
+    assert interval_limits(*args)[0] == pytest.approx(4000)
+    # ... but with the run known the batteries keep 2.97 kW from its first minute.
+    assert interval_limits(*args, run_hold_w=2967)[0] == pytest.approx(2967)
+    assert interval_limits(*args, run_hold_w=float("inf"))[0] == pytest.approx(4000)

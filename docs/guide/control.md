@@ -361,6 +361,13 @@ reached, during the day for the coming evening and night.
   between 50 and 100 W), charging goes up to 200 W below it only: in between
   the batteries do neither, instead of changing between charging and
   discharging all the time with a consumption around the month's peak.
+- **Runs of consumers with a daily target** (e.g. the hot water charge):
+  while a run that can be forced is still due, the threshold does not fall,
+  even when the peaks of the statistics lie behind. While it runs, the
+  batteries keep the month's peak if their energy lasts for all of the rest
+  of the run; otherwise they keep evenly the power it lasts for until the
+  run ends, instead of keeping the month's peak until they are down and
+  importing everything after that.
 - **Time window**: if the power price has one, quarter hours outside it do
   not count; the batteries keep their energy for the window.
 - **Consumers give way**: when the batteries cannot cover the import above

@@ -382,6 +382,13 @@ wäre sie erreicht, tagsüber für den kommenden Abend und die Nacht.
   100 W), geladen wird nur bis 200 W darunter: Dazwischen tun die Batterien
   weder das eine noch das andere, statt bei einem Verbrauch um die
   Monatsspitze ständig zwischen Laden und Entladen zu wechseln.
+- **Läufe von Verbrauchern mit Tagesziel** (z. B. die Warmwasserladung):
+  Solange ein Lauf noch fällig ist, der erzwungen werden kann, sinkt die
+  Schwelle nicht, auch wenn die Spitzen der Statistik schon vorbei sind.
+  Läuft er, halten die Batterien die Monatsspitze, wenn ihre Energie für den
+  ganzen restlichen Lauf reicht; sonst halten sie gleichmäßig die Leistung,
+  für die sie bis zu seinem Ende reicht, statt die Monatsspitze zu halten,
+  bis sie leer sind, und danach alles aus dem Netz zu beziehen.
 - **Zeitfenster**: Hat der Leistungspreis eines, zählen Viertelstunden
   außerhalb nicht; die Batterien heben ihre Energie für das Fenster auf.
 - **Verbraucher treten zurück**: Können die Batterien den Bezug über der
