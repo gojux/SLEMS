@@ -1030,6 +1030,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.peak_history = PeakHistory()
         self._peak_trace = QuarterTrace()
         self._recent_import = RecentImport()
+        self._price_trace = QuarterTrace()
         # Highest threshold of peak shaving since a run of a consumer became due (see threshold_with_run).
         self._run_threshold_pct: float | None = None
         # What the debug log last said of a run (kept threshold, kept import).
@@ -3673,6 +3674,11 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         snapshot.allocation = allocation
         if settings.peak_shaving and month is not None and battery is not None and peak_threshold_pct is not None:
             self._log_peak_quarter(wall_now, month, battery, peak_limit_w, peak_threshold_pct, allocation)
+        if settings.price_control and battery is not None:
+            self._log_price_quarter(
+                wall_now, battery, allocation, forecast_plan.grid_charge, price_limit_w, grid_charge_w,
+                battery_export_w, charge_cap_w,
+            )
         if (
             settings.peak_shaving
             and settings.operating_mode is OperatingMode.ACTIVE
@@ -5770,6 +5776,62 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             "no" if math.isinf(level) else f"{level:.0f}", month.hold_limit_w, import_w, remaining_h, available_wh,
         )
         return level
+
+    def _log_price_quarter(
+        self,
+        wall_now: datetime,
+        battery: BatteryGroup,
+        allocation: Allocation,
+        plan: GridChargePlan | None,
+        limit_w: float | None,
+        charge_w: float,
+        export_w: float,
+        cap_w: float | None,
+    ) -> None:
+        """Debug log: a line per quarter hour of the price aware control: the
+        prices, what the plan decided for it (kept for the quarter hour) and
+        what the batteries did, so a log shows whether the planned charge
+        arrived and what the control did instead."""
+        if not _LOGGER.isEnabledFor(logging.DEBUG):
+            return
+        prices = self._prices_now(wall_now)
+        done = self._price_trace.observe_values(
+            wall_now,
+            {"soc_pct": battery.soc_pct},
+            battery_w=allocation.battery_power_w,
+            strategy=allocation.strategy.value,
+            powers={"planned_charge": charge_w, "planned_export": export_w},
+            first={
+                "import_ct": None if prices is None else round(prices.import_price, 2),
+                "export_ct": None if prices is None else round(prices.export_price, 2),
+                "charge_w": round(charge_w),
+                "keep_w": None if limit_w is None else round(limit_w),
+                "export_w": round(export_w),
+                "cap_w": None if cap_w is None else round(cap_w),
+                "raised_w": None if plan is None or plan.raised_limit_w is None else round(plan.raised_limit_w),
+                "raised_gain": None if plan is None or plan.raised_gain is None else round(plan.raised_gain, 2),
+                "saving_ct": None if plan is None else round(plan.saving_ct, 1),
+            },
+        )
+        if done is None:
+            return
+        start = done["start"]
+        slot = int(start.timestamp())
+        imported, exported = self.grid_quarters.imported.get(slot), self.grid_quarters.exported.get(slot)
+        first = done["first"]
+        _LOGGER.debug(
+            "Price plan quarter %s: prices %s / %s ct, plan: charge %s W, keep above %s W, export %s W, charge cap "
+            "%s W, raised limit %s W (gain %s), saving %s ct; planned charge %d Wh, export %d Wh; charged %.0f Wh, "
+            "discharged %.0f Wh, %d changes of direction, SoC %.1f-%.1f %%, import %s Wh, export %s Wh, "
+            "strategies (s) %s",
+            start.strftime("%H:%M"), first.get("import_ct"), first.get("export_ct"), first.get("charge_w"),
+            first.get("keep_w"), first.get("export_w"), first.get("cap_w"), first.get("raised_w"),
+            first.get("raised_gain"), first.get("saving_ct"),
+            done["energies"].get("planned_charge", 0), done["energies"].get("planned_export", 0),
+            done["charged_wh"], done["discharged_wh"], done["changes"], done["soc_pct_min"], done["soc_pct_max"],
+            "-" if imported is None else round(imported), "-" if exported is None else round(exported),
+            done["strategies"],
+        )
 
     def _log_run(self, what: str, key: tuple | None, message: str, *args: Any) -> None:
         """Debug log of what peak shaving does for a run of a consumer, when it changes."""

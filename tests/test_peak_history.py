@@ -112,3 +112,26 @@ def test_the_trace_of_a_quarter_hour_counts_the_changes_of_direction() -> None:
     assert done["strategies"] == {"idle": 60, "peak_charge": 120, "peak_shaving": 60}
     # The next quarter hour starts fresh.
     assert cycle(at(3, 0, 30), 0.0, "idle")["changes"] == 0
+
+
+def test_the_trace_keeps_what_was_decided_first_and_adds_up_powers() -> None:
+    from custom_components.slems.peak_history import QuarterTrace
+
+    trace = QuarterTrace()
+
+    def cycle(moment: datetime, battery_w: float, planned: float, decided: dict):
+        return trace.observe_values(
+            moment, {"soc_pct": 40.0}, battery_w=battery_w, strategy="grid_charge",
+            powers={"planned_charge": planned}, first=decided,
+        )
+
+    assert cycle(at(3, 2, 0), 1200.0, 1500.0, {"charge_w": 1500}) is None
+    assert cycle(at(3, 2, 1), 1200.0, 1500.0, {"charge_w": 900}) is None
+    assert cycle(at(3, 2, 2), 600.0, 1500.0, {"charge_w": 900}) is None
+    done = cycle(at(3, 2, 15), 0.0, 0.0, {"charge_w": 0})
+    # What the first cycle of the quarter hour decided, the planned against the charged energy.
+    assert done["first"] == {"charge_w": 1500}
+    assert done["energies"] == {"planned_charge": 50}
+    assert done["charged_wh"] == pytest.approx(30)
+    assert done["soc_pct_min"] == done["soc_pct_max"] == 40.0
+    assert cycle(at(3, 2, 30), 0.0, 0.0, {})["first"] == {"charge_w": 0}

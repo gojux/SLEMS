@@ -117,6 +117,8 @@ class QuarterTrace:
         self._last: float | None = None
         self._values: dict[str, float] = {}
         self._strategies: dict[str, float] = {}
+        self._energies: dict[str, float] = {}
+        self._first: Mapping[str, Any] | None = None
 
     def observe(
         self,
@@ -133,6 +135,27 @@ class QuarterTrace:
         highest limit, threshold and state of charge, the energy charged and
         discharged (Wh), the number of changes between the two and the
         seconds per strategy."""
+        return self.observe_values(
+            moment,
+            {"limit_w": limit_w, "threshold_pct": threshold_pct, "soc_pct": soc_pct},
+            battery_w=battery_w,
+            strategy=strategy,
+        )
+
+    def observe_values(
+        self,
+        moment: datetime,
+        ranges: Mapping[str, float],
+        *,
+        battery_w: float,
+        strategy: str,
+        powers: Mapping[str, float] | None = None,
+        first: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        """As observe, with any values: of ``ranges`` the lowest and highest
+        are kept (``<name>_min`` / ``_max``), ``powers`` (W) are added up as
+        energy (``energies``, Wh), ``first`` is kept as given in the first
+        cycle of the quarter hour (what was decided for it)."""
         now = moment.timestamp()
         slot = int(now - now % SLOT_S)
         finished = None
@@ -141,16 +164,22 @@ class QuarterTrace:
                 "start": dt_util.as_local(dt_util.utc_from_timestamp(self._slot)),
                 **{name: round(value, 1) for name, value in self._values.items() if name != "direction"},
                 "strategies": {name: round(seconds) for name, seconds in sorted(self._strategies.items())},
+                "energies": {name: round(energy) for name, energy in sorted(self._energies.items())},
+                "first": dict(self._first or {}),
             }
-            self._values, self._strategies = {}, {}
+            self._values, self._strategies, self._energies, self._first = {}, {}, {}, None
             self._last = None
         self._slot = slot
         seconds = 0.0 if self._last is None else min(max(0.0, now - self._last), MAX_GAP_S)
         self._last = now
         values = self._values
-        for name, value in (("limit_w", limit_w), ("threshold_pct", threshold_pct), ("soc_pct", soc_pct)):
+        if self._first is None:
+            self._first = dict(first or {})
+        for name, value in ranges.items():
             values[f"{name}_min"] = min(values.get(f"{name}_min", value), value)
             values[f"{name}_max"] = max(values.get(f"{name}_max", value), value)
+        for name, power in (powers or {}).items():
+            self._energies[name] = self._energies.get(name, 0.0) + power * seconds / 3600
         values["charged_wh"] = values.get("charged_wh", 0.0) + max(0.0, battery_w) * seconds / 3600
         values["discharged_wh"] = values.get("discharged_wh", 0.0) + max(0.0, -battery_w) * seconds / 3600
         direction = (battery_w > 0) - (battery_w < 0)
