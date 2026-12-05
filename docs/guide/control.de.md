@@ -428,10 +428,13 @@ weniger. Das Laden startet, sobald 1 % der Kapazität (mindestens 100 Wh)
 fehlt, und geht dann bis zur Schwelle; solange in der laufenden
 Viertelstunde eine Spitze erwartet wird, lädt nichts über die Monatsspitze.
 Ein PV-Überschuss davor zählt mit. Die Energie für Spitzen
-muss dann nur bis zum Ende des nächsten Spitzenblocks reichen (zwei Stunden
-ohne erwartete Spitze über der Grenze beenden ihn) statt bis zum Nachladen
-durch PV. Die
-Strategie zeigt dann **Spitzenabfang: Netzladen**.
+muss dann nur für einen Spitzenblock reichen, den größten der nächsten
+24 Stunden (zwei Stunden ohne erwartete Spitze über der Grenze beenden einen
+Block), statt bis zum Nachladen durch PV. Die Schwelle folgt dann nicht mehr
+der Tageszeit, und nach einer neuen Prognose sinkt sie erst, wenn sechs
+Stunden lang kein höherer Wert kam: Was über einer niedrigeren Schwelle
+liegt, ginge ins Haus und würde aus dem Netz nachgeladen, sobald sie wieder
+steigt. Die Strategie zeigt dann **Spitzenabfang: Netzladen**.
 
 **Wirtschaftlichkeitsrechnung** (Modus **Wirtschaftlich**): SLEMS probiert
 Grenzen in 100-W-Schritten, ab dem, was der Monat schon kostet, bis zur

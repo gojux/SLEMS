@@ -23,8 +23,13 @@ no energy, so there is always one.
 
 With charging from the grid for peak shaving (see peak_charge) the batteries
 are topped up below the limit between the peaks, so the energy only has to
-last until the end of the next block of peaks (``first_block``), and each
-day's peak energy costs the losses of that charge (``cycle_cost``).
+last for one block of peaks: the largest of the next day (``largest_block``),
+and each day's peak energy costs the losses of that charge (``cycle_cost``).
+Only the next block made the threshold follow the time of day: it fell after
+a block and rose again for the next one, the energy above it went into the
+house and was charged back from the grid hours later. For the same reason a
+threshold that fell stays for ``THRESHOLD_HOLD`` (``ThresholdHold``): each new
+PV forecast moves it by some points, up and down.
 
 The hourly consumption forecast averages short peaks (oven, kettle) away, so
 the expected energy above a limit comes from the 5 minute statistics of the
@@ -81,6 +86,8 @@ PEAK_QUANTILE = 0.9
 KEEP_COST_SHARE = 0.02
 # Hours without an expected peak that end a block of peaks (see first_block).
 BLOCK_GAP_H = 2.0
+# A threshold that fell stays this long (see ThresholdHold).
+THRESHOLD_HOLD = timedelta(hours=6)
 
 
 @dataclass
@@ -340,6 +347,70 @@ def first_block(
                 break
         result.append((hour, share))
     return result
+
+
+def within_a_day(hours: list[tuple[int, float]]) -> list[tuple[int, float]]:
+    """``hours`` up to the first hour of the day that comes a second time."""
+    seen: set[int] = set()
+    result: list[tuple[int, float]] = []
+    for hour, share in hours:
+        if hour in seen:
+            break
+        seen.add(hour)
+        result.append((hour, share))
+    return result
+
+
+def largest_block(
+    profile: PeakProfile, hours: list[tuple[int, float]], limit_w: float
+) -> list[tuple[int, float]]:
+    """The block of peaks above ``limit_w`` (see first_block) with the most
+    energy in the next day of ``hours``; the first one if several need the same."""
+    rest = within_a_day(hours)
+    best: list[tuple[int, float]] = []
+    best_wh = -1.0
+    while rest:
+        block = first_block(profile, rest, limit_w)
+        if not block:
+            break
+        energy = profile.energy_in(block, limit_w)
+        if energy > best_wh:
+            best, best_wh = block, energy
+        rest = rest[len(block):]
+    return best
+
+
+class ThresholdHold:
+    """A computed threshold that falls only after ``THRESHOLD_HOLD`` without a higher value.
+
+    The threshold moves with every new forecast; what lies above a lower one
+    goes into the house and is charged back from the grid when it rises
+    again. On 2026-12-05 it went 38 → 28 → 38 → 31 → 39 → 27 → 34 % within 15
+    hours: 6.4 kWh charged from the grid, 4.8 kWh discharged, 71 Wh of it for
+    a peak. ``key``: what the values depend on besides the forecasts (the
+    settings); another key starts over.
+    """
+
+    def __init__(self) -> None:
+        self._values: list[tuple[datetime, float]] = []
+        self._key: object = None
+
+    def reset(self) -> None:
+        self._values = []
+
+    def apply(self, now: datetime, computed_pct: float, key: object = None) -> float:
+        if key != self._key:
+            self._key = key
+            self._values = []
+        # Only values no later one reaches can still be the highest: falling by time.
+        values = [
+            (at, value)
+            for at, value in self._values
+            if now - THRESHOLD_HOLD < at <= now and value > computed_pct
+        ]
+        values.append((now, computed_pct))
+        self._values = values
+        return values[0][1]
 
 
 def needed_wh(profile: PeakProfile, hours: list[tuple[int, float]], limit_w: float) -> float:

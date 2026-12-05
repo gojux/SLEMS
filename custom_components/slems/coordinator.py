@@ -286,16 +286,19 @@ from .tariff import Role, Side, Tariff, Unit
 from .tariff_comparison import configured_tariffs
 from .peak_charge import PEAK_CHARGE_MIN_WH, QUARTER_H, charging_active, eager_quarters, missing_parts, staged_peak_charge
 from .peak_shaving import (
+    THRESHOLD_HOLD,
     EconomicLimit,
     PeakProfile,
+    ThresholdHold,
     auto_limit,
     auto_threshold,
     cushion_wh as peak_cushion_wh,
     day_surplus_wh,
     deficit_hours,
+    displaced_wh,
     economic_limit,
-    first_block,
     hours_until_refill,
+    largest_block,
 )
 from .power_peak import (
     BUFFER_W as POWER_BUFFER_W,
@@ -1031,6 +1034,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self._peak_trace = QuarterTrace()
         self._recent_import = RecentImport()
         self._price_trace = QuarterTrace()
+        self._threshold_hold = ThresholdHold()
         # Highest threshold of peak shaving since a run of a consumer became due (see threshold_with_run).
         self._run_threshold_pct: float | None = None
         # What the debug log last said of a run (kept threshold, kept import).
@@ -6207,8 +6211,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 )
                 hours = hours_until_refill(wall_now, pv_hourly, consumption_hourly, refill_wh, charge_limit)
                 # Topped up from the grid between the blocks of peaks: only the
-                # next block of peaks above this limit counts (of any day).
-                return first_block(block_profile, hours, limit_w) if topped_up else hours
+                # largest block of peaks above this limit counts (of any day).
+                return largest_block(block_profile, hours, limit_w) if topped_up else hours
 
             topped_up = settings.peak_grid_charge and peak is not None
             reserve = settings.peak_shaving_reserve_pct / 100
@@ -6258,7 +6262,44 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     )[0]
                     - battery.min_soc_pct
                 )
+            if live and topped_up:
+                threshold = self._held_threshold(
+                    wall_now, threshold, battery, settings,
+                    day_surplus_wh(wall_now, pv_hourly, consumption_hourly, charge_limit),
+                )
         return threshold, max(limit, floor), full, fallback, expected
+
+    def _held_threshold(
+        self, wall_now: datetime, computed_pct: float, battery: BatteryGroup, settings: ControlSettings, surplus_wh: float
+    ) -> float:
+        """The computed threshold of peak shaving, falling only after a while
+        (see peak_shaving.ThresholdHold): charged from the grid, what lies above
+        a lower threshold would go into the house and be charged back. Not
+        while the energy kept that way takes room from the day's PV surplus."""
+        key = (
+            settings.peak_shaving_mode,
+            settings.peak_shaving_soc_threshold_pct,
+            settings.peak_shaving_grid_limit_w,
+            settings.peak_shaving_reserve_pct,
+        )
+        held = self._threshold_hold.apply(wall_now, computed_pct, key)
+        if held > computed_pct:
+            room_wh = max(0.0, battery.full_soc_pct - battery.min_soc_pct) / 100 * battery.capacity_wh
+
+            def displaced(level_pct: float) -> float:
+                kept_wh = max(0.0, level_pct - battery.min_soc_pct) / 100 * battery.capacity_wh
+                return displaced_wh(kept_wh, surplus_wh, room_wh, battery.charge_efficiency)
+
+            if displaced(held) > displaced(computed_pct) + 1.0:
+                self._threshold_hold.reset()
+                held = self._threshold_hold.apply(wall_now, computed_pct, key)
+        self._log_run(
+            "held",
+            (round(held), held > computed_pct + 0.05),
+            "Peak shaving threshold: %.1f %% (computed %.1f %%, it falls only after %.0f h without a higher value)",
+            held, computed_pct, THRESHOLD_HOLD.total_seconds() / 3600,
+        )
+        return held
 
     def _economic_limit(
         self,

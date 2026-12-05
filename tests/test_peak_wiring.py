@@ -12,7 +12,7 @@ from custom_components.slems.allocation import BatteryGroup
 from custom_components.slems.const import PeakShavingMode
 from custom_components.slems.coordinator import SlemsCoordinator
 from custom_components.slems.grid_quarters import SLOT_S, GridQuarters
-from custom_components.slems.peak_shaving import PeakProfile
+from custom_components.slems.peak_shaving import PeakProfile, ThresholdHold
 from custom_components.slems.power_peak import peak_state, power_price
 from custom_components.slems.tariff import Group, Role, Side, Tariff, TariffItem, Unit
 
@@ -63,6 +63,8 @@ def coordinator(peak_days: tuple[int, ...] = (10,)) -> SlemsCoordinator:
     result._peak_charge_active = False
     result._peak_charge_planned = False
     result._economic_cache = None
+    result._threshold_hold = ThresholdHold()
+    result._run_logged = {}
     return result
 
 
@@ -254,3 +256,16 @@ def test_a_simulation_leaves_the_economic_limit_of_the_control_alone() -> None:
     kept = control._economic_cache
     control._peak_shaving(group(12), at(10, 12), no_pv, hours, settings(False))
     assert control._economic_cache is kept
+
+
+def test_threshold_falls_only_after_a_while_unless_it_takes_room_from_the_pv() -> None:
+    control = coordinator(peak_days=(1,))
+    battery = group(40)
+    # Winter, no PV surplus: a lower value of a new forecast does not lower the threshold.
+    assert control._held_threshold(at(10, 12), 38.0, battery, settings(True), 0.0) == 38.0
+    assert control._held_threshold(at(10, 13), 28.0, battery, settings(True), 0.0) == 38.0
+    # A surplus that fits above it changes nothing: 15 kWh × 62 % of room.
+    assert control._held_threshold(at(10, 14), 28.0, battery, settings(True), 5000.0) == 38.0
+    # A surplus that no longer fits above the kept energy: the computed value at once.
+    assert control._held_threshold(at(10, 15), 28.0, battery, settings(True), 12000.0) == 28.0
+    assert control._held_threshold(at(10, 16), 26.0, battery, settings(True), 0.0) == 28.0

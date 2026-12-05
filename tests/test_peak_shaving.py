@@ -7,7 +7,9 @@ import pytest
 from homeassistant.util import dt as dt_util
 
 from custom_components.slems.peak_shaving import (
+    THRESHOLD_HOLD,
     PeakProfile,
+    ThresholdHold,
     auto_limit,
     auto_threshold,
     cushion_wh,
@@ -17,7 +19,9 @@ from custom_components.slems.peak_shaving import (
     economic_limit,
     first_block,
     hours_until_refill,
+    largest_block,
     needed_wh,
+    within_a_day,
 )
 
 
@@ -168,6 +172,52 @@ def test_first_block_ends_after_two_quiet_hours() -> None:
     # 18:00 before the peak, the peak at 19:00, 20:00 quiet; the second quiet hour (21:00) ends it.
     assert [hour for hour, _ in block] == [18, 19, 20]
     assert first_block(profile, hours, 3000) == hours
+
+
+def test_largest_block_of_the_next_day() -> None:
+    means = {}
+    for day in range(1, 11):
+        for hour in range(24):
+            for minute in range(0, 60, 5):
+                # A small peak in the evening, a large one at noon.
+                power = 1500.0 if hour == 19 and minute < 10 else 3000.0 if hour == 12 and minute < 30 else 500.0
+                means[at(day, hour, minute)] = power
+    profile = PeakProfile.from_means(means)
+    # From 18:00: the evening block comes first, the one at noon needs more.
+    hours = [(hour % 24, 1.0) for hour in range(18, 18 + 36)]
+    assert [hour for hour, _ in first_block(profile, hours, 500)] == [18, 19, 20]
+    block = largest_block(profile, hours, 500)
+    assert 12 in [hour for hour, _ in block] and 19 not in [hour for hour, _ in block]
+    # Right after noon the same block of tomorrow: nothing changes with the time of day.
+    after = largest_block(profile, [(hour % 24, 1.0) for hour in range(14, 14 + 36)], 500)
+    assert profile.energy_in(after, 500) == pytest.approx(profile.energy_in(block, 500))
+    # Without any peak above the limit: all of the day.
+    assert largest_block(profile, hours, 5000) == hours[:24]
+
+
+def test_within_a_day_ends_at_the_first_repeated_hour() -> None:
+    hours = [(18, 0.5), *((hour % 24, 1.0) for hour in range(19, 19 + 30))]
+    assert within_a_day(hours) == hours[:24]
+    # Hours with a PV surplus are left out of the list.
+    assert within_a_day([(22, 1.0), (23, 1.0), (22, 1.0)]) == [(22, 1.0), (23, 1.0)]
+
+
+def test_threshold_hold_falls_only_after_a_while() -> None:
+    hold = ThresholdHold()
+    start = at(1, 0)
+    assert hold.apply(start, 38.0) == 38.0
+    # Lower values of new forecasts do not lower it, a higher one raises it at once.
+    assert hold.apply(start + timedelta(hours=3), 28.0) == 38.0
+    assert hold.apply(start + timedelta(hours=4), 39.0) == 39.0
+    assert hold.apply(start + timedelta(hours=5), 31.0) == 39.0
+    # After the time without a higher value: the highest of that time.
+    assert hold.apply(start + timedelta(hours=4) + THRESHOLD_HOLD, 27.0) == 31.0
+    assert hold.apply(start + timedelta(hours=5) + THRESHOLD_HOLD, 27.0) == 27.0
+    # Other settings start over.
+    assert hold.apply(start + timedelta(hours=12), 20.0, key="manual") == 20.0
+    hold.apply(start + timedelta(hours=12), 30.0, key="manual")
+    hold.reset()
+    assert hold.apply(start + timedelta(hours=12), 22.0, key="manual") == 22.0
 
 
 def test_day_surplus_counts_the_next_24_hours() -> None:

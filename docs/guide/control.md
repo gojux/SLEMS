@@ -405,10 +405,13 @@ the same quarter hour the batteries charge less. Charging starts once 1 % of
 the capacity (at least 100 Wh) is missing and then goes on up to the
 threshold; while a peak is expected in the running quarter hour nothing is
 charged above this month's peak. A PV surplus before counts. The energy for
-peaks then only has to last until the end of the next block of peaks (two
-hours without an expected peak above the limit end it) instead of until PV
-refills the
-batteries. The strategy then shows **Peak shaving: charging from the grid**.
+peaks then only has to last for one block of peaks, the largest of the next
+24 hours (two hours without an expected peak above the limit end a block),
+instead of until PV refills the batteries. The threshold then no longer
+follows the time of day, and after a new forecast it falls only when no
+higher value came for six hours: what lies above a lower threshold would go
+into the house and be charged back from the grid when it rises again. The
+strategy then shows **Peak shaving: charging from the grid**.
 
 **Economic calculation** (mode **Economic**): SLEMS tries limits in 100 W
 steps, from what the month already costs up to the highest expected peak,
