@@ -36,7 +36,12 @@ from .const import (
     EfficiencyMode,
 )
 from .consumers import ConsumerConfig
-from .coordinator import BatteryRuntime, SlemsConfigEntry, SlemsCoordinator
+from .coordinator import (
+    BatteryRuntime,
+    SlemsConfigEntry,
+    SlemsCoordinator,
+    async_remove_stores,
+)
 from .drivers import BatteryDriver, create_driver
 from .efficiency import EfficiencyTracker
 from .panel import async_register_panel, async_unregister_panel
@@ -202,8 +207,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: SlemsConfigEntry) -> bo
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: SlemsConfigEntry) -> None:
-    """Remove the repair issues of a removed SLEMS entry."""
+    """Remove the repair issues and the stored data of a removed SLEMS entry."""
     async_remove_issues(hass)
+    await async_remove_stores(hass, entry.entry_id)
 
 
 async def _async_reload_entry(hass: HomeAssistant, entry: SlemsConfigEntry) -> None:

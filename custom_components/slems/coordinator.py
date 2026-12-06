@@ -328,6 +328,8 @@ from .util import entity_ids, state_as_float, state_as_kwh, state_as_watts, watt
 _LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 1
+# The stores of an entry, each a file "slems.<entry id>.<name>" (see async_remove_stores).
+STORE_NAMES = ("efficiency", "grid_quarters", "pv_forecast_log", "market_prices")
 # Strategies where the minimum power of the batteries applies; the others set
 # their power themselves (feed-in cap, grid charging, price hold, battery
 # export, night discharge, peak shaving).
@@ -943,6 +945,13 @@ class HousePowerHold:
 
 
 type SlemsConfigEntry = ConfigEntry[SlemsCoordinator]
+
+
+async def async_remove_stores(hass: HomeAssistant, entry_id: str) -> None:
+    """Delete the stored data of a removed entry: a new entry gets another id
+    and would never read it."""
+    for name in STORE_NAMES:
+        await Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.{name}").async_remove()
 
 
 def is_full_command(consumer: ConsumerConfig, command: float | None, full_power_w: float) -> bool:

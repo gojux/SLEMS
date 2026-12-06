@@ -266,6 +266,9 @@ and attach the diagnostics: **Settings → Devices & services → SLEMS → ⋮ 
 Download diagnostics**. Addresses and serial numbers of the batteries are
 redacted in them.
 
+How to remove SLEMS again is under
+[Removing SLEMS](docs/guide/setup.md#removing-slems).
+
 ## Roadmap
 
 - Bidirectional charging with a wallbox: the car as a further battery that

@@ -274,6 +274,9 @@ melden und die Diagnosedaten anhängen: **Einstellungen → Geräte & Dienste �
 SLEMS → ⋮ → Diagnosedaten herunterladen**. Adressen und Seriennummern der
 Batterien sind darin geschwärzt.
 
+Wie du SLEMS wieder entfernst, steht unter
+[SLEMS entfernen](docs/guide/setup.de.md#slems-entfernen).
+
 ## Roadmap
 
 - Bidirektionales Laden mit der Wallbox: das Auto als weitere Batterie, die

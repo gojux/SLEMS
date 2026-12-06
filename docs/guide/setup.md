@@ -14,6 +14,7 @@
 - [Weather (optional)](#weather-optional)
 - [Consumption forecast](#consumption-forecast)
 - [Language](#language)
+- [Removing SLEMS](#removing-slems)
 
 <!-- /toc -->
 
@@ -178,3 +179,22 @@ If names stay in the wrong language after an update of SLEMS, restart Home
 Assistant (translations are only read at startup) and reload the browser
 without cache. Entity IDs such as `sensor.slems_house_consumption` keep the
 language of their creation; only the displayed names change.
+
+## Removing SLEMS
+
+To only pause SLEMS, set the operating mode to **Off**: the batteries follow
+their own logic, and all settings and learned values stay.
+
+1. Delete the integration: **Settings → Devices & services → SLEMS → ⋮ →
+   Delete**. In the operating mode **Active** SLEMS first hands the batteries
+   back in their [state when released](batteries.md#state-when-released). Its
+   devices and entities, the dashboard in the sidebar and the learned values
+   are removed.
+2. Uninstall SLEMS in the Marketplace (or HACS) and restart Home Assistant.
+   Installed by hand: delete the folder `custom_components/slems` and restart
+   Home Assistant.
+
+What stays: the recorded history and the long-term statistics of the SLEMS
+entities in the database of Home Assistant, and entries of the energy
+dashboard that point to SLEMS sensors. Replace or remove those under
+**Settings → Dashboards → Energy**.

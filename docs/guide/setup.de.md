@@ -14,6 +14,7 @@
 - [Wetter (optional)](#wetter-optional)
 - [Verbrauchsprognose](#verbrauchsprognose)
 - [Sprache](#sprache)
+- [SLEMS entfernen](#slems-entfernen)
 
 <!-- /toc -->
 
@@ -185,3 +186,23 @@ Assistant neu starten (Übersetzungen werden nur beim Start gelesen) und den
 Browser ohne Cache neu laden. Entitäts-IDs wie `sensor.slems_house_consumption`
 behalten die Sprache, in der sie angelegt wurden; nur die angezeigten Namen
 ändern sich.
+
+## SLEMS entfernen
+
+Willst du SLEMS nur pausieren, stell den Betriebsmodus auf **Aus**: Die
+Batterien folgen ihrer eigenen Logik, alle Einstellungen und gelernten Werte
+bleiben erhalten.
+
+1. Die Integration löschen: **Einstellungen → Geräte & Dienste → SLEMS → ⋮ →
+   Löschen**. Im Betriebsmodus **Aktiv** gibt SLEMS die Batterien vorher in
+   ihrem [Zustand bei Freigabe](batteries.de.md#zustand-bei-freigabe) zurück.
+   Seine Geräte und Entitäten, das Dashboard in der Seitenleiste und die
+   gelernten Werte werden entfernt.
+2. SLEMS im Marktplatz (oder in HACS) deinstallieren und Home Assistant neu
+   starten. Von Hand installiert: den Ordner `custom_components/slems` löschen
+   und Home Assistant neu starten.
+
+Was bleibt: der aufgezeichnete Verlauf und die Langzeitstatistiken der
+SLEMS-Entitäten in der Datenbank von Home Assistant sowie Einträge im
+Energie-Dashboard, die auf SLEMS-Sensoren zeigen. Ersetze oder entferne diese
+unter **Einstellungen → Dashboards → Energie**.
