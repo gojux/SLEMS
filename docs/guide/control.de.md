@@ -373,7 +373,7 @@ wäre sie erreicht, tagsüber für den kommenden Abend und die Nacht.
   Weniger Bezug spart bis Monatsende nichts.
 - **Kurze Spitzen über der Monatsspitze**: Braucht der Rest der
   Viertelstunde beim Bezug von jetzt höchstens ein Viertel des Polsters,
-  reicht die Entladeleistung und bleibt mindestens die Hälfte des Polsters,
+  reicht die Entladeleistung und bleibt mindestens ein Viertel des Polsters,
   halten die Batterien die bisherige Monatsspitze statt der Grenze (auch die
   Mindestleistung). Beispiel: Die Wärmepumpe zieht 4 Minuten 3,1 kW bei einer
   Monatsspitze von 2 kW: etwa 75 Wh aus den Batterien statt des
@@ -454,9 +454,11 @@ erwarteten Kosten bis Monatsende:
   der Grenze in den Stunden eines Tages ohne PV-Überschuss; eine Stunde, die
   die PV laut Prognose zum Teil deckt, zählt mit dem Rest).
 
-Die Grenze mit den niedrigsten Kosten gewinnt; die wirksame Grenze bleibt,
-solange sie höchstens 2 % mehr kostet, sie folgt also nicht jeder Änderung
-der Prognosen. Grenzen, deren höchste
+Die Grenze mit den niedrigsten Kosten gewinnt. Die tiefste Grenze, die keine
+neue Spitze zulässt, gewinnt, solange sie höchstens 2 % mehr kostet: Eine
+neue Spitze kostet sicher, der Rest ist eine Schätzung. Sonst bleibt die
+wirksame Grenze, solange sie höchstens 2 % mehr kostet, sie folgt also nicht
+jeder Änderung der Prognosen. Grenzen, deren höchste
 erwartete Spitze über der Entladeleistung der Batterien liegt oder deren
 Schwelle den maximalen Ladezustand erreichen würde, scheiden aus; ohne **Für
 Spitzenabfang aus dem Netz laden** auch Grenzen, deren Spitzen mehr brauchen,

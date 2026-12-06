@@ -142,10 +142,11 @@ def test_charge_hysteresis() -> None:
     # 1 % of the capacity, at least 100 Wh.
     assert charge_hysteresis_wh(15360) == pytest.approx(153.6)
     assert charge_hysteresis_wh(5000) == pytest.approx(100)
-    # Starts above the hysteresis, then goes on until nothing is missing.
+    # Starts above the hysteresis, then goes on until less is missing than a plan charges.
     assert not charging_active(120, 15360, False)
     assert charging_active(160, 15360, False)
     assert charging_active(20, 15360, True)
+    assert not charging_active(2, 15360, True)
     assert not charging_active(0, 15360, True)
 
 

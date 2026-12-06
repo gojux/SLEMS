@@ -82,7 +82,8 @@ THRESHOLD_ROUNDS = 3
 ECONOMIC_STEP_W = 100.0
 # Share of the days the energy above a limit stays below with a power price (nearest rank).
 PEAK_QUANTILE = 0.9
-# The economic limit in effect stays while its cost is at most this share above the lowest.
+# The economic limit in effect stays while its cost is at most this share above
+# the lowest, and the lowest limit (no new peak) wins up to it.
 KEEP_COST_SHARE = 0.02
 # Hours without an expected peak that end a block of peaks (see first_block).
 BLOCK_GAP_H = 2.0
@@ -500,7 +501,11 @@ def economic_limit(
     ``daily_hours``: the hours of a day without PV surplus (see
     deficit_hours), in which peaks take energy from the batteries (None: all
     24); ``keep_w``: the limit in effect, kept while its cost is within
-    ``KEEP_COST_SHARE`` of the lowest.
+    ``KEEP_COST_SHARE`` of the lowest. Before that, the lowest limit
+    (``floor_w``: below what is billed already) wins while its cost is within
+    that share: a new peak is a certain cost, the energy held and cycled an
+    estimate, and the costs between 4.1 and 4.5 kW lay within 1 %, a limit
+    0.2 kW above the month's peak won by 0.1 %.
     """
     cushion_pct = cushion_wh / (efficiency or 1.0) / capacity_wh * 100 if capacity_wh > 0 else 0.0
     room_wh = max(0.0, max_soc_pct - min_soc_pct) / 100 * capacity_wh
@@ -543,7 +548,10 @@ def economic_limit(
                 if cost < best.cost - 1e-9:
                     best = EconomicLimit(limit, threshold, cost)
         limit += ECONOMIC_STEP_W
-    if keep_w is not None:
+    lowest = candidates[1] if len(candidates) > 1 and candidates[1][0] == max(0.0, floor_w) else None
+    if lowest is not None and lowest[2] <= best.cost * (1 + KEEP_COST_SHARE):
+        best = EconomicLimit(*lowest)
+    elif keep_w is not None:
         # The limit in effect stays while it costs about the same: the costs
         # around the best limit are flat, and it would follow every forecast.
         near = min(candidates, key=lambda candidate: abs(candidate[0] - keep_w))

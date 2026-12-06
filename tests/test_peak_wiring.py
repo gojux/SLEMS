@@ -10,6 +10,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.slems.allocation import BatteryGroup
 from custom_components.slems.const import PeakShavingMode
+from custom_components.slems.consumer_targets import TargetMode
 from custom_components.slems.coordinator import SlemsCoordinator
 from custom_components.slems.grid_quarters import SLOT_S, GridQuarters
 from custom_components.slems.peak_shaving import PeakProfile, ThresholdHold
@@ -132,8 +133,13 @@ def test_a_few_wh_are_no_charge() -> None:
     args = (group(30 - 5 / 150), at(10, 12), None, consumption(1000), 30.0, LIMIT_W)
     plan, limits, eager = control._peak_charge(*args, expected_pct=0.0, live=True)
     assert plan == {} and limits == {} and eager == set()
-    # 20 Wh are charged.
+    # The charging has ended with it: the next few Wh do not start it again.
+    assert not control._peak_charge_active
     args = (group(30 - 20 / 150), *args[1:])
+    plan, _, _ = control._peak_charge(*args, expected_pct=0.0, live=True)
+    assert plan == {}
+    # While it goes on, 20 Wh are charged.
+    control._peak_charge_active = True
     plan, _, _ = control._peak_charge(*args, expected_pct=0.0, live=True)
     assert charged_wh(plan) == pytest.approx(20, abs=1)
 
@@ -269,3 +275,25 @@ def test_threshold_falls_only_after_a_while_unless_it_takes_room_from_the_pv() -
     # A surplus that no longer fits above the kept energy: the computed value at once.
     assert control._held_threshold(at(10, 15), 28.0, battery, settings(True), 12000.0) == 28.0
     assert control._held_threshold(at(10, 16), 26.0, battery, settings(True), 0.0) == 28.0
+
+
+def test_a_run_starting_up_counts_with_its_full_power() -> None:
+    """The hot water run of 2026-12-06: starting up the heat pump drew about
+    1 kW, and 2.6 hours were left of a run of 45 minutes."""
+    consumer = SimpleNamespace(subentry_id="boiler", included_in_meter=True)
+    control = SimpleNamespace(
+        consumers=[consumer],
+        effective_consumer=lambda consumer: consumer,
+        target_states={"boiler": SimpleNamespace(mode=TargetMode.FORCED, latest_start=at(6, 14, 37))},
+        target_energy_wh={"boiler": 2800.0},
+        _full_power_w=lambda consumer: 3980.0,
+    )
+
+    def runs(drawn_w: float) -> list[tuple[float, float, float]]:
+        snapshot = SimpleNamespace(consumers={"boiler": SimpleNamespace(power_w=drawn_w)})
+        return SlemsCoordinator._due_runs(control, snapshot)
+
+    assert runs(1060.0) == [(3980.0, 2800.0, 1060.0)]
+    # Above its full power the run counts as it draws; not running yet as before.
+    assert runs(4200.0) == [(4200.0, 2800.0, 4200.0)]
+    assert runs(0.0) == [(3980.0, 2800.0, 0.0)]

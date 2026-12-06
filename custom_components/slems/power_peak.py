@@ -42,9 +42,12 @@ HOLD_MARGIN_MIN_W = 50.0
 HOLD_MARGIN_MAX_W = BUFFER_W / 2
 MIN_REST_S = 120.0
 # Keeping this month's peak (see PeakState.hold_w): at most this share of the
-# cushion per interval, and at least this share of it stays.
+# cushion per interval, and at least this share of it stays. A quarter of the
+# cushion covers a quarter hour 1.9 kW above the limit with 7.5 kW of
+# batteries; with half of it kept, a new month's peak of 4.30 instead of
+# 3.34 kW came with 1 kWh left of which 240 Wh were needed.
 HOLD_CUSHION_SHARE = 0.25
-KEEP_CUSHION_SHARE = 0.5
+KEEP_CUSHION_SHARE = 0.25
 # Resolution of the search for the free interval mean (kW).
 FREE_RESOLUTION_KW = 0.005
 # The mean import of an interval counts when values cover this share of it; a

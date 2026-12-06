@@ -417,6 +417,23 @@ def test_economic_limit_keeps_the_limit_in_effect() -> None:
     assert limit(5000) == pytest.approx(3000)
 
 
+def test_economic_limit_prefers_no_new_peak_at_about_the_same_cost() -> None:
+    """The evening of 2026-12-05: 4.5 kW was the cheapest limit at a month's
+    peak of 4.30 kW, with the costs from 4.1 to 4.5 kW within 1 %."""
+    def limit(floor_w: float, price: float, keep_w: float | None = None) -> float:
+        return economic_limit(
+            profile_with_peak(), lambda *_: [(19, 1.0)], lambda limit: 100.0 + price * limit / 1000, floor_w,
+            10, 50.0, 5000, 10, 100, 10000, 1.0, 0.2, 20, keep_w=keep_w,
+        ).limit_w
+
+    # The highest peak (3000 W) is the cheapest, the floor of 2900 W costs 1.6 % more: the floor.
+    assert limit(2900, 3.0) == pytest.approx(2900)
+    # Also against a higher limit in effect.
+    assert limit(2900, 3.0, keep_w=3000) == pytest.approx(2900)
+    # A floor that costs clearly more (2800 W: 3.3 %) does not win.
+    assert limit(2800, 3.0) == pytest.approx(3000)
+
+
 def test_an_hour_the_pv_nearly_covers_counts_with_the_rest_only() -> None:
     """The morning of 2026-12-02: 2055 Wh of PV against 1909 Wh of consumption
     forecast for 9 to 10 h. A new forecast a little above the PV made the

@@ -5720,7 +5720,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             # Not what only runs from the surplus: without a latest start nothing is forced.
             if drawn < RUNNING_W and state.latest_start is None:
                 continue
-            power = drawn if drawn >= RUNNING_W else self._full_power_w(consumer)
+            # Starting up, a heat pump draws a quarter of its power for minutes:
+            # the time left would come out several times too long.
+            power = max(drawn, self._full_power_w(consumer))
             if power > 0:
                 runs.append((power, energy, drawn))
         return runs
@@ -5776,7 +5778,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             "hold",
             (None if math.isinf(level) else round(level, -2),),
             "Peak shaving while a consumer runs: keeping %s W (this month's peak from %.0f W; import without the "
-            "batteries %.0f W, %.2f h of the run left, %.0f Wh available above half the cushion)",
+            "batteries %.0f W, %.2f h of the run left, %.0f Wh available above the cushion kept)",
             "no" if math.isinf(level) else f"{level:.0f}", month.hold_limit_w, import_w, remaining_h, available_wh,
         )
         return level

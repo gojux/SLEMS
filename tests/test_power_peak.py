@@ -116,8 +116,9 @@ def test_hold_this_months_peak_when_it_takes_little_energy() -> None:
     assert state.hold_w(5000, 5000, 7500, 1900) is None
     # More than the discharge power.
     assert state.hold_w(3100, 5000, 1000, 1900) is None
-    # Half the cushion must stay.
-    assert state.hold_w(3100, 1100, 7500, 1900) is None
+    # A quarter of the cushion must stay (475 Wh): 600 - 182 Wh are less, 700 - 182 Wh enough.
+    assert state.hold_w(3100, 600, 7500, 1900) is None
+    assert state.hold_w(3100, 700, 7500, 1900) == pytest.approx(allowed)
 
 
 def test_interval_limits_of_the_control() -> None:

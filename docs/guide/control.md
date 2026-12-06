@@ -353,7 +353,7 @@ reached, during the day for the coming evening and night.
   saves nothing until the month ends.
 - **Short peaks above this month's peak**: when the rest of the quarter hour
   at the import now needs at most a quarter of the cushion, within the
-  discharge power, and at least half the cushion stays, the batteries keep
+  discharge power, and at least a quarter of the cushion stays, the batteries keep
   this month's peak instead of the limit (also the minimum power). Example:
   the heat pump draws 3.1 kW for 4 minutes at a month's peak of 2 kW: about
   75 Wh from the batteries instead of the power price of a 2.2 kW peak for
@@ -430,8 +430,10 @@ month:
   hours of a day without a PV surplus; an hour the PV forecast covers in part
   counts with the rest).
 
-The limit with the lowest cost wins; the limit in effect stays while it costs
-at most 2 % more, so it does not follow every change of the forecasts. Limits
+The limit with the lowest cost wins. The lowest limit, which allows no new
+peak, wins while it costs at most 2 % more: a new peak is a certain cost, the
+rest is an estimate. Otherwise the limit in effect stays while it costs at
+most 2 % more, so it does not follow every change of the forecasts. Limits
 whose highest expected peak is
 above the discharge power of the batteries, or whose threshold would reach the
 maximum state of charge, are left out; without **Charge from the grid for peak

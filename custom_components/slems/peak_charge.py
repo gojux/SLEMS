@@ -18,7 +18,7 @@ keeps the import below it too (``limits``), so charging below the month's
 peak never raises it. Where the house draws less than forecast, the control
 charges with all the room below the month's peak (``eager_quarters``).
 Charging starts once more than ``charge_hysteresis_wh`` is missing and then
-goes on up to the threshold.
+goes on until less than ``PEAK_CHARGE_MIN_WH`` is missing.
 """
 
 from __future__ import annotations
@@ -49,8 +49,10 @@ def charge_hysteresis_wh(capacity_wh: float) -> float:
 def charging_active(missing_wh: float, capacity_wh: float, was_active: bool) -> bool:
     """Charging for peak shaving runs: it starts once more than the hysteresis
     is missing and then goes on up to the threshold. A battery a few Wh below
-    the threshold would otherwise swing between charging and covering the house."""
-    return missing_wh > charge_hysteresis_wh(capacity_wh) or (was_active and missing_wh > 0)
+    the threshold would otherwise swing between charging and covering the house.
+    It ends with less missing than a plan charges (``PEAK_CHARGE_MIN_WH``):
+    left active, the next few Wh started it again at full power for seconds."""
+    return missing_wh > charge_hysteresis_wh(capacity_wh) or (was_active and missing_wh >= PEAK_CHARGE_MIN_WH)
 
 
 def missing_parts(
