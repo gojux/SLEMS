@@ -26,6 +26,9 @@ from .entity import SlemsBatteryEntity, SlemsConsumerEntity, SlemsSystemEntity
 from .market_prices import PriceSource
 from .min_power import MinPowerMode
 
+# Selecting an option only stores it in the coordinator; the control writes to the devices.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

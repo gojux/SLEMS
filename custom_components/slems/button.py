@@ -12,6 +12,9 @@ from .const import DOMAIN
 from .coordinator import SlemsConfigEntry, SlemsCoordinator
 from .entity import SlemsBatteryEntity, SlemsConsumerEntity
 
+# Pressing only places a request with the coordinator; the control writes to the devices.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

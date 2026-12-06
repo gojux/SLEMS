@@ -50,6 +50,8 @@ from .tariff import Role, Side
 from .tariff_comparison import configured_tariffs
 from .trial import TrialStatus
 
+# All values come from the coordinator: no entity fetches data on its own.
+PARALLEL_UPDATES = 0
 
 ATTRIBUTES_INTERVAL_S = 60.0
 # The running interval of the peak power: often enough to follow it on the overview.

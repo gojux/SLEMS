@@ -18,6 +18,9 @@ from .consumers import ConsumerConfig
 from .coordinator import BatteryRuntime, SlemsConfigEntry, SlemsCoordinator
 from .entity import SlemsBatteryEntity, SlemsConsumerEntity, SlemsSystemEntity
 
+# All values come from the coordinator: no entity fetches data on its own.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

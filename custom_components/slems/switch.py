@@ -17,6 +17,9 @@ from .consumers import ConsumerConfig
 from .coordinator import BatteryRuntime, SlemsConfigEntry, SlemsCoordinator
 from .entity import SlemsBatteryEntity, SlemsConsumerEntity, SlemsSystemEntity
 
+# Switching only stores the setting in the coordinator; the control writes to the devices.
+PARALLEL_UPDATES = 0
+
 # Switch key -> attribute of ControlSettings (defaults in ControlSettings).
 SETTING_SWITCHES: dict[str, str] = {
     "vacation": "vacation",
