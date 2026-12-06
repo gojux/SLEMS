@@ -502,10 +502,8 @@ when those values change (600 ms debounce); until the answer it keeps the
 last usable result dimmed with a spinner (`_hw.last`), so the switch stays; the last result is cached on the
 coordinator (30 minutes, cleared with the tariffs).
 
-`BacktestBattery.grid_charge_w` is the charge power from the grid (the
-setting *Highest grid charge power* limits only that); `max_charge_w` the
-power for the surplus. Batteries with own PV and without an input are left
-out of both.
+`BacktestBattery.max_charge_w` is the charge power for the surplus and from
+the grid. Batteries with own PV and without an input are left out of it.
 
 ### Recorded quarter hours
 

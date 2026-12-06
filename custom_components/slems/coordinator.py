@@ -636,11 +636,9 @@ class ControlSettings:
     # grid_charge.choose_import_limit); off: never above it.
     price_raise_peak: bool = True
     # Charge the batteries from the grid when it pays (see grid_charge; only
-    # with price aware control), up to this state of charge and power (0: the
-    # charge power of the batteries).
+    # with price aware control), up to this state of charge.
     grid_charge: bool = False
     grid_charge_max_soc_pct: float = 90.0
-    grid_charge_max_w: float = 0.0
     # Highest grid import any charging from the grid may cause (W, 0: no limit),
     # e.g. the main fuse; in addition to the import limit of peak shaving.
     grid_import_max_w: float = 0.0
@@ -4543,8 +4541,6 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         grid_power = (
             max(0.0, battery.max_charge_w - sum(b.max_charge_w for b in own)) if settings.grid_charge else 0.0
         )
-        if settings.grid_charge_max_w > 0:
-            grid_power = min(grid_power, settings.grid_charge_max_w)
         own_room_wh = sum(max(0.0, b.full_wh - b.stored_wh) for b in own)
         import_limit = peak_limit_w if settings.peak_shaving else math.inf
         if settings.grid_import_max_w > 0:
@@ -4862,7 +4858,6 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # Batteries with own PV and without an input take no AC power.
         own = self._own_pv_batteries(snapshot, dt_util.now()) if snapshot is not None else []
         max_charge = max(0.0, battery.max_charge_w - sum(b.max_charge_w for b in own))
-        grid_charge = min(max_charge, settings.grid_charge_max_w) if settings.grid_charge_max_w > 0 else max_charge
         return BacktestBattery(
             capacity_wh=capacity,
             min_wh=battery.min_soc_pct / 100 * capacity,
@@ -4880,7 +4875,6 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 settings.discharge_max_grid_export_w,
                 settings.feed_in_cap_limit_w if settings.feed_in_cap else math.inf,
             ),
-            grid_charge_w=grid_charge,
         )
 
     def battery_export_effective(self, tariff: Tariff | None = None) -> bool:

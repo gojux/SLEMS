@@ -104,7 +104,7 @@ def test_price_control_share() -> None:
     import_ct = {h: 50.0 if 17 <= h.hour < 21 else 20.0 for h in load}
     spot = Tariff("Spot", Role.COMPARISON, (TariffItem("Energy", Side.IMPORT, Group.ENERGY, Unit.SPOT, 0.0),), {})
     market = {h: value * 10 for h, value in import_ct.items()}
-    battery = replace(BASE, grid_charge=True, grid_charge_w=1000.0)
+    battery = replace(BASE, grid_charge=True)
     result = hardware_rows(
         {"a": FIXED, "b": spot}, date(2026, 6, 1), date(2026, 6, 3), load, pv, battery,
         replace(battery, capacity_wh=15000, full_wh=14000, grid_max_wh=14000), 1.0, 1.0, market,
@@ -115,15 +115,3 @@ def test_price_control_share() -> None:
         # Only for the tariffs with prices; the price aware control is never more expensive.
         assert set(row[side]["price_costs"]) == {"b"}
         assert row[side]["price_costs"]["b"] <= row[side]["costs"]["b"]["total"] + 1e-9
-
-
-def test_grid_charge_power_apart_from_the_surplus_charge_power() -> None:
-    from custom_components.slems.price_backtest import play
-
-    hours = [datetime(2026, 6, 1, tzinfo=dt_util.get_default_time_zone()) + timedelta(hours=i) for i in range(24)]
-    load = {h: 200.0 for h in hours}
-    pv = {h: 3000.0 if 10 <= h.hour < 12 else 0.0 for h in hours}
-    battery = replace(BASE, max_charge_w=2500, grid_charge_w=500.0, min_wh=0, full_wh=5000, efficiency=1.0)
-    imported, exported = play(hours, load, pv, battery, None, 0.0, start_wh=0.0)
-    # The surplus charges with 2500 W, not with the grid charge power.
-    assert sum(exported.values()) == pytest.approx(2 * (2800 - 2500))

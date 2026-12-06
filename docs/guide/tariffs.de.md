@@ -275,8 +275,8 @@ Lade- und Entladeverlusten, den
 [Verschleißkosten](batteries.de.md#verschleißkosten-der-batterie) und dem Mindestgewinn
 lohnen; bei gleichen Kosten gewinnt das spätere Laden, weil Heimbatterien vor
 allem mit der Zeit bei hohem Ladezustand altern. Grenzen: **Höchster
-Ladezustand aus dem Netz** (Standard 90 %), **Höchste Netzladeleistung** (0 =
-Ladeleistung der Batterien), die Bezugsgrenze von Bezugsspitzen abfangen und
+Ladezustand aus dem Netz** (Standard 90 %), die Ladeleistung der Batterien,
+**Höchster Netzbezug beim Netzladen**, die Bezugsgrenze von Bezugsspitzen abfangen und
 der Platz, den die Einspeisebegrenzung zur PV-Übernahme braucht. Dein
 eigener PV-Überschuss geht vor. Der Plan schließt das Halten ein;
 die Strategie zeigt

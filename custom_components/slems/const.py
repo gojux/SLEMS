@@ -225,7 +225,7 @@ DEFAULT_CONTROL_GAIN: Final = 0.5
 FEED_IN_CAP_MIN_BUFFER_PCT: Final = 5
 
 # Settings entities of earlier versions, removed from the entity registry.
-REMOVED_SETTINGS: Final = ("feed_in_cap_min_buffer",)
+REMOVED_SETTINGS: Final = ("feed_in_cap_min_buffer", "grid_charge_max_power")
 
 
 class BatteryModel(StrEnum):

@@ -80,7 +80,6 @@ SETTINGS = (
     "price_min_gain_ct",
     "grid_charge",
     "grid_charge_max_soc_pct",
-    "grid_charge_max_w",
     "battery_export",
     "grid_import_max_w",
 )

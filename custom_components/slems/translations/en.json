@@ -1776,9 +1776,6 @@
       "grid_charge_max_soc": {
         "name": "Highest state of charge from the grid"
       },
-      "grid_charge_max_power": {
-        "name": "Highest grid charge power"
-      },
       "grid_import_max": {
         "name": "Highest grid import while charging from the grid"
       },

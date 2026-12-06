@@ -720,7 +720,6 @@ const STRINGS = {
         "Only with price aware control. Charges the batteries from the grid in cheap hours when the energy replaces more expensive import later, after the charge and discharge losses, the wear costs and the minimum gain; as late as possible before it is needed. Not when PV fills the batteries anyway.",
       grid_charge_max_soc:
         "Grid charging charges the batteries up to this state of charge at most. How much pays, SLEMS plans anyway from prices and forecasts; the limit also leaves room for unexpectedly much PV and keeps the batteries full for long less often. With the feed-in cap the room it needs for the next peak stays free as well.",
-      grid_charge_max_power: "0 = the charge power of the batteries. Import peak shaving limits it as well.",
       grid_import_max:
         "Charging from the grid never takes the grid import above this (house plus charging, sum of all phases), e.g. for the agreed connection power; 0 = no limit. Does not protect a single phase or the main fuse. Import peak shaving limits it as well.",
       battery_export:
@@ -1626,7 +1625,6 @@ const STRINGS = {
         "Nur mit preisbewusster Steuerung. Lädt die Batterien in günstigen Stunden aus dem Netz, wenn die Energie später teureren Bezug ersetzt, nach Lade- und Entladeverlusten, Verschleißkosten und Mindestgewinn; so spät wie möglich vor dem Bedarf. Nicht, wenn die PV die Batterien ohnehin füllt.",
       grid_charge_max_soc:
         "Netzladen lädt die Batterien höchstens bis zu diesem Ladezustand. Wie viel sich lohnt, plant SLEMS ohnehin aus Preisen und Prognosen; die Grenze lässt zusätzlich Platz für unerwartet viel PV und hält die Batterien seltener lange voll. Mit Einspeisebegrenzung bleibt außerdem der Platz frei, den sie für die nächste Spitze braucht.",
-      grid_charge_max_power: "0 = Ladeleistung der Batterien. Bezugsspitzen abfangen begrenzt zusätzlich.",
       grid_import_max:
         "Netzladen hebt den Netzbezug (Haus plus Laden, Summe aller Phasen) nie über diesen Wert, z. B. für die vereinbarte Anschlussleistung; 0 = keine Grenze. Schützt keine einzelne Phase und nicht die Hauptsicherung. Bezugsspitzen abfangen begrenzt zusätzlich.",
       battery_export:
@@ -1911,7 +1909,6 @@ const SETTINGS_NEED_TARIFF = [
   "price_raise_peak",
   "grid_charge",
   "grid_charge_max_soc",
-  "grid_charge_max_power",
   "grid_import_max",
   "battery_export",
   "peak_grid_charge",
@@ -1946,7 +1943,6 @@ const SETTINGS_NEED_BATTERY = [
   "price_raise_peak",
   "grid_charge",
   "grid_charge_max_soc",
-  "grid_charge_max_power",
   "grid_import_max",
   "battery_export",
   "peak_shaving",
@@ -2039,7 +2035,7 @@ const SETTING_CLUSTERS = [
     "prices",
     [
       ["priceControl", ["price_control", "price_min_gain", "price_raise_peak", "price_source", "market_prices"]],
-      ["gridCharge", ["grid_charge", "grid_charge_max_soc", "grid_charge_max_power", "grid_import_max"]],
+      ["gridCharge", ["grid_charge", "grid_charge_max_soc", "grid_import_max"]],
       ["batteryExport", ["battery_export"]],
     ],
   ],
@@ -2133,7 +2129,6 @@ const HW_PRICE_SETTINGS = [
   "price_min_gain_ct",
   "grid_charge",
   "grid_charge_max_soc_pct",
-  "grid_charge_max_w",
   "battery_export",
   "discharge_max_grid_export_w",
   "feed_in_cap",
@@ -5884,7 +5879,6 @@ class SlemsPanel extends HTMLElement {
           setting("grid_charge", "grid_charge") +
           (s.grid_charge
             ? setting("grid_charge_max_soc_pct", "grid_charge_max_soc") +
-              setting("grid_charge_max_w", "grid_charge_max_power") +
               setting("grid_import_max_w", "grid_import_max")
             : "") +
           setting("battery_export", "battery_export"))}
