@@ -60,6 +60,8 @@
           "grid_modbus_sign": "Vorzeichen"
         },
         "data_description": {
+          "grid_modbus_host": "IP-Adresse oder Hostname des Wechselrichters oder des Modbus-Proxys davor.",
+          "grid_modbus_port": "Port von Modbus TCP, wie am Wechselrichter oder Proxy eingestellt.",
           "grid_modbus_unit_id": "SolarEdge: 1.",
           "grid_modbus_interval_s": "0,5 s reicht für die Regelung; kürzer belastet die Verbindung stärker.",
           "grid_modbus_sign": "Automatisch: SLEMS vergleicht einige Werte mit der Netzleistungs-Entität (braucht etwas Netzbezug oder Einspeisung)."
@@ -213,6 +215,8 @@
           "grid_modbus_sign": "Vorzeichen"
         },
         "data_description": {
+          "grid_modbus_host": "IP-Adresse oder Hostname des Wechselrichters oder des Modbus-Proxys davor.",
+          "grid_modbus_port": "Port von Modbus TCP, wie am Wechselrichter oder Proxy eingestellt.",
           "grid_modbus_unit_id": "SolarEdge: 1.",
           "grid_modbus_interval_s": "0,5 s reicht für die Regelung; kürzer belastet die Verbindung stärker.",
           "grid_modbus_sign": "Automatisch: SLEMS vergleicht einige Werte mit der Netzleistungs-Entität (braucht etwas Netzbezug oder Einspeisung)."
@@ -276,6 +280,12 @@
             "self_test_on_setup": "Nach dem Speichern einen Selbsttest machen"
           },
           "data_description": {
+            "host": "IP-Adresse oder Hostname der Batterie in deinem Netzwerk. Gib ihr im Router eine feste Adresse, sonst verliert SLEMS sie, wenn sich die Adresse ändert.",
+            "port": "Port von Modbus TCP, meist 502.",
+            "unit_id": "Modbus-Adresse der Batterie, meist 1.",
+            "capacity_wh": "Energie zwischen leer und voll laut Datenblatt. SLEMS plant damit den Ladezustand und die Ladezeiten.",
+            "max_charge_power_w": "Mehr gibt SLEMS nie vor. Trag weniger ein, als die Batterie kann, wenn der Stromkreis oder seine Sicherung weniger zulässt.",
+            "max_discharge_power_w": "Mehr gibt SLEMS nie vor. Trag weniger ein, als die Batterie kann, wenn der Stromkreis oder seine Sicherung weniger zulässt.",
             "skip_connection_test": "Ohne Verbindungstest speichern, z. B. solange eine andere Integration die Modbus-Verbindung belegt.",
             "efficiency_mode": "Batteriezähler (empfohlen): aus den Gesamtzählern der Batterie für Laden und Entladen; sofort genau, weil die Batterie ihre ganze Betriebszeit mitzählt. Gelernt: aus der von SLEMS gemessenen Leistung; braucht erst etwa drei volle Ladezyklen. Manuell: fester Wert.",
             "round_trip_efficiency_pct": "Entnommene / eingespeicherte Energie (AC). Im manuellen Modus fester Wert, sonst Startwert, bis genug Messdaten vorliegen.",
@@ -309,6 +319,9 @@
             "transport": "Verbindung"
           },
           "data_description": {
+            "host": "IP-Adresse oder Hostname der Batterie in deinem Netzwerk. Gib ihr im Router eine feste Adresse, sonst verliert SLEMS sie, wenn sich die Adresse ändert.",
+            "port": "Port von Modbus TCP, meist 502.",
+            "unit_id": "Modbus-Adresse der Batterie, meist 1.",
             "transport": "Eigener Modbus-Client: die eigene Verbindung von SLEMS mit den Korrekturen für die Firmware der Marstek Venus. Home Assistant Modbus: eine Verbindung des Modbus-Backends von Home Assistant, die andere Integrationen auf demselben Gerät mitnutzen."
           }
         },
@@ -338,6 +351,9 @@
             "rated_cycles": "Zyklen laut Hersteller"
           },
           "data_description": {
+            "capacity_wh": "Energie zwischen leer und voll laut Datenblatt. SLEMS plant damit den Ladezustand und die Ladezeiten.",
+            "max_charge_power_w": "Mehr gibt SLEMS nie vor. Trag weniger ein, als die Batterie kann, wenn der Stromkreis oder seine Sicherung weniger zulässt.",
+            "max_discharge_power_w": "Mehr gibt SLEMS nie vor. Trag weniger ein, als die Batterie kann, wenn der Stromkreis oder seine Sicherung weniger zulässt.",
             "efficiency_mode": "Batteriezähler (empfohlen): aus den Gesamtzählern der Batterie für Laden und Entladen; sofort genau, weil die Batterie ihre ganze Betriebszeit mitzählt. Gelernt: aus der von SLEMS gemessenen Leistung; braucht erst etwa drei volle Ladezyklen. Manuell: fester Wert.",
             "round_trip_efficiency_pct": "Entnommene / eingespeicherte Energie (AC). Im manuellen Modus fester Wert, sonst Startwert, bis genug Messdaten vorliegen.",
             "release_state": "Automatik: die eigene Logik der Batterie übernimmt wieder (z. B. ihre Nulleinspeisung). Standby: die Batterie bleibt bei 0 W stehen, bis etwas anderes sie übernimmt. Gilt, wenn SLEMS die Steuerung beendet, z. B. im Betriebsmodus Aus, ohne Werte des Smart Meters oder wenn die Batterie aus SLEMS entfernt wird.",
@@ -404,6 +420,9 @@
             "discharged_energy_entity": "Insgesamt entladene Energie"
           },
           "data_description": {
+            "soc_entity": "Sensor mit dem Ladezustand in %.",
+            "min_cell_voltage_entity": "Optional, zusammen mit der höchsten Zellspannung.",
+            "discharged_energy_entity": "Optional, zusammen mit der geladenen Energie.",
             "power_entity": "Pflicht, wenn SLEMS die Batterie steuert: sie geht in die für die Regelung verfügbare Leistung ein. Mit **Eigene PV-Module an der Batterie** optional: SLEMS nimmt eigene PV − Ausgang.",
             "power_inverted": "SLEMS erwartet positiv = Laden. Aktivieren, wenn der Sensor Entladen positiv meldet.",
             "own_pv": "Aktivieren für eine Batterie, deren PV-Module nur über den Ausgang der Batterie ins Haus liefern (Balkonkraftwerk mit Batterie wie Marstek B2500 oder Zendure SolarFlow, Hybrid-Wechselrichter). Ihre Erzeugung zählt als PV; trag sie nicht zusätzlich als PV-Anlage ein.",
@@ -463,6 +482,7 @@
             "remote_entity": "Fernsteuerung (optional)"
           },
           "data_description": {
+            "setpoint_entity": "Number-Entität, in die SLEMS die Leistung in W schreibt.",
             "setpoint_inverted": "SLEMS schreibt positiv = Laden. Aktivieren, wenn die Entität Entladen positiv erwartet.",
             "remote_entity": "Schalter oder Auswahl, die die Batterie unter externe Steuerung stellt (z. B. **Manuelle Batteriesteuerung** bei Omnibattery). SLEMS schaltet sie vor der ersten Vorgabe ein und bei der Freigabe an die **Automatik** wieder aus, damit die Batterie wieder selbst regelt (z. B. ihre Nulleinspeisung). Ohne sie ist **Automatik** nur mit einer Modus-Option für Automatik möglich; leer lassen, wenn du sie selbst schaltest, und bei Freigabe **Standby** wählen."
           }
@@ -476,6 +496,8 @@
             "remote_entity": "Fernsteuerung (optional)"
           },
           "data_description": {
+            "charge_entity": "Number-Entität für die Ladeleistung in W; SLEMS setzt sie auf 0, bevor es entlädt.",
+            "discharge_entity": "Number-Entität für die Entladeleistung in W; SLEMS setzt sie auf 0, bevor es lädt.",
             "mode_entity": "Auswahl, die zwischen Laden, Entladen und Standby umschaltet (z. B. ein Force-Modus); die Optionen werden im nächsten Schritt zugeordnet.",
             "remote_entity": "Schalter oder Auswahl, die die Batterie unter externe Steuerung stellt (z. B. **Manuelle Batteriesteuerung** bei Omnibattery). SLEMS schaltet sie vor der ersten Vorgabe ein und bei der Freigabe an die **Automatik** wieder aus, damit die Batterie wieder selbst regelt (z. B. ihre Nulleinspeisung). Ohne sie ist **Automatik** nur mit einer Modus-Option für Automatik möglich; leer lassen, wenn du sie selbst schaltest, und bei Freigabe **Standby** wählen."
           }
@@ -501,6 +523,14 @@
             "mode_auto": "Modus: Automatik",
             "remote_on": "Fernsteuerung: an",
             "remote_off": "Fernsteuerung: aus"
+          },
+          "data_description": {
+            "mode_charge": "Option der Modus-Auswahl, mit der die Batterie lädt.",
+            "mode_discharge": "Option der Modus-Auswahl, mit der die Batterie entlädt.",
+            "mode_standby": "Option der Modus-Auswahl, mit der die Batterie im Standby bleibt.",
+            "mode_auto": "Option der Modus-Auswahl, mit der die Batterie wieder ihrer eigenen Logik folgt.",
+            "remote_on": "Option, die die Batterie unter externe Steuerung stellt.",
+            "remote_off": "Option, die die Batterie an ihre eigene Logik zurückgibt."
           }
         },
         "ha_limits": {
@@ -519,6 +549,9 @@
             "self_test_on_setup": "Nach dem Speichern einen Selbsttest machen"
           },
           "data_description": {
+            "capacity_wh": "Energie zwischen leer und voll laut Datenblatt. SLEMS plant damit den Ladezustand und die Ladezeiten.",
+            "max_charge_power_w": "Mehr gibt SLEMS nie vor. Trag weniger ein, als die Batterie kann, wenn der Stromkreis oder seine Sicherung weniger zulässt.",
+            "max_discharge_power_w": "Mehr gibt SLEMS nie vor. Trag weniger ein, als die Batterie kann, wenn der Stromkreis oder seine Sicherung weniger zulässt.",
             "efficiency_mode": "Batteriezähler: aus der insgesamt geladenen und entladenen Energie. Gelernt (empfohlen ohne Zähler): aus der gemessenen Batterieleistung; braucht etwa drei volle Ladezyklen, bis dahin gilt der Startwert. Manuell: fester Wert.",
             "round_trip_efficiency_pct": "Entnommene / eingespeicherte Energie (AC). Im manuellen Modus fester Wert, sonst Startwert, bis genug Messdaten vorliegen.",
             "release_state": "Automatik: die eigene Logik der Batterie übernimmt wieder (z. B. ihre Nulleinspeisung). Standby: die Batterie bleibt bei 0 W stehen, bis etwas anderes sie übernimmt. Gilt, wenn SLEMS die Steuerung beendet, z. B. im Betriebsmodus Aus, ohne Werte des Smart Meters oder wenn die Batterie aus SLEMS entfernt wird.",
@@ -634,6 +667,8 @@
             "mode_entity": "Betriebsmodus"
           },
           "data_description": {
+            "min_power_w": "Nur leistungsgeregelte Verbraucher: SLEMS gibt mindestens diese Leistung vor; steht weniger zur Verfügung, bleibt der Verbraucher aus.",
+            "max_power_w": "Nur leistungsgeregelte Verbraucher: Mehr gibt SLEMS nie vor.",
             "control_entity": "Schalter für Ein/Aus-Verbraucher, Number-Entität in W für leistungsgeregelte, in A für stromgeregelte Verbraucher (z. B. Ladestrom einer Wallbox); bei Stromvorgabe auch eine Auswahl mit Ampere-Optionen (z. B. **Max. Ladestrom** eines evcc-Ladepunkts in ha-evcc). Schalte die eigene Überschussregelung des Geräts aus (z. B. **Auto control** eines my-PV ELWA 2), sonst arbeitet sie gegen SLEMS.",
             "nominal_power_w": "Eine grobe Schätzung reicht, wenn **Gelernte Werte verwenden** an ist: SLEMS misst dann die tatsächliche Leistung, während es den Verbraucher betreibt (Betriebsmodus Aktiv), und verwendet sie nach etwa 15 Minuten Betrieb (den Median seiner letzten Betriebsstunde). Lieber etwas zu niedrig als zu hoch schätzen: Zu hoch wartet SLEMS auf mehr Überschuss und schaltet den Verbraucher womöglich nie ein, dann wird auch nichts gelernt. Bei einer Wärmepumpe mit **Freigabe**: ihre Leistung beim Warmwasser; SLEMS lernt sie im Warmwasserbetrieb, sie folgt so der Leistungszahl.",
             "block_entity": "Solange der Verbraucher gesperrt ist (z. B. vom Gerät oder einer Automation), steuert SLEMS ihn nicht: ein Water Heater bei Betriebsart „off“, andere Entitäten, solange sie „on“ sind.",
@@ -775,6 +810,8 @@
             "vat_export_other": "USt. auf andere Einspeise-Posten"
           },
           "data_description": {
+            "vat_import": "Gilt für alle Posten der Bezugsseite, z. B. 20 % in Österreich, 19 % in Deutschland, 8,1 % in der Schweiz.",
+            "vat_export_other": "Gilt für die Einspeise-Posten der Gruppen **Netz** und **Abgaben**.",
             "role": "Aktuell: der Tarif, den du jetzt zahlst. Mehrere aktuelle Tarife (z. B. getrennte Verträge für Bezug und Einspeisung) zählen zusammen als einer. Vergleich: z. B. ein dynamischer Tarif; ein Vergleichstarif mit Posten nur für eine Seite übernimmt die andere Seite von den aktuellen Tarifen.",
             "vat_export_energy": "Bei privaten PV-Anlagen oft 0 %."
           }
@@ -853,6 +890,12 @@
             "end": "Bis (einschließlich)",
             "import_amount": "Betrag der Bezugsrechnung (inkl. USt.)",
             "export_amount": "Gutschrift der Einspeiserechnung (inkl. USt.)"
+          },
+          "data_description": {
+            "start": "Erster Tag des Abrechnungszeitraums.",
+            "end": "Letzter Tag des Abrechnungszeitraums.",
+            "import_amount": "Optional: leer lassen, wenn du nur die Einspeisung prüfen willst.",
+            "export_amount": "Optional: leer lassen, wenn du nur den Bezug prüfen willst."
           }
         },
         "export_yaml": {
