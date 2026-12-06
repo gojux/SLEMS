@@ -59,6 +59,18 @@ POWER_PEAK_ATTRIBUTES_S = 10.0
 ENERGY_COUNTER_MAX_DIP_KWH = 0.1
 
 
+def whole_minute(moment: datetime | None) -> datetime | None:
+    """A planned moment for a state or an attribute, without its seconds.
+
+    The latest start of a daily target follows the forecast of the storage
+    temperature and moves by milliseconds in every cycle of the control: as
+    an attribute each of them was a row in the recorder with all attributes
+    (1.5 million rows and 2.3 GB in ten days). Earlier, never later: an
+    automation starting on it is not late.
+    """
+    return None if moment is None else moment.replace(second=0, microsecond=0)
+
+
 def rounded_state(value, precision: int | None):
     """A numeric state rounded to the display precision.
 
@@ -1324,8 +1336,8 @@ class PlannedConsumerPowerSensor(SlemsConsumerEntity, SensorEntity):
             # on (with the start delay of the device) and off.
             "response_on_s": controller.consumer_response_s(subentry_id, on=True),
             "response_off_s": controller.consumer_response_s(subentry_id, on=False),
-            "grid_response_on_s": controller.consumer_grid_response_s(subentry_id, on=True),
-            "grid_response_off_s": controller.consumer_grid_response_s(subentry_id, on=False),
+            "grid_response_on_s": rounded_state(controller.consumer_grid_response_s(subentry_id, on=True), 1),
+            "grid_response_off_s": rounded_state(controller.consumer_grid_response_s(subentry_id, on=False), 1),
             # Of the sensor chosen for the daily target (the mean by default).
             "temperature_c": (
                 None
@@ -1378,11 +1390,11 @@ class PlannedConsumerPowerSensor(SlemsConsumerEntity, SensorEntity):
             if progress.end
             else True,
             "target_latest_start": (
-                target.latest_start.isoformat() if target and target.latest_start else None
+                whole_minute(target.latest_start).isoformat() if target and target.latest_start else None
             ),
             # Released from then on before the latest start (release window).
             "target_window_opens": (
-                opens.isoformat()
+                whole_minute(opens).isoformat()
                 if target
                 and target.latest_start
                 and target.end
@@ -1717,7 +1729,7 @@ class LatestStartSensor(SlemsConsumerEntity, SensorEntity):
     @property
     def native_value(self) -> datetime | None:
         target = self.coordinator.target_states.get(self.consumer.subentry_id)
-        return target.latest_start if target is not None else None
+        return whole_minute(target.latest_start) if target is not None else None
 
 
 class LastFullChargeSensor(SlemsBatteryEntity, SensorEntity):

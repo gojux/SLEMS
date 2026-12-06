@@ -1,6 +1,8 @@
 """Tests for the rounding of sensor states (each change is a recorder row)."""
 
-from custom_components.slems.sensor import rounded_state, without_small_dip
+from datetime import datetime, timedelta, timezone
+
+from custom_components.slems.sensor import rounded_state, whole_minute, without_small_dip
 
 
 def test_rounded_to_the_display_precision() -> None:
@@ -26,3 +28,12 @@ def test_a_counter_keeps_its_value_over_a_small_step_back() -> None:
     assert without_small_dip(210.5, 210.71, 0.1) == 210.5
     assert without_small_dip(0.0, 210.71, 0.1) == 0.0
     assert without_small_dip(None, 210.71, 0.1) is None
+
+
+def test_a_planned_moment_has_no_seconds() -> None:
+    """The latest start of a hot water run moved from 15:12:43.181731 to
+    15:12:46.222308 in five minutes, a new attribute in every cycle of the control."""
+    zone = timezone(timedelta(hours=1))
+    assert whole_minute(datetime(2026, 12, 7, 15, 12, 43, 181731, tzinfo=zone)) == datetime(2026, 12, 7, 15, 12, tzinfo=zone)
+    assert whole_minute(datetime(2026, 12, 7, 15, 12, 46, 222308, tzinfo=zone)) == datetime(2026, 12, 7, 15, 12, tzinfo=zone)
+    assert whole_minute(None) is None
