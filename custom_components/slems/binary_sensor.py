@@ -105,9 +105,9 @@ class NotRespondingSensor(SlemsBatteryEntity, BinarySensorEntity):
         retry_at = None
         if self.battery.not_responding and delivery.excluded_until is not None:
             remaining = delivery.excluded_until - time.monotonic()
-            retry_at = dt_util.utc_from_timestamp(
-                dt_util.utcnow().timestamp() + remaining
-            ).isoformat()
+            # Whole seconds: computed from two clocks, it differs by microseconds in every
+            # cycle of the control, each of them a row in the recorder.
+            retry_at = dt_util.utc_from_timestamp(round(dt_util.utcnow().timestamp() + remaining)).isoformat()
         return {
             # charge_not_delivered / discharge_not_delivered / write_failed
             "reason": delivery.reason,
