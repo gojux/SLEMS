@@ -1,0 +1,58 @@
+{
+  "entity": {
+    "select": {
+      "peak_shaving_mode": {
+        "default": "mdi:chart-bell-curve-cumulative"
+      },
+      "price_source": {
+        "default": "mdi:database-arrow-down"
+      }
+    },
+    "sensor": {
+      "cycle_count": {
+        "default": "mdi:counter"
+      },
+      "export_compensation": {
+        "default": "mdi:cash-plus"
+      },
+      "export_price": {
+        "default": "mdi:cash-plus"
+      },
+      "firmware": {
+        "default": "mdi:chip"
+      },
+      "import_cost": {
+        "default": "mdi:cash-minus"
+      },
+      "import_price": {
+        "default": "mdi:cash-minus"
+      },
+      "market_price": {
+        "default": "mdi:cash-clock"
+      },
+      "price_saving": {
+        "default": "mdi:piggy-bank-outline"
+      },
+      "profile_trial": {
+        "default": "mdi:clipboard-check-outline"
+      },
+      "self_test_result": {
+        "default": "mdi:battery-check-outline"
+      },
+      "wear_cost": {
+        "default": "mdi:battery-heart-variant"
+      }
+    },
+    "switch": {
+      "bad_weather": {
+        "default": "mdi:weather-pouring"
+      },
+      "market_prices": {
+        "default": "mdi:cash-clock"
+      },
+      "self_test": {
+        "default": "mdi:battery-check-outline"
+      }
+    }
+  }
+}

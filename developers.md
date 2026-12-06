@@ -80,6 +80,7 @@ docker compose up -d                  # Home Assistant + two simulated batteries
 docker compose logs -f homeassistant  # follow logs
 docker compose restart homeassistant  # after code changes
 docker compose --profile tests run --rm tests   # run the test suite
+docker compose --profile tests run --rm tests --cov=custom_components/slems --cov-report=term-missing:skip-covered   # with the coverage per module
 docker compose down
 ```
 

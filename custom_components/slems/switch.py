@@ -126,8 +126,6 @@ class SettingSwitch(SlemsSystemEntity, SwitchEntity, RestoreEntity):
 class BadWeatherSwitch(SlemsSystemEntity, SwitchEntity):
     """Bad weather mode until the next morning (see bad_weather); stored by the coordinator."""
 
-    _attr_icon = "mdi:weather-pouring"
-
     def __init__(self, coordinator: SlemsCoordinator) -> None:
         super().__init__(coordinator, "bad_weather")
 
@@ -152,7 +150,6 @@ class BadWeatherSwitch(SlemsSystemEntity, SwitchEntity):
 class MarketPricesSwitch(SlemsSystemEntity, SwitchEntity, RestoreEntity):
     """Consent to fetch day-ahead prices from the internet (off until switched on)."""
 
-    _attr_icon = "mdi:cash-clock"
     _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(self, coordinator: SlemsCoordinator) -> None:
@@ -311,8 +308,6 @@ class SelfTestSwitch(SlemsBatteryEntity, SwitchEntity):
     is cancelled (or one asked for at the setup is no longer waited for). It
     switches itself off at the end; the result is shown by the sensor.
     """
-
-    _attr_icon = "mdi:battery-check-outline"
 
     def __init__(self, coordinator: SlemsCoordinator, battery: BatteryRuntime) -> None:
         super().__init__(coordinator, battery, "self_test")

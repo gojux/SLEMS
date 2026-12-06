@@ -855,7 +855,6 @@ BATTERY_EXTRA_SENSORS: tuple[BatterySensorDescription, ...] = (
     BatterySensorDescription(
         key="cycle_count",
         translation_key="cycle_count",
-        icon="mdi:counter",
         state_class=SensorStateClass.TOTAL_INCREASING,
         value_fn=lambda t: t.extra.get("cycle_count"),
     ),
@@ -1080,7 +1079,6 @@ class FirmwareSensor(SlemsBatteryEntity, SensorEntity):
     """EMS firmware version; all versions and device data as attributes."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:chip"
 
     def __init__(self, coordinator: SlemsCoordinator, battery) -> None:
         super().__init__(coordinator, battery, "firmware")
@@ -1161,7 +1159,6 @@ class SelfTestSensor(SlemsBatteryEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = SELF_TEST_STATES
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:battery-check-outline"
 
     def __init__(self, coordinator: SlemsCoordinator, battery) -> None:
         super().__init__(coordinator, battery, "self_test_result")
@@ -1216,7 +1213,6 @@ class TrialSensor(SlemsBatteryEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = TRIAL_STATES
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:clipboard-check-outline"
 
     def __init__(self, coordinator: SlemsCoordinator, battery) -> None:
         super().__init__(coordinator, battery, "profile_trial")
@@ -1257,7 +1253,6 @@ class WearCostSensor(SlemsBatteryEntity, SensorEntity):
 
     _attr_suggested_display_precision = 1
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:battery-heart-variant"
 
     @property
     def native_unit_of_measurement(self) -> str:
@@ -1455,7 +1450,6 @@ class MarketPriceSensor(SlemsSystemEntity, SensorEntity):
     _attr_native_unit_of_measurement = "ct/kWh"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 2
-    _attr_icon = "mdi:cash-clock"
 
     def __init__(self, coordinator: SlemsCoordinator) -> None:
         super().__init__(coordinator, "market_price")
@@ -1488,7 +1482,6 @@ class PriceSavingSensor(SlemsSystemEntity, SensorEntity):
 
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_suggested_display_precision = 2
-    _attr_icon = "mdi:piggy-bank-outline"
 
     @property
     def native_unit_of_measurement(self) -> str:
@@ -1525,7 +1518,6 @@ class KwhPriceSensor(SlemsSystemEntity, SensorEntity):
     def __init__(self, coordinator: SlemsCoordinator, key: str, side: Side) -> None:
         super().__init__(coordinator, key)
         self._side = side
-        self._attr_icon = "mdi:cash-minus" if side is Side.IMPORT else "mdi:cash-plus"
 
     @property
     def native_unit_of_measurement(self) -> str:
@@ -1550,7 +1542,6 @@ class GridCostSensor(SlemsSystemEntity, SensorEntity):
     def __init__(self, coordinator: SlemsCoordinator, side: Side) -> None:
         super().__init__(coordinator, GRID_COST_SENSORS[side][0])
         self._side = side
-        self._attr_icon = "mdi:cash-minus" if side is Side.IMPORT else "mdi:cash-plus"
 
     @property
     def native_unit_of_measurement(self) -> str:

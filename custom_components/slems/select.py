@@ -108,7 +108,6 @@ class PriceSourceSelect(SlemsSystemEntity, SelectEntity, RestoreEntity):
 
     _attr_options = [source.value for source in PriceSource]
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:database-arrow-down"
 
     def __init__(self, coordinator: SlemsCoordinator) -> None:
         super().__init__(coordinator, "price_source")
@@ -133,7 +132,6 @@ class PeakShavingModeSelect(SlemsSystemEntity, SelectEntity, RestoreEntity):
 
     _attr_options = [mode.value for mode in PeakShavingMode]
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_icon = "mdi:chart-bell-curve-cumulative"
 
     def __init__(self, coordinator: SlemsCoordinator) -> None:
         super().__init__(coordinator, "peak_shaving_mode")

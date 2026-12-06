@@ -98,8 +98,9 @@ services:
     working_dir: /repo
     volumes:
       - .:/repo
-    # The container runs as root: no bytecode or pytest cache in the repository.
+    # The container runs as root: no bytecode, pytest cache or coverage data in the repository.
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
+      COVERAGE_FILE: /tmp/.coverage
     entrypoint: ["python", "-m", "pytest", "-p", "no:cacheprovider"]
     profiles: ["tests"]
