@@ -98,22 +98,25 @@ einer KI aus deiner Rechnung erstellen (siehe
 
 ## Schnellstart
 
+<!-- ha-marketplace:exclude-start -->
 [![Öffne deine Home-Assistant-Instanz und das Repository im Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=gojux&repository=SLEMS&category=integration)
 
-1. SLEMS über den Marktplatz (ab Home Assistant 2026.11) oder HACS
-   installieren und Home Assistant neu starten. Der Button oben öffnet SLEMS
-   dort; von Hand geht es mit dem benutzerdefinierten Repository
-   `https://github.com/gojux/SLEMS` (siehe
-   [Installation](docs/guide/setup.de.md#installation)).
-2. Die Integration hinzufügen, Smart Meter und PV-Anlagen auswählen und das
+SLEMS über den Marktplatz (ab Home Assistant 2026.11) oder HACS installieren
+und Home Assistant neu starten. Der Button oben öffnet SLEMS dort; von Hand
+geht es mit dem benutzerdefinierten Repository
+`https://github.com/gojux/SLEMS` (siehe
+[Installation](docs/guide/setup.de.md#installation)).
+<!-- ha-marketplace:exclude-end -->
+
+1. Die Integration hinzufügen, Smart Meter und PV-Anlagen auswählen und das
    Vorzeichen der Netzleistung prüfen (siehe
    [Einrichtung](docs/guide/setup.de.md#einrichtung)).
-3. Batterien und Verbraucher hinzufügen. Die meisten Batterien erlauben nur
+2. Batterien und Verbraucher hinzufügen. Die meisten Batterien erlauben nur
    eine Modbus-Verbindung: Trenne sie vorher von anderen Integrationen.
-4. SLEMS vorübergehend im Betriebsmodus **Nur beobachten** laufen lassen (die
+3. SLEMS vorübergehend im Betriebsmodus **Nur beobachten** laufen lassen (die
    Voreinstellung). Im Dashboard siehst du Prognose und Plan; gesteuert wird
    noch nichts.
-5. Andere Steuerungen derselben Batterien und Verbraucher (Automationen,
+4. Andere Steuerungen derselben Batterien und Verbraucher (Automationen,
    andere Integrationen) abschalten und den Betriebsmodus auf **Aktiv**
    stellen. Neue Batterien machen zuerst ihren
    [Selbsttest](docs/guide/batteries.de.md#selbsttest-einer-batterie) (etwa

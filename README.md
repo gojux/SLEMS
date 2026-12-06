@@ -96,20 +96,23 @@ have an AI make it from your bill with the prompt provided (see
 
 ## Quick start
 
+<!-- ha-marketplace:exclude-start -->
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=gojux&repository=SLEMS&category=integration)
 
-1. Install SLEMS through the Marketplace (from Home Assistant 2026.11) or
-   HACS and restart Home Assistant. The button above opens SLEMS there; by
-   hand, add the custom repository `https://github.com/gojux/SLEMS` (see
-   [Installation](docs/guide/setup.md#installation)).
-2. Add the integration, select the smart meter and the PV systems and check
+Install SLEMS through the Marketplace (from Home Assistant 2026.11) or HACS
+and restart Home Assistant. The button above opens SLEMS there; by hand, add
+the custom repository `https://github.com/gojux/SLEMS` (see
+[Installation](docs/guide/setup.md#installation)).
+<!-- ha-marketplace:exclude-end -->
+
+1. Add the integration, select the smart meter and the PV systems and check
    the sign of the grid power (see [Setup](docs/guide/setup.md#setup)).
-3. Add batteries and consumers. Most batteries allow only one Modbus
+2. Add batteries and consumers. Most batteries allow only one Modbus
    connection: disconnect them from other integrations first.
-4. Let SLEMS run in the operating mode **Observe only** for a while (the
+3. Let SLEMS run in the operating mode **Observe only** for a while (the
    default). The dashboard shows the forecast and the plan; nothing is
    controlled yet.
-5. Turn off other controls of the same batteries and consumers (automations,
+4. Turn off other controls of the same batteries and consumers (automations,
    other integrations) and set the operating mode to **Active**. New
    batteries first run their
    [self-test](docs/guide/batteries.md#self-test-of-a-battery) (about 5–10

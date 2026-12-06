@@ -4,10 +4,16 @@
   "after_dependencies": [
     "energy"
   ],
+  "categories": [
+    "energy.solar_batteries"
+  ],
   "codeowners": [
     "@gojux"
   ],
   "config_flow": true,
+  "connectivity": [
+    "modbus"
+  ],
   "dependencies": [
     "frontend",
     "http",
