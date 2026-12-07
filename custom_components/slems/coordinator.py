@@ -6604,6 +6604,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         consumption_hourly = consumption_hourly or {}
         planned = projection.planned_charge_w if projection else {}
         planned_grid = projection.planned_grid_charge_w if projection else {}
+        planned_discharge = projection.planned_discharge_w if projection else {}
         soc = projection.soc_pct if projection else {}
         grid = projection.grid_w if projection else {}
         from_surplus = projection.consumer_w if projection else {}
@@ -6628,6 +6629,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     # Part of it from the grid.
                     "planned_grid_charge_w": (
                         round(planned_grid[start]) if start in planned_grid else None
+                    ),
+                    "planned_discharge_w": (
+                        round(planned_discharge[start]) if start in planned_discharge else None
                     ),
                     "soc_pct": round(soc[start], 1) if start in soc else None,
                     # Expected grid power (+ import / − export) from the projection.

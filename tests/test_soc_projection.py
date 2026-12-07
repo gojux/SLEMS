@@ -71,6 +71,9 @@ def test_night_discharge_and_day_charge() -> None:
     assert result.planned_charge_w[at(8, day=1)] > 0
     assert min(result.soc_pct.values()) >= 0
     assert at(1) not in result.soc_pct  # past hours
+    # The batteries deliver the 400 W of the night; nothing while they charge.
+    assert result.planned_discharge_w[at(3)] == pytest.approx(400)
+    assert at(10) not in result.planned_discharge_w
 
 
 def test_current_hour_counts_only_the_rest() -> None:

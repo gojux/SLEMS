@@ -163,6 +163,8 @@ const STRINGS = {
     actualCharge: "Charging measured",
     actualGridCharge: "Charging measured from the grid",
     actualMixedCharge: "Charging measured from PV and grid",
+    plannedDischarge: "Planned discharging",
+    actualDischarge: "Discharging measured",
     exportForecast: "Feed-in forecast",
     exportActual: "Feed-in measured",
     importForecast: "Grid import forecast",
@@ -1068,6 +1070,8 @@ const STRINGS = {
     actualCharge: "Laden gemessen",
     actualGridCharge: "Laden gemessen aus dem Netz",
     actualMixedCharge: "Laden gemessen aus PV und Netz",
+    plannedDischarge: "Geplantes Entladen",
+    actualDischarge: "Entladen gemessen",
     exportForecast: "Einspeisung (Prognose)",
     exportActual: "Einspeisung gemessen",
     importForecast: "Netzbezug (Prognose)",
@@ -2105,6 +2109,8 @@ const LIMIT_SERIES = ["capLine", "gridFriendlyLine", "peakLine"];
 const LIMIT_DASH = { capLine: "5 4", gridFriendlyLine: "9 3 2 3", peakLine: "12 4" };
 // Series drawn below the zero line (grid import and its limit).
 const NEGATIVE_SERIES = ["importForecast", "importActual", "peakLine"];
+// Bars below the zero line: what the batteries deliver, next to the grid import.
+const NEGATIVE_BARS = ["plannedDischarge", "actualDischarge"];
 
 /** ``color`` mixed half with ``grey``: a limit line in the hue of its series. */
 function greyed(color, grey) {
@@ -2289,7 +2295,7 @@ class SlemsPanel extends HTMLElement {
     this._chartDay = "today";
     // Settings whose explanation is shown (translation keys).
     this._openHints = new Set();
-    this._stats = { pv: {}, house: {}, soc: {}, charge: {}, gridCharge: {}, export: {}, import: {} };
+    this._stats = { pv: {}, house: {}, soc: {}, charge: {}, discharge: {}, gridCharge: {}, export: {}, import: {} };
     this._statsFetched = 0;
     this._sections = {};
     this._renderQueued = false;
@@ -4349,6 +4355,8 @@ class SlemsPanel extends HTMLElement {
         soc: bySlot(result[socId]),
         // Battery power is +charge / -discharge; only the charging part.
         charge: bySlot(result[batteryId], (v) => Math.max(0, v)),
+        // The discharging part on its own: both in one half hour do not cancel out.
+        discharge: bySlot(result[batteryId], (v) => Math.max(0, -v)),
         gridCharge: bySlot(gridCharge),
         // Grid power is +import / -export, each side on its own.
         export: bySlot(result[gridId], (v) => Math.max(0, -v)),
@@ -4398,6 +4406,7 @@ class SlemsPanel extends HTMLElement {
           consumerForecast: row.consumer_wh || null,
           plannedCharge: row.planned_charge_w,
           plannedGridCharge: row.planned_grid_charge_w ?? null,
+          plannedDischarge: row.planned_discharge_w ?? null,
           // With the feed-in cap the inverter curtails the export above the limit.
           exportForecast: exportOf(row),
           importForecast: row.grid_w === null || row.grid_w === undefined ? null : Math.max(0, row.grid_w),
@@ -4433,6 +4442,7 @@ class SlemsPanel extends HTMLElement {
           consumptionActual: today ? this._stats.house[slot] ?? null : null,
           socActual: today ? this._stats.soc[slot] ?? null : null,
           actualCharge: today ? this._stats.charge[slot] ?? null : null,
+          actualDischarge: today ? this._stats.discharge[slot] ?? null : null,
           // The measured charging again, by where it mostly came from.
           ...(() => {
             const source = today ? chargeSource(this._stats.charge[slot], this._stats.gridCharge[slot]) : null;
@@ -4550,6 +4560,7 @@ class SlemsPanel extends HTMLElement {
       ${item("plannedCharge", `${c.battery}66`, t.plannedCharge, "bar")}${item("plannedGridCharge", `${c.grid}66`, t.plannedGridCharge, "bar")}
       ${item("actualCharge", c.battery, t.actualCharge, "bar")}${item("actualGridCharge", c.grid, t.actualGridCharge, "bar")}
       ${item("actualMixedCharge", [c.battery, c.grid], t.actualMixedCharge, "stripes")}
+      ${item("plannedDischarge", `${c.battery}66`, t.plannedDischarge, "bar")}${item("actualDischarge", `${c.battery}b3`, t.actualDischarge, "bar")}
       ${item("socForecast", c.battery, t.socForecast, "dash")}${item("socActual", c.battery, t.socActual, "solid")}
       ${item("exportCompare", c.muted, t.exportCompare, "dot")}${item("socCompare", c.muted, t.socCompare, "dot")}
       ${item("capLine", greyed(c.pv, c.muted), t.capLine, LIMIT_DASH.capLine)}${item("capExcess", `${c.pv}73`, t.capExcess, "bar")}
@@ -4590,7 +4601,7 @@ class SlemsPanel extends HTMLElement {
     if (shown("gridFriendlyLine")) for (const r of rows) if (r.gridFriendlyLine !== null) values.push(r.gridFriendlyLine);
     const max = Math.max(100, ...values.filter((v) => v !== null && v !== undefined));
     // Grid import and its limit below the zero line, only where there is any.
-    const below = NEGATIVE_SERIES.filter(shown)
+    const below = [...NEGATIVE_SERIES, ...NEGATIVE_BARS].filter(shown)
       .filter((key) => key === "peakLine" || rows.some((r) => r[key] > 0))
       .flatMap((key) => rows.map((r) => r[key]))
       .filter((v) => v !== null && v !== undefined);
@@ -4659,10 +4670,15 @@ class SlemsPanel extends HTMLElement {
     // The measured charging in the colour of its source, striped when both charged.
     const actualColor = (r) =>
       r.actualGridCharge && shown("actualGridCharge") ? c.grid : r.actualMixedCharge && shown("actualMixedCharge") ? "url(#chart-stripes)" : c.battery;
+    // Discharging hangs below the zero line, planned and measured side by side like the charging.
+    const barDown = (r, key, offset, color) =>
+      `<path d="${roundedBottomBar(x(r.hour) + offset, zeroY, barW, Math.max(1, y(-r[key]) - zeroY))}" fill="${color}"/>`;
     const bars = rows
       .map((r) =>
         (r.plannedCharge > 0 && shown("plannedCharge") ? plannedBar(r) : "") +
-        (r.actualCharge > 0 && shown("actualCharge") ? bar(r, "actualCharge", slot / 2 + gap / 2, actualColor(r)) : "")
+        (r.actualCharge > 0 && shown("actualCharge") ? bar(r, "actualCharge", slot / 2 + gap / 2, actualColor(r)) : "") +
+        (r.plannedDischarge > 0 && shown("plannedDischarge") ? barDown(r, "plannedDischarge", gap / 2, `${c.battery}66`) : "") +
+        (r.actualDischarge > 0 && shown("actualDischarge") ? barDown(r, "actualDischarge", slot / 2 + gap / 2, `${c.battery}b3`) : "")
       )
       .join("");
     // Hourly values (both halves equal) get one point in the middle of the hour
@@ -4887,12 +4903,12 @@ class SlemsPanel extends HTMLElement {
     const extra = ["importForecast", "importActual", "gridFriendlyLine", "peakLine"].filter(has);
     return `<div class="table-wrap"><table>
       <thead><tr><th>${t.hour}</th><th>${t.pvForecast}</th><th>${t.pvActual}</th><th>${t.consumptionForecast}</th>
-      <th>${t.consumptionActual}</th><th>${t.consumerForecast}</th><th>${t.exportForecast}</th><th>${t.exportActual}</th><th>${t.plannedCharge}</th><th>${t.plannedGridCharge}</th><th>${t.actualCharge}</th><th>${t.socForecast}</th><th>${t.socActual}</th>
+      <th>${t.consumptionActual}</th><th>${t.consumerForecast}</th><th>${t.exportForecast}</th><th>${t.exportActual}</th><th>${t.plannedCharge}</th><th>${t.plannedGridCharge}</th><th>${t.actualCharge}</th><th>${t.plannedDischarge}</th><th>${t.actualDischarge}</th><th>${t.socForecast}</th><th>${t.socActual}</th>
       ${cap ? `<th>${t.capLine}</th><th>${t.capExcess}</th><th>${t.capCurtailed}</th>` : ""}${extra.map((key) => `<th>${t[key]}</th>`).join("")}</tr></thead>
       <tbody>${rows
         .map(
           (r) => `<tr><td>${slotTime(r.slot)}</td><td>${cell(r.pvForecast)}</td><td>${cell(r.pvActual)}</td>
-          <td>${cell(r.consumptionForecast)}</td><td>${cell(r.consumptionActual)}</td><td>${cell(r.consumerForecast)}</td><td>${cell(r.exportForecast)}</td><td>${cell(r.exportActual)}</td><td>${cell(r.plannedCharge)}</td><td>${cell(r.plannedGridCharge)}</td><td>${cell(r.actualCharge)}</td>
+          <td>${cell(r.consumptionForecast)}</td><td>${cell(r.consumptionActual)}</td><td>${cell(r.consumerForecast)}</td><td>${cell(r.exportForecast)}</td><td>${cell(r.exportActual)}</td><td>${cell(r.plannedCharge)}</td><td>${cell(r.plannedGridCharge)}</td><td>${cell(r.actualCharge)}</td><td>${cell(r.plannedDischarge)}</td><td>${cell(r.actualDischarge)}</td>
           <td>${percent(r.socForecast)}</td><td>${percent(r.socActual)}</td>${
             cap ? `<td>${cell(r.capLine)}</td><td>${cell(r.capExcess)}</td><td>${cell(r.capCurtailed)}</td>` : ""
           }${extra.map((key) => `<td>${cell(r[key])}</td>`).join("")}</tr>`
@@ -4965,6 +4981,7 @@ class SlemsPanel extends HTMLElement {
       ${v("importForecast") > 0 ? entry(c.grid, t.importForecast, v("importForecast")) : ""}${v("importActual") > 0 ? entry(c.grid, t.importActual, v("importActual")) : ""}
       ${entry(greyed(c.pv, c.muted), t.capLine, v("capLine"))}${entry(greyed(c.battery, c.muted), t.gridFriendlyLine, v("gridFriendlyLine"))}${entry(greyed(c.grid, c.muted), t.peakLine, v("peakLine"))}
       ${entry(c.battery, t.plannedCharge, v("plannedCharge"))}${v("plannedGridCharge") > 0 ? entry(c.grid, t.plannedGridCharge, v("plannedGridCharge")) : ""}${actual}
+      ${v("plannedDischarge") > 0 ? entry(`${c.battery}66`, t.plannedDischarge, v("plannedDischarge")) : ""}${v("actualDischarge") > 0 ? entry(`${c.battery}b3`, t.actualDischarge, v("actualDischarge")) : ""}
       ${percentEntry(c.battery, t.socForecast, v("socForecast"))}${percentEntry(c.battery, t.socActual, v("socActual"))}
       ${entry(c.muted, t.exportCompare, v("exportCompare"))}${percentEntry(c.muted, t.socCompare, v("socCompare"))}
       ${v("capExcess") > 0 ? entry(c.pv, t.capExcess, v("capExcess")) : ""}${
@@ -7500,6 +7517,13 @@ function chargeSource(charge, fromGrid) {
 /** Pattern of diagonal stripes in two colours (charging from PV and grid at once). */
 function stripes(id, first, second) {
   return `<defs><pattern id="${id}" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect width="3" height="6" fill="${first}"/><rect x="3" width="3" height="6" fill="${second}"/></pattern></defs>`;
+}
+
+/** A bar hanging from ``y`` with rounded lower corners. */
+function roundedBottomBar(x, y, width, height) {
+  const r = Math.min(4, width / 2, height);
+  const end = y + height;
+  return `M${x},${y} V${end - r} Q${x},${end} ${x + r},${end} H${x + width - r} Q${x + width},${end} ${x + width},${end - r} V${y} Z`;
 }
 
 function roundedTopBar(x, y, width, height) {

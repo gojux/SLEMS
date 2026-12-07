@@ -51,7 +51,9 @@ SLEMS fügt der Seitenleiste von Home Assistant den Eintrag **SLEMS** hinzu.
     Nachtentladung, höchstens bis zur Einspeisebegrenzung), den erwarteten und
     den gemessenen Netzbezug (blau, unter der Nulllinie; nur wenn es welchen
     gibt), das geplante Laden
-    der Batterien (helle Balken) und das gemessene Laden (kräftige Balken), die
+    der Batterien (helle Balken) und das gemessene Laden (kräftige Balken),
+    unter der Nulllinie dasselbe für das Entladen (was die Batterien neben dem
+    Netzbezug liefern), die
     geplante Last der Tagesziele der Verbraucher (rosa, gestrichelt; Teil der
     Verbrauchsprognose), dazu den prognostizierten Gesamt-Ladezustand
     (gestrichelt) und den gemessenen (durchgezogen) mit ihrer Skala in %

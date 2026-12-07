@@ -48,7 +48,8 @@ SLEMS adds the entry **SLEMS** to the Home Assistant sidebar.
     feed-in cap), the expected and the measured grid import (blue, below the
     zero line; only where there is any), the planned battery charging (light
     bars) and the measured
-    charging (solid bars), the planned load of the consumers' daily targets
+    charging (solid bars), below the zero line the same for the discharging
+    (what the batteries deliver next to the grid import), the planned load of the consumers' daily targets
     (pink, dashed; part of the consumption forecast), plus the projected total
     state of charge (dashed) and the measured one (solid) with their scale in %
     on the right.

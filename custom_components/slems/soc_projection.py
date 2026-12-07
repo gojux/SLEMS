@@ -173,6 +173,8 @@ class SocProjection:
     planned_charge_w: dict[datetime, float] = field(default_factory=dict)
     # Part of it from the grid (planned grid charging beyond the surplus).
     planned_grid_charge_w: dict[datetime, float] = field(default_factory=dict)
+    # AC power the batteries are expected to deliver (hours with any).
+    planned_discharge_w: dict[datetime, float] = field(default_factory=dict)
     grid_w: dict[datetime, float] = field(default_factory=dict)
     # Mean power of the consumers' daily targets taken from the surplus.
     consumer_w: dict[datetime, float] = field(default_factory=dict)
@@ -349,6 +351,8 @@ def project_soc(
         # Battery AC power from the change of the stored energy (losses on the AC side).
         change = (stored - stored_before) / share
         battery_ac = change / efficiency if change > 0 else change * efficiency
+        if battery_ac < 0:
+            result.planned_discharge_w[hour] = -battery_ac
         result.grid_w[hour] = load + result.consumer_w.get(hour, 0.0) - pv_w + battery_ac
         hour = next_start(hour, PERIOD)
     return result
