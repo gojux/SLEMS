@@ -91,6 +91,18 @@ BLOCK_GAP_H = 2.0
 THRESHOLD_HOLD = timedelta(hours=6)
 
 
+@dataclass(frozen=True)
+class PeakBlock:
+    """What a threshold covers: the hours of the day of a block of peaks, the
+    energy above the limit in them (Wh), the highest 5 minute mean (W) and,
+    for the worst day (see PeakProfile.with_worst_day), the day it is from."""
+
+    hours: tuple[int, ...]
+    energy_wh: float
+    highest_w: float
+    day: date | None = None
+
+
 @dataclass
 class PeakProfile:
     """5 minute mean powers per local hour of the day."""
@@ -149,6 +161,26 @@ class PeakProfile:
             for day, (values, prefix) in zip(self.day_dates.get(hour, ()), self.day_powers.get(hour, ()), strict=False):
                 days[day] = days.get(day, 0.0) + share * _above(values, prefix, limit_w)
         return max(days.values(), default=0.0)
+
+    def block(self, hours: list[tuple[int, float]], limit_w: float) -> PeakBlock | None:
+        """``hours`` as the block of peaks a threshold covers (None: no hours)."""
+        if not hours:
+            return None
+        day = None
+        if self.worst_day:
+            days: dict[date, float] = {}
+            highest: dict[date, float] = {}
+            for hour, share in hours:
+                for of_day, (values, prefix) in zip(
+                    self.day_dates.get(hour, ()), self.day_powers.get(hour, ()), strict=False
+                ):
+                    days[of_day] = days.get(of_day, 0.0) + share * _above(values, prefix, limit_w)
+                    highest[of_day] = max(highest.get(of_day, 0.0), values[-1] if values else 0.0)
+            day = max(days, key=days.__getitem__, default=None)
+            highest_w = highest.get(day, 0.0)
+        else:
+            highest_w = max((self.powers[hour][-1] for hour, _ in hours if self.powers.get(hour)), default=0.0)
+        return PeakBlock(tuple(hour for hour, _ in hours), self.energy_in(hours, limit_w), highest_w, day)
 
     @property
     def is_empty(self) -> bool:

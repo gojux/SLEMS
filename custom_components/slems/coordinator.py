@@ -288,6 +288,7 @@ from .peak_charge import PEAK_CHARGE_MIN_WH, QUARTER_H, charging_active, eager_q
 from .peak_shaving import (
     THRESHOLD_HOLD,
     EconomicLimit,
+    PeakBlock,
     PeakProfile,
     ThresholdHold,
     auto_limit,
@@ -1042,6 +1043,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self._recent_import = RecentImport()
         self._price_trace = QuarterTrace()
         self._threshold_hold = ThresholdHold()
+        # The block of peaks the threshold of peak shaving covers (see PeakProfile.block).
+        self.peak_block: PeakBlock | None = None
         # Highest threshold of peak shaving since a run of a consumer became due (see threshold_with_run).
         self._run_threshold_pct: float | None = None
         # What the debug log last said of a run (kept threshold, kept import).
@@ -6195,6 +6198,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             profile = profile.with_quantile()
             cushion = peak_cushion_wh(battery.max_discharge_w, peak.interval_s) if battery is not None else 0.0
         full = False
+        if live:
+            self.peak_block = None
         if (
             mode is not PeakShavingMode.MANUAL
             and profile is not None
@@ -6267,6 +6272,17 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     )[0]
                     - battery.min_soc_pct
                 )
+            if live:
+                self.peak_block = block = block_profile.block(hours_for(threshold, max(limit, floor)), max(limit, floor))
+                if block is not None:
+                    self._log_run(
+                        "block",
+                        (block.hours, round(block.energy_wh, -2), block.day),
+                        "Peak shaving threshold %.1f %% covers %.0f Wh above %.0f W in the hours %s (highest 5 minute "
+                        "mean %.0f W, day %s)",
+                        threshold, block.energy_wh, max(limit, floor),
+                        ",".join(str(hour) for hour in block.hours), block.highest_w, block.day or "-",
+                    )
             if live and topped_up:
                 threshold = self._held_threshold(
                     wall_now, threshold, battery, settings,

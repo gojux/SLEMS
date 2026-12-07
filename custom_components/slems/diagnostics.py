@@ -74,6 +74,12 @@ def _peak_shaving(coordinator: SlemsCoordinator) -> dict:
         ),
         "peak": None if peak is None else {**_plain(peak), "limit_w": round(peak.limit_w), "mean_kw": round(peak.mean_kw, 3)},
         "economic": _plain(economic),
+        # What the threshold covers (see PeakProfile.block); without the day it is from.
+        "block": (
+            None
+            if (block := coordinator.peak_block) is None
+            else {"hours": list(block.hours), "energy_wh": round(block.energy_wh), "highest_w": round(block.highest_w)}
+        ),
         "charge_w": _plain(data.peak_charge) if data else None,
         "charge_limit_w": _plain(data.peak_charge_limit_w) if data else None,
         # Price plan above this month's peak (see grid_charge.choose_import_limit):

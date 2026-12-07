@@ -45,6 +45,33 @@ def profile_with_peak() -> PeakProfile:
     return PeakProfile.from_means(means)
 
 
+def test_block_a_threshold_covers() -> None:
+    """Day 1 has the higher power at 19:00, day 2 more energy at 19:00 to 21:00:
+    the block of the worst day names day 2, its energy and its highest power."""
+    means = {}
+    for day in (1, 2):
+        for hour in range(24):
+            for minute in range(0, 60, 5):
+                power = 500.0
+                if day == 1 and hour == 19 and minute < 10:
+                    power = 5000.0
+                if day == 2 and hour in (19, 20):
+                    power = 2500.0
+                means[at(day, hour, minute)] = power
+    profile = PeakProfile.from_means(means)
+    hours = [(19, 1.0), (20, 1.0), (21, 1.0)]
+    block = profile.with_worst_day().block(hours, 1500)
+    assert block.hours == (19, 20, 21)
+    assert block.day == at(2, 19).date()
+    assert block.energy_wh == pytest.approx(2000)
+    assert block.highest_w == pytest.approx(2500)
+    # The mean of the days: no single day, the highest power of all.
+    block = profile.block(hours, 1500)
+    assert block.day is None and block.highest_w == pytest.approx(5000)
+    assert block.energy_wh == pytest.approx((3500 * 10 / 60 + 2000) / 2)
+    assert profile.block([], 1500) is None
+
+
 def test_energy_above_uses_the_5_minute_peaks() -> None:
     profile = profile_with_peak()
     # 10 minutes 2500 W above 500 W per day: about 417 Wh.
