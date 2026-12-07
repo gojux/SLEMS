@@ -159,6 +159,7 @@ def coordinator(consumers: list[ConsumerConfig], support: dict[str, BatterySuppo
     c.consumers = consumers
     c.battery_support = support
     c.target_load = {}
+    c.target_moved = {}
     c.target_load_grid = {}
     c.battery_priority_day = BatteryPriorityDay()
     return c

@@ -139,7 +139,14 @@ die Freigabe ihrer Warmwasserladung. Dazu gehören der **Betriebsmodus**
 Warmwasser bedeuten; vorausgewählt ist, was nach Warmwasser klingt (z. B.
 `hot_water`, `dhw`, „Warmwasser“). Nur in diesen Zuständen zählt ihre
 gemessene Leistung als gesteuert; das Heizen bleibt eine ungesteuerte Last
-und ihre Prognose unverändert. Die Leistung im eingeschalteten Zustand ist
+und ihre Prognose unverändert. Die Warmwasserladung wandert in der Prognose:
+Aus Betriebsmodus und Leistung der letzten zehn Tage weiß SLEMS, wie viel
+der Energie der Wärmepumpe in welcher Tagesstunde Warmwasser war, nimmt das
+aus den Stunden bis zur Frist heraus und setzt den Lauf dort ein, wo er
+erwartet wird: beim Öffnen der Freigabe, bei offener Freigabe ohne Lauf ab
+jetzt, spätestens beim erzwungenen Start, und nach dem Lauf nichts mehr. Das
+Tagesdiagramm zeigt ihn als geplante Last der Tagesziele. Die Leistung im
+eingeschalteten Zustand ist
 ein Startwert: Mit **Gelernte Werte verwenden** lernt SLEMS sie im
 Warmwasserbetrieb, sie folgt so der Leistungszahl. Mit den Fühlern des
 Boilers als Temperaturfühler eignet sich ein Tagesziel **Temperatur**

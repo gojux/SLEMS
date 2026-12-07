@@ -195,6 +195,14 @@ from .forecast import (
     sum_series,
 )
 from .forecast.accuracy import PvAccuracyTracker
+from .hot_water_history import (
+    PROFILE_DAYS as HOT_WATER_DAYS,
+    expected_start,
+    hot_water_spans,
+    hour_profile,
+    hourly_energy,
+    moved_load,
+)
 from .bad_weather import BadWeatherMode
 from .battery_wear import ESTIMATED_CT_PER_KWH, Wear
 from .battery_priority import BatteryPriorityDay, night_energy_wh, priority_soc_pct
@@ -1156,6 +1164,11 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # Local hour start -> Wh of the forced runs the targets may still need
         # (extra load in the planning, see consumer_targets.forced_load).
         self.target_load: dict[datetime, float] = {}
+        # Hot water of a heat pump taken out of the hours of the forecast (Wh,
+        # negative): its run is in ``target_load`` where it is expected instead.
+        self.target_moved: dict[datetime, float] = {}
+        # consumer id -> mean hot water energy per hour of the day (see hot_water_history).
+        self.hot_water_profile: dict[str, dict[int, float]] = {}
         # The same per consumer with the source "grid" (battery support applies).
         self.target_load_grid: dict[str, dict[datetime, float]] = {}
         # Energy (Wh) each target still needs, and the parts expected from the
@@ -1357,6 +1370,57 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             await self._async_refresh_energy_estimates()
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Daily energy of the consumers failed")
+        try:
+            await self._async_refresh_hot_water()
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Hot water history of the heat pumps failed")
+
+    async def _async_refresh_hot_water(self) -> None:
+        """Hot water energy per hour of the day of the heat pumps with a hot
+        water release, from the history of their mode entity and the 5 minute
+        statistics of their power (see hot_water_history)."""
+        end = dt_util.utcnow()
+        start = end - timedelta(days=HOT_WATER_DAYS)
+        profiles: dict[str, dict[int, float]] = {}
+        for consumer in self.consumers:
+            if (
+                consumer.consumer_type is not ConsumerType.HEAT_PUMP
+                or not consumer.hot_water_release
+                or not consumer.power_entity_id
+            ):
+                continue
+            means = (
+                await async_statistic_means(self.hass, [consumer.power_entity_id], start, end, "5minute")
+            ).get(consumer.power_entity_id, {})
+            rows = await get_instance(self.hass).async_add_executor_job(
+                partial(
+                    get_significant_states,
+                    self.hass,
+                    start,
+                    end,
+                    [consumer.mode_entity_id],
+                    include_start_time_state=True,
+                    significant_changes_only=False,
+                    minimal_response=True,
+                    no_attributes=True,
+                    compressed_state_format=True,
+                )
+            )
+            changes = [
+                (dt_util.utc_from_timestamp(float(row["lu"])), str(row["s"]))
+                for row in rows.get(consumer.mode_entity_id) or []
+            ]
+            energy = hourly_energy(hot_water_spans(changes, consumer.hot_water_states, end), means)
+            profile = hour_profile(energy, means, self.forecaster.excluded_days)
+            if profile:
+                profiles[consumer.subentry_id] = profile
+            _LOGGER.debug(
+                "Hot water of consumer %s per hour of the day (Wh): %s, %.0f Wh a day",
+                consumer.subentry_id,
+                {hour: round(wh) for hour, wh in sorted(profile.items())},
+                sum(profile.values()),
+            )
+        self.hot_water_profile = profiles
 
     def _holiday_place(self) -> tuple[str | None, str | None]:
         """Country of Home Assistant and region of the public holidays."""
@@ -5511,6 +5575,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         local_now = dt_util.as_local(wall_now)
         self.target_states = {}
         self.target_load = {}
+        self.target_moved = {}
         self.target_load_grid = {}
         self.target_energy_wh = {}
         self.target_energy_next = {}
@@ -5666,8 +5731,21 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             )
             if real:
                 self._log_target(consumer, self.target_states[consumer.subentry_id], temperature)
-            # A heat pump's consumption is already in its own forecast model.
-            if consumer.consumer_type is ConsumerType.HEAT_PUMP or unplugged or charging_now:
+            # A heat pump's consumption is already in its own forecast model;
+            # only its hot water run moves to where it is expected.
+            if consumer.consumer_type is ConsumerType.HEAT_PUMP:
+                if consumer.hot_water_release and not unplugged and not charging_now:
+                    self._move_hot_water(
+                        consumer,
+                        settings,
+                        self.target_states[consumer.subentry_id],
+                        local_now,
+                        power_w=power,
+                        energy_wh=energy,
+                        drawn_w=state.power_w if state else None,
+                    )
+                continue
+            if unplugged or charging_now:
                 continue
             forced_w = power
             if settings.source is TargetSource.BATTERY:
@@ -5973,7 +6051,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         return result
 
     _TARGET_FIELDS = (
-        "target_states", "target_load", "target_load_grid", "target_energy_wh", "target_energy_next",
+        "target_states", "target_load", "target_moved", "target_load_grid", "target_energy_wh", "target_energy_next",
         "target_energy_estimated", "target_forecast_c", "target_demands",
     )
 
@@ -6067,9 +6145,53 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
     def _with_target_load(self, consumption: dict[datetime, float]) -> dict[datetime, float]:
         """Hourly consumption forecast plus the forced runs of the daily targets."""
         result = hourly(consumption)
-        for hour, wh in self.target_load.items():
-            result[hour] = result.get(hour, 0.0) + wh
+        for load in (self.target_load, self.target_moved):
+            for hour, wh in load.items():
+                result[hour] = max(0.0, result.get(hour, 0.0) + wh)
         return result
+
+    def _move_hot_water(
+        self,
+        consumer: ConsumerConfig,
+        settings: TargetSettings,
+        target: TargetState,
+        local_now: datetime,
+        *,
+        power_w: float,
+        energy_wh: float | None,
+        drawn_w: float | None,
+    ) -> None:
+        """The hot water run of a heat pump in the forecast where it is
+        expected instead of where it ran in the last days (see hot_water_history)."""
+        profile = self.hot_water_profile.get(consumer.subentry_id)
+        forecast = self.forecaster.forecast
+        until = target.end
+        if not profile or forecast is None or until is None or power_w <= 0:
+            return
+        window = self.surplus_windows.get(consumer.subentry_id)
+        running = drawn_w is not None and drawn_w >= RUNNING_W
+        if target.latest_start is not None:
+            opens = window[0] if window else window_opens(
+                settings, target.latest_start, until, net_since=target.net_since
+            )
+            start = expected_start(local_now, opens, target.latest_start, running)
+        elif window is not None:
+            start = expected_start(local_now, window[0], window[1], running)
+        elif energy_wh:
+            # Not reached and nothing planned: when it runs is not known.
+            return
+        else:
+            start = None
+        for hour, wh in moved_load(profile, hourly(forecast.heat_pump), local_now, until).items():
+            self.target_moved[hour] = self.target_moved.get(hour, 0.0) + wh
+        if start is None:
+            return
+        # A run takes what the runs of the last days took, or what the storage
+        # misses now if that is more (the forecast of its temperature knows
+        # no hot water drawn until the run); under way, what is left of it.
+        run_wh = energy_wh if running and energy_wh else max(energy_wh or 0.0, sum(profile.values()))
+        for hour, wh in run_load(start, None, energy_wh=run_wh, power_w=power_w).items():
+            self.target_load[hour] = self.target_load.get(hour, 0.0) + wh
 
     @staticmethod
     def _full_power_w(consumer: ConsumerConfig) -> float:

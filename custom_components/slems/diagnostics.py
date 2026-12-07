@@ -263,6 +263,11 @@ def _system(coordinator: SlemsCoordinator) -> dict:
         "peak_shaving": _peak_shaving(coordinator),
         # Peak shaving per day (raw values of the last weeks, see peak_history).
         "peak_history": coordinator.peak_history.summary(quarters),
+        # Mean hot water energy (Wh) per hour of the day of the heat pumps (see hot_water_history).
+        "hot_water_profile": {
+            subentry_id: {str(hour): round(wh) for hour, wh in sorted(profile.items())}
+            for subentry_id, profile in coordinator.hot_water_profile.items()
+        },
         "grid_quarters": {
             "recorded": len(quarters.covered),
             "complete": sum(1 for slot in quarters.covered if quarters.complete(slot)),
