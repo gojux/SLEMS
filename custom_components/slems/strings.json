@@ -1297,6 +1297,18 @@
       "total_discharging_energy": {
         "name": "Total discharged energy"
       },
+      "energy_from_grid": {
+        "name": "Charged from the grid"
+      },
+      "energy_from_solar": {
+        "name": "Charged from the PV"
+      },
+      "energy_to_home": {
+        "name": "Discharged into the home"
+      },
+      "energy_to_grid": {
+        "name": "Discharged into the grid"
+      },
       "base_load": {
         "name": "Base load"
       },

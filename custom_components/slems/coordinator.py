@@ -127,6 +127,7 @@ from .consumers import (
 )
 from .drivers import BatteryDriver, BatteryDriverError, BatteryTelemetry
 from .drivers.base import implausible_battery_power
+from .battery_flows import FlowCounter, split
 from .battery_distribution import (
     LEAVE_RAMP_S,
     BatteryDistributor,
@@ -400,6 +401,7 @@ BATTERY_PRIORITY_CHECK_S = 60.0
 PRICE_SAVINGS_STORE_KEY = "price_savings"
 PEAK_HISTORY_STORE_KEY = "peak_history"
 GRID_COSTS_STORE_KEY = "grid_costs"
+BATTERY_FLOWS_STORE_KEY = "battery_flows"
 # Sensor key and energy counter setting of the cost sensor of each side (see grid_costs).
 GRID_COST_SENSORS = {
     Side.IMPORT: ("import_cost", CONF_GRID_IMPORT_ENERGY_ENTITY),
@@ -1061,6 +1063,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # and the sides whose enabled cost sensor has no energy counter.
         self.grid_costs: dict[Side, CostCounter] = {side: CostCounter() for side in Side}
         self.grid_cost_missing: frozenset[Side] = frozenset()
+        # Energy of each battery per direction (see battery_flows).
+        self.battery_flows: dict[str, FlowCounter] = {b.subentry_id: FlowCounter() for b in batteries}
         # The current contract (None without one) and its prices per side and
         # quarter hour, for the market prices of the update they were computed with.
         self._contract_cache: tuple[Tariff | None] | None = None
@@ -1223,6 +1227,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.peak_history = PeakHistory.from_dict(stored.get(PEAK_HISTORY_STORE_KEY))
         costs = stored.get(GRID_COSTS_STORE_KEY) or {}
         self.grid_costs = {side: CostCounter.from_dict(costs.get(side.value)) for side in Side}
+        flows = stored.get(BATTERY_FLOWS_STORE_KEY) or {}
+        self.battery_flows = {b.subentry_id: FlowCounter.from_dict(flows.get(b.subentry_id)) for b in self.batteries}
         self.plan_changes = PlanChanges.from_dict(stored.get(PLAN_CHANGES_STORE_KEY))
         self.vacation_days = VacationDays.from_list(stored.get(VACATION_DAYS_STORE_KEY))
         for subentry_id, data in (stored.get(OUTDOOR_POWER_STORE_KEY) or {}).items():
@@ -1873,6 +1879,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         data[PRICE_SAVINGS_STORE_KEY] = self.price_savings.as_dict()
         data[PEAK_HISTORY_STORE_KEY] = self.peak_history.as_dict()
         data[GRID_COSTS_STORE_KEY] = {side.value: counter.as_dict() for side, counter in self.grid_costs.items()}
+        data[BATTERY_FLOWS_STORE_KEY] = {
+            subentry_id: counter.as_dict() for subentry_id, counter in self.battery_flows.items()
+        }
         data[PLAN_CHANGES_STORE_KEY] = self.plan_changes.as_dict()
         data[VACATION_DAYS_STORE_KEY] = self.vacation_days.as_list()
         data[OUTDOOR_POWER_STORE_KEY] = {
@@ -2120,6 +2129,23 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         if changed:
             self._schedule_save(STORAGE_SAVE_DELAY_S)
 
+    def _update_battery_flows(self, snapshot: SystemSnapshot) -> None:
+        """Add to the energy of each battery per direction (see battery_flows)."""
+        now = time.time()
+        powers = {
+            subentry_id: power
+            for subentry_id, telemetry in snapshot.batteries.items()
+            if (power := telemetry.grid_side_power_w) is not None
+        }
+        # Without the grid power or with a battery whose power is unknown the split would be a guess.
+        known = snapshot.grid_power_w is not None and snapshot.unread_battery_power_w == 0
+        flows = split(snapshot.grid_power_w, snapshot.pv_power_w, powers) if known else {}
+        before = [counter.as_dict() for counter in self.battery_flows.values()]
+        for subentry_id, counter in self.battery_flows.items():
+            counter.add(flows.get(subentry_id), now)
+        if before != [counter.as_dict() for counter in self.battery_flows.values()]:
+            self._schedule_save(STORAGE_SAVE_DELAY_S)
+
     @callback
     def relearn_phase(self, subentry_id: str) -> None:
         """Learn the phase of a battery or consumer anew (its button): forgets it and starts the
@@ -2322,6 +2348,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self._observe_phases(snapshot, now)
         self._observe_netting()
         self._update_grid_costs()
+        self._update_battery_flows(snapshot)
         # Runs after the new data has been stored.
         self.hass.loop.call_soon(self.controller.request)
         self.problems.update(now, snapshot)

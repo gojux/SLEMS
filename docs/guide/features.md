@@ -195,7 +195,9 @@ Guide: [Dashboard](dashboard.md).
   (profile of the last days, weekends and public holidays).
 - Sensors for the energy dashboard of Home Assistant (disabled by default):
   the current import and feed-in price per kWh, and running import costs and
-  feed-in compensation including base price and power price.
+  feed-in compensation including base price and power price; per battery
+  the energy charged from the grid and from the PV and discharged into the
+  home and into the grid.
 
 Guide: [Tariffs and prices](tariffs.md).
 

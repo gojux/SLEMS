@@ -34,6 +34,7 @@ from .coordinator import GRID_COST_SENSORS, SlemsConfigEntry, SlemsCoordinator, 
 from .drivers import BatteryTelemetry
 from .allocation import Strategy
 from .battery_distribution import LossModel
+from .battery_flows import FLOWS
 from .cell_balancing import TOP_ZONE_V, BalancingPhase, balance_status
 from .controller import ControlStatus
 from .entity import SlemsBatteryEntity, SlemsConsumerEntity, SlemsSystemEntity
@@ -928,6 +929,7 @@ async def async_setup_entry(
                 WearCostSensor(coordinator, battery),
                 PlannedBatteryPowerSensor(coordinator, battery),
                 LearnedCapacitySensor(coordinator, battery),
+                *(FlowEnergySensor(coordinator, battery, flow) for flow in FLOWS),
                 LastFullChargeSensor(coordinator, battery),
                 *(
                     [
@@ -1845,6 +1847,31 @@ class LearnedCapacitySensor(SlemsBatteryEntity, SensorEntity):
             "configured_kwh": round(self.battery.driver.capabilities.capacity_wh / 1000, 2),
             "in_use": self.battery.learn_capacity and self.native_value is not None,
         }
+
+
+class FlowEnergySensor(SlemsBatteryEntity, SensorEntity):
+    """Energy of a battery in one direction (see battery_flows), for the energy
+    dashboard ("charged from the grid", ...)."""
+
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 2
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(self, coordinator: SlemsCoordinator, battery, flow: str) -> None:
+        super().__init__(coordinator, battery, f"energy_{flow}")
+        self._flow = flow
+
+    @property
+    def available(self) -> bool:
+        """The total stays while the battery cannot be read."""
+        return self.coordinator.last_update_success
+
+    @property
+    def native_value(self) -> float:
+        counter = self.coordinator.battery_flows[self.battery.subentry_id]
+        return rounded_state(getattr(counter, self._flow), self.suggested_display_precision)
 
 
 class LearnedConsumerPowerSensor(SlemsConsumerEntity, SensorEntity):

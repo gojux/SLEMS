@@ -1297,6 +1297,18 @@
       "total_discharging_energy": {
         "name": "Entladene Energie gesamt"
       },
+      "energy_from_grid": {
+        "name": "Aus dem Netz geladen"
+      },
+      "energy_from_solar": {
+        "name": "Aus der PV geladen"
+      },
+      "energy_to_home": {
+        "name": "Ins Haus entladen"
+      },
+      "energy_to_grid": {
+        "name": "Ins Netz entladen"
+      },
       "base_load": {
         "name": "Grundlast"
       },

@@ -19,6 +19,7 @@
 - [Aufteilung auf die Batterien](#aufteilung-auf-die-batterien)
 - [Verschleißkosten der Batterie](#verschleißkosten-der-batterie)
 - [Wirkungsgrad der Batterie](#wirkungsgrad-der-batterie)
+- [Energie je Richtung für das Energie-Dashboard](#energie-je-richtung-für-das-energie-dashboard)
 - [Umstieg von einer anderen Batterie-Integration](#umstieg-von-einer-anderen-batterie-integration)
 - [Zell-Delta und aktiver Zellausgleich](#zell-delta-und-aktiver-zellausgleich)
 - [Selbsttest einer Batterie](#selbsttest-einer-batterie)
@@ -351,6 +352,28 @@ dem geringsten Gesamtverlust: bei kleiner Leistung eine Batterie, oberhalb des
 Break-even-Punkts mehrere (siehe [Aufteilung auf die Batterien](#aufteilung-auf-die-batterien)). Das funktioniert mit
 jeder Wirkungsgrad-Quelle, aber nur für Batterien, die AC- und DC-Leistung
 melden (Marstek Venus E 3.0).
+
+## Energie je Richtung für das Energie-Dashboard
+
+Seit Home Assistant 2026.12 nimmt das Energie-Dashboard eine Batterie entweder
+mit ihren zwei Gesamtzählern oder mit einem Zähler je Richtung. Für den
+zweiten Weg hat SLEMS je Batterie vier Sensoren, standardmäßig deaktiviert:
+**Aus dem Netz geladen**, **Aus der PV geladen**, **Ins Haus entladen** und
+**Ins Netz entladen**. Damit zeigt das Dashboard zum Beispiel, wie viel Laden
+aus dem Netz der Spitzenabfang oder günstige Stunden verursachen.
+
+- Die vier Sensoren einer Batterie auf ihrer Geräteseite aktivieren, dann in
+  den Energie-Einstellungen bei der Batterie statt der Gesamtzähler auswählen.
+- SLEMS berechnet sie aus der Leistung von Netz, PV und Batterien: Das Laden
+  nimmt zuerst den Netzbezug und den Rest aus der PV, das Entladen deckt
+  zuerst die Einspeisung, der Rest geht ins Haus. Jede Batterie bekommt den
+  Anteil ihrer Leistung.
+- Sie zählen ab dem Zeitpunkt, an dem SLEMS mit dieser Version läuft,
+  unabhängig von den Zählern der Batterie; die Summen können um wenige Prozent
+  von diesen abweichen. Die Zeit, in der Home Assistant nicht läuft, wird
+  nicht gezählt.
+- Energie, die eine Batterie entlädt, während eine andere lädt (zum Beispiel
+  beim Zellausgleich), steht in keinem der vier.
 
 ## Umstieg von einer anderen Batterie-Integration
 

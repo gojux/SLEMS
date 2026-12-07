@@ -206,7 +206,9 @@ Anleitung: [Dashboard](dashboard.de.md).
   letzten Tage, Wochenende und Feiertage).
 - Sensoren für das Energie-Dashboard von Home Assistant (standardmäßig
   deaktiviert): der aktuelle Bezugs- und Einspeisepreis je kWh sowie laufende
-  Bezugskosten und Einspeisevergütung inklusive Grundpreis und Leistungspreis.
+  Bezugskosten und Einspeisevergütung inklusive Grundpreis und Leistungspreis;
+  je Batterie die aus dem Netz und aus der PV geladene sowie die ins Haus und
+  ins Netz entladene Energie.
 
 Anleitung: [Tarife und Preise](tariffs.de.md).
 

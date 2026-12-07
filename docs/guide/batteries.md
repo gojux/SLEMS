@@ -19,6 +19,7 @@
 - [Distribution between batteries](#distribution-between-batteries)
 - [Battery wear costs](#battery-wear-costs)
 - [Battery efficiency](#battery-efficiency)
+- [Energy per direction for the energy dashboard](#energy-per-direction-for-the-energy-dashboard)
 - [Switching from another battery integration](#switching-from-another-battery-integration)
 - [Cell delta and active cell balancing](#cell-delta-and-active-cell-balancing)
 - [Self-test of a battery](#self-test-of-a-battery)
@@ -337,6 +338,27 @@ calculates the number of batteries with the lowest total loss: at low power
 one battery, above the break-even point several (see [distribution between batteries](#distribution-between-batteries)). This
 works with every efficiency source, but only for batteries that report AC and
 DC power (Marstek Venus E 3.0).
+
+## Energy per direction for the energy dashboard
+
+Since Home Assistant 2026.12 the energy dashboard takes a battery either with
+its two total counters or with a counter per direction. SLEMS has four sensors
+per battery for the second way, disabled by default: **Charged from the
+grid**, **Charged from the PV**, **Discharged into the home** and
+**Discharged into the grid**. With them the dashboard shows, for example, how
+much charging from the grid peak shaving or cheap hours cause.
+
+- Enable the four sensors of a battery on its device page, then select them
+  for the battery in the energy settings instead of the total counters.
+- SLEMS computes them from the power of the grid, the PV and the batteries:
+  charging takes the grid import first and the rest from the PV, discharging
+  covers the feed-in first and the rest goes into the home. Each battery gets
+  the share of its power.
+- They count from the moment SLEMS runs with this version, independent of the
+  counters of the battery; the sums can differ from those by a few percent.
+  The time Home Assistant does not run is not counted.
+- Energy one battery discharges while another one charges (for example during
+  cell balancing) is in none of the four.
 
 ## Switching from another battery integration
 
