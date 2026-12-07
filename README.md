@@ -13,7 +13,7 @@ consumption forecasts.
 
 > **Status: beta.** SLEMS has been running in production without problems
 > for quite some time; new features keep coming often. Details under
-> [Status and limits](#status-and-limits).
+> [Status and limits](README.md#status-and-limits).
 
 ## What SLEMS does for you
 

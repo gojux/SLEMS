@@ -12,7 +12,7 @@ nur auf den Moment, sondern plant den Tag aus PV- und Verbrauchsprognose.
 
 > **Status: Beta.** SLEMS läuft schon längere Zeit problemlos im
 > Produktivbetrieb; neue Funktionen kommen weiterhin häufig dazu. Details
-> unter [Status und Grenzen](#status-und-grenzen).
+> unter [Status und Grenzen](README.de.md#status-und-grenzen).
 
 ## Was SLEMS für dich tut
 
