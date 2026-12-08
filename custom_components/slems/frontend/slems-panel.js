@@ -4401,9 +4401,12 @@ class SlemsPanel extends HTMLElement {
           pvForecast: row.pv_half_w?.[half] ?? row.pv_wh,
           // Forecasts with one value per hour are drawn at the middle of the hour.
           pvHourly: !row.pv_half_w || row.pv_half_w[0] === row.pv_half_w[1],
-          consumptionForecast: row.consumption_wh,
+          // Hourly, around a run whose start is known also per half hour.
+          consumptionForecast: row.consumption_half_w?.[half] ?? row.consumption_wh,
+          consumptionHourly: !row.consumption_half_w,
           // Part of it: planned load of the consumers' daily targets.
-          consumerForecast: row.consumer_wh || null,
+          // Per half hour also 0, so the line of a run starts and ends at the zero line.
+          consumerForecast: row.consumer_half_w ? row.consumer_half_w[half] : row.consumer_wh || null,
           plannedCharge: row.planned_charge_w,
           plannedGridCharge: row.planned_grid_charge_w ?? null,
           plannedDischarge: row.planned_discharge_w ?? null,
@@ -4684,8 +4687,8 @@ class SlemsPanel extends HTMLElement {
     // Hourly values (both halves equal) get one point in the middle of the hour
     // instead of two, so the line has no steps.
     const hourlyKeys = {
-      consumptionForecast: () => true,
-      consumerForecast: () => true,
+      consumptionForecast: (r) => r.consumptionHourly,
+      consumerForecast: (r) => r.consumptionHourly,
       capLine: () => true,
       exportForecast: () => true,
       exportCompare: () => true,
@@ -4704,11 +4707,21 @@ class SlemsPanel extends HTMLElement {
         dash
       );
     };
-    // A limit as a level over the half hours it applies to.
+    // A limit as a level over the half hours it applies to, with its value at
+    // the right end on the side its series does not reach (the import stays
+    // above the line of peak shaving), inside the plot.
     const level = (key, color) => {
       if (!shown(key)) return "";
       const sign = NEGATIVE_SERIES.includes(key) ? -1 : 1;
-      return runs(rows, key)
+      const all = runs(rows, key);
+      const last = all.at(-1)?.at(-1);
+      let label = "";
+      if (last) {
+        const lineY = y(sign * last[key]);
+        const below = sign < 0 ? lineY + 13 <= plotBottom - 2 : lineY - 5 < pad.top + 10;
+        label = `<text x="${x(last.hour + 0.5) - 2}" y="${below ? lineY + 13 : lineY - 5}" class="tick" text-anchor="end" style="fill:${color}">${escapeHtml(this._watts(last[key]))}</text>`;
+      }
+      return label + all
         .map((run) => {
           const segments = [];
           let start = run[0];
@@ -4946,10 +4959,18 @@ class SlemsPanel extends HTMLElement {
     crosshair.setAttribute("visibility", "visible");
     const t = this._t;
     const c = this._colors;
-    const entry = (color, label, value) =>
+    // Lines get the stroke of the legend ("dash": forecast, "solid": measured,
+    // else the dash pattern), bars and areas a filled field.
+    const mark = (color, line) =>
+      line
+        ? `<svg class="swatch-line" width="14" height="10"><line x1="1" y1="5" x2="13" y2="5" stroke="${color}" stroke-width="2" stroke-linecap="round" ${
+            line === "solid" ? "" : `stroke-dasharray="${line === "dash" ? "4 3" : line}"`
+          }/></svg>`
+        : `<span class="swatch" style="background:${color}"></span>`;
+    const entry = (color, label, value, line) =>
       value === null || value === undefined
         ? ""
-        : `<div><span class="swatch" style="background:${color}"></span>${label}<b>${escapeHtml(this._watts(value))}</b></div>`;
+        : `<div>${mark(color, line)}${label}<b>${escapeHtml(this._watts(value))}</b></div>`;
     // Series hidden in the legend are left out.
     const v = (key) => (this._hiddenSeries.has(key) ? null : row[key]);
     const stripesCss = `repeating-linear-gradient(45deg, ${c.battery} 0 2px, ${c.grid} 2px 4px)`;
@@ -4958,10 +4979,10 @@ class SlemsPanel extends HTMLElement {
       : v("actualMixedCharge")
         ? entry(stripesCss, t.actualMixedCharge, v("actualCharge"))
         : entry(c.battery, t.actualCharge, v("actualCharge"));
-    const percentEntry = (color, label, value) =>
+    const percentEntry = (color, label, value, line) =>
       value === null || value === undefined
         ? ""
-        : `<div><span class="swatch" style="background:${color}"></span>${label}<b>${escapeHtml(this._percent(value))}</b></div>`;
+        : `<div>${mark(color, line)}${label}<b>${escapeHtml(this._percent(value))}</b></div>`;
     // Consumers whose daily target has a span in this half hour.
     const laneEntries = (this._laneSpans || [])
       .map((lane) => {
@@ -4974,16 +4995,16 @@ class SlemsPanel extends HTMLElement {
       })
       .join("");
     tooltip.innerHTML = `<div class="tt-title">${slotTime(slot)}–${slotTime(slot + 1)}</div>
-      ${entry(c.pv, t.pvForecast, v("pvForecast"))}${entry(c.pv, t.pvActual, v("pvActual"))}
-      ${entry(c.house, t.consumptionForecast, v("consumptionForecast"))}${entry(c.house, t.consumptionActual, v("consumptionActual"))}
-      ${entry(c.consumer, t.consumerForecast, v("consumerForecast"))}
-      ${entry(c.grid, t.exportForecast, v("exportForecast"))}${entry(c.grid, t.exportActual, v("exportActual"))}
-      ${v("importForecast") > 0 ? entry(c.grid, t.importForecast, v("importForecast")) : ""}${v("importActual") > 0 ? entry(c.grid, t.importActual, v("importActual")) : ""}
-      ${entry(greyed(c.pv, c.muted), t.capLine, v("capLine"))}${entry(greyed(c.battery, c.muted), t.gridFriendlyLine, v("gridFriendlyLine"))}${entry(greyed(c.grid, c.muted), t.peakLine, v("peakLine"))}
+      ${entry(c.pv, t.pvForecast, v("pvForecast"), "dash")}${entry(c.pv, t.pvActual, v("pvActual"), "solid")}
+      ${entry(c.house, t.consumptionForecast, v("consumptionForecast"), "dash")}${entry(c.house, t.consumptionActual, v("consumptionActual"), "solid")}
+      ${entry(c.consumer, t.consumerForecast, v("consumerForecast"), "dash")}
+      ${entry(c.grid, t.exportForecast, v("exportForecast"), "dash")}${entry(c.grid, t.exportActual, v("exportActual"), "solid")}
+      ${v("importForecast") > 0 ? entry(c.grid, t.importForecast, v("importForecast"), "dash") : ""}${v("importActual") > 0 ? entry(c.grid, t.importActual, v("importActual"), "solid") : ""}
+      ${entry(greyed(c.pv, c.muted), t.capLine, v("capLine"), LIMIT_DASH.capLine)}${entry(greyed(c.battery, c.muted), t.gridFriendlyLine, v("gridFriendlyLine"), LIMIT_DASH.gridFriendlyLine)}${entry(greyed(c.grid, c.muted), t.peakLine, v("peakLine"), LIMIT_DASH.peakLine)}
       ${entry(c.battery, t.plannedCharge, v("plannedCharge"))}${v("plannedGridCharge") > 0 ? entry(c.grid, t.plannedGridCharge, v("plannedGridCharge")) : ""}${actual}
       ${v("plannedDischarge") > 0 ? entry(`${c.battery}66`, t.plannedDischarge, v("plannedDischarge")) : ""}${v("actualDischarge") > 0 ? entry(`${c.battery}b3`, t.actualDischarge, v("actualDischarge")) : ""}
-      ${percentEntry(c.battery, t.socForecast, v("socForecast"))}${percentEntry(c.battery, t.socActual, v("socActual"))}
-      ${entry(c.muted, t.exportCompare, v("exportCompare"))}${percentEntry(c.muted, t.socCompare, v("socCompare"))}
+      ${percentEntry(c.battery, t.socForecast, v("socForecast"), "dash")}${percentEntry(c.battery, t.socActual, v("socActual"), "solid")}
+      ${entry(c.muted, t.exportCompare, v("exportCompare"), COMPARE_DASH)}${percentEntry(c.muted, t.socCompare, v("socCompare"), COMPARE_DASH)}
       ${v("capExcess") > 0 ? entry(c.pv, t.capExcess, v("capExcess")) : ""}${
         v("capCurtailed") > 0
           ? entry(
@@ -7722,6 +7743,8 @@ const STYLE = `
   .tooltip b { margin-left: auto; font-weight: 500; font-variant-numeric: tabular-nums; }
   .tt-title { font-weight: 500; margin-bottom: 4px; }
   .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .tooltip .swatch { margin: 0 2px; }
+  .swatch-line { flex: none; }
   .table-wrap { overflow-x: auto; margin-top: 12px; }
   table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--divider-color); white-space: nowrap; }

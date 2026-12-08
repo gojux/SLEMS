@@ -98,7 +98,10 @@ def test_the_run_is_expected_at_the_release_then_now_then_forced() -> None:
     assert expected_start(at(7, 15, 20), opens, latest, True) == at(7, 15, 20)
 
 
-def moving(now: datetime, target, *, energy_wh: float | None = 0.0, drawn_w: float | None = 0.0, window=None):
+def moving(
+    now: datetime, target, *, energy_wh: float | None = 0.0, drawn_w: float | None = 0.0, window=None, days=(7,),
+    source=None, halves: dict | None = None,
+):
     """The loads ``SlemsCoordinator._move_hot_water`` leaves for a heat pump of 4 kW."""
     from types import SimpleNamespace
 
@@ -109,14 +112,18 @@ def moving(now: datetime, target, *, energy_wh: float | None = 0.0, drawn_w: flo
         # 3 kWh a day: mostly at noon, some in the afternoon.
         hot_water_profile={"boiler": {12: 1500.0, 13: 900.0, 14: 600.0}},
         forecaster=SimpleNamespace(
-            forecast=SimpleNamespace(heat_pump={at(day, hour): 2000.0 for day in (7, 8) for hour in range(24)})
+            forecast=SimpleNamespace(heat_pump={at(day, hour): 2000.0 for day in days for hour in range(24)})
         ),
         surplus_windows={"boiler": window} if window else {},
         target_load={},
         target_moved={},
+        target_load_half={} if halves is None else halves,
     )
+    control._add_hot_water_run = lambda *args: SlemsCoordinator._add_hot_water_run(control, *args)
+    control._move_next_hot_water = lambda *args: SlemsCoordinator._move_next_hot_water(control, *args)
     settings = TargetSettings(
-        type=TargetType.TEMPERATURE, source=TargetSource.GRID, window_before_forced=True, release_window_min=150
+        type=TargetType.TEMPERATURE, source=source or TargetSource.GRID, window_before_forced=True,
+        release_window_min=150,
     )
     SlemsCoordinator._move_hot_water(
         control, SimpleNamespace(subentry_id="boiler"), settings, target, now,
@@ -160,3 +167,56 @@ def test_after_the_run_nothing_is_left_of_it_today() -> None:
     window = (at(7, 11), at(7, 13), at(7, 15, 30))
     load, _ = moving(at(7, 9), TargetState(TargetMode.SURPLUS, 10.0, None, at(7, 15, 30)), energy_wh=2500.0, window=window)
     assert load == {at(7, 11): pytest.approx(3000)}
+
+
+def test_the_run_of_the_next_day_is_a_mean_one_before_its_deadline() -> None:
+    from custom_components.slems.consumer_targets import TargetMode, TargetSource, TargetState
+
+    target = TargetState(TargetMode.WAITING, 0.0, at(7, 15, 13), at(7, 15, 30))
+    load, moved = moving(at(7, 9), target, days=(7, 8))
+    # 3 kWh at 4 kW take 45 minutes: forced at 14:45, released 150 minutes before, at 12:15.
+    assert load[at(8, 12)] == pytest.approx(3000)
+    assert {hour: wh for hour, wh in moved.items() if hour.day == 8} == {
+        at(8, 12): pytest.approx(-1500), at(8, 13): pytest.approx(-900), at(8, 14): pytest.approx(-600),
+    }
+    # Today as without the next day.
+    assert load[at(7, 12)] == pytest.approx(4000 * 17 / 60)
+    assert sum(load.values()) == pytest.approx(-sum(moved.values()))
+    # Today's run done: the one of tomorrow stays.
+    load, _ = moving(at(7, 13, 30), TargetState(TargetMode.DONE, 0.0, None, at(7, 15, 30)), days=(7, 8))
+    assert load == {at(8, 12): pytest.approx(3000)}
+    # Surplus only: when it runs tomorrow is not planned yet.
+    load, moved = moving(at(7, 9), target, days=(7, 8), source=TargetSource.SURPLUS)
+    assert all(hour.day == 7 for hour in (*load, *moved))
+    # A replacement target (safety net) has no next day.
+    net = TargetState(TargetMode.WAITING, 0.0, at(7, 15, 13), at(7, 15, 30), net_since=at(7, 8))
+    load, _ = moving(at(7, 9), net, days=(7, 8))
+    assert all(hour.day == 7 for hour in load)
+
+
+def test_the_run_is_known_per_half_hour() -> None:
+    from custom_components.slems.consumer_targets import TargetMode, TargetState, run_load
+
+    halves: dict = {}
+    load, _ = moving(at(7, 9), TargetState(TargetMode.WAITING, 0.0, at(7, 15, 13), at(7, 15, 30)), halves=halves)
+    # From 12:43: 17 minutes in the half hour from 12:30, the rest of the 3 kWh from 13:00.
+    assert halves == {at(7, 12, 30): pytest.approx(4000 * 17 / 60), at(7, 13): pytest.approx(3000 - 4000 * 17 / 60)}
+    assert sum(halves.values()) == pytest.approx(sum(load.values()))
+    assert run_load(at(7, 12, 10), None, energy_wh=1000.0, power_w=4000.0, period=timedelta(minutes=30)) == {
+        at(7, 12): pytest.approx(1000)
+    }
+
+
+def test_the_day_plan_has_half_hours_around_a_run() -> None:
+    from custom_components.slems.coordinator import SlemsCoordinator
+
+    consumption = {at(7, hour): 2000.0 + (3000.0 if hour == 12 else 0.0) for hour in range(24)}
+    rows = SlemsCoordinator._day_plan(
+        {}, consumption, None, at(7, 9),
+        target_load={at(7, 12): 3000.0}, target_half={at(7, 12): 1000.0, at(7, 12, 30): 2000.0},
+    )
+    assert rows[12]["consumption_half_w"] == [4000, 6000] and rows[12]["consumer_half_w"] == [2000, 4000]
+    # The hours next to it as two equal halves, the others hourly.
+    assert rows[11]["consumption_half_w"] == [2000, 2000] and rows[13]["consumer_half_w"] == [0, 0]
+    assert "consumption_half_w" not in rows[10] and "consumption_half_w" not in rows[14]
+    assert rows[12]["consumption_wh"] == 5000 and rows[12]["consumer_wh"] == 3000

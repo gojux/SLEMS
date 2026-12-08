@@ -50,14 +50,17 @@ SLEMS adds the entry **SLEMS** to the Home Assistant sidebar.
     bars) and the measured
     charging (solid bars), below the zero line the same for the discharging
     (what the batteries deliver next to the grid import), the planned load of the consumers' daily targets
-    (pink, dashed; part of the consumption forecast), plus the projected total
+    (pink, dashed; part of the consumption forecast; the forecasts are hourly
+    values drawn at the middle of the hour, around the hot water run of a heat
+    pump the consumption and this load are per half hour), plus the projected total
     state of charge (dashed) and the measured one (solid) with their scale in %
     on the right.
   - **Limit lines**, each in the colour of the series it limits, greyed and
     with its own dash: the **PV limit of the feed-in cap** (orange grey), the
     **Limit of grid friendly charging** (green grey, today from now on while
     PV is forecast: the batteries charge above it) and the **Peak shaving
-    limit** (blue grey, below the zero line). While more than one of them is
+    limit** (blue grey, below the zero line); the two levels have their value
+    at the right end of the line. While more than one of them is
     active they are all hidden until switched on in the legend; a single one
     is shown. The browser keeps the choice made in the legend. The simulation
     draws the limits with its own settings.
@@ -74,7 +77,8 @@ SLEMS adds the entry **SLEMS** to the Home Assistant sidebar.
     surplus, deficits covered by the batteries, import peak shaving and night
     discharge if enabled.
   - Hovering (on a phone: tapping, a tap elsewhere closes it) shows the values
-    of a half hour; selecting an entry of the legend hides or shows that
+    of a half hour, each with the stroke of its line as in the legend (dashed:
+    forecast, solid: measured, a filled field: bars); selecting an entry of the legend hides or shows that
     series (the scale follows the series shown; the browser keeps the choice;
     **PV above the limit** of the feed-in cap is hidden until switched on);
     **Show table** switches to a table.

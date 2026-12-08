@@ -55,14 +55,17 @@ SLEMS fügt der Seitenleiste von Home Assistant den Eintrag **SLEMS** hinzu.
     unter der Nulllinie dasselbe für das Entladen (was die Batterien neben dem
     Netzbezug liefern), die
     geplante Last der Tagesziele der Verbraucher (rosa, gestrichelt; Teil der
-    Verbrauchsprognose), dazu den prognostizierten Gesamt-Ladezustand
+    Verbrauchsprognose; die Prognosen sind Stundenwerte in der Stundenmitte,
+    um den Warmwasserlauf einer Wärmepumpe stehen Verbrauch und diese Last je
+    halbe Stunde), dazu den prognostizierten Gesamt-Ladezustand
     (gestrichelt) und den gemessenen (durchgezogen) mit ihrer Skala in %
     rechts.
   - **Grenzlinien**, je in der Farbe der Kurve, die sie begrenzen, gedämpft
     und mit eigener Strichart: die **PV-Grenze der Einspeisebegrenzung**
     (orange-grau), die **Grenze netzdienliches Laden** (grün-grau, heute ab
     jetzt, solange PV erwartet wird: Darüber laden die Batterien) und die
-    **Grenze Bezugsspitzen** (blau-grau, unter der Nulllinie). Sind mehrere
+    **Grenze Bezugsspitzen** (blau-grau, unter der Nulllinie); die beiden
+    waagrechten Grenzen tragen ihren Wert am rechten Ende der Linie. Sind mehrere
     davon aktiv, sind alle ausgeblendet, bis du sie in der Legende einschaltest;
     eine einzelne ist sichtbar. Die Auswahl in der Legende merkt sich der
     Browser. Die Simulation zeichnet die Grenzen mit ihren eigenen
@@ -80,7 +83,9 @@ SLEMS fügt der Seitenleiste von Home Assistant den Eintrag **SLEMS** hinzu.
     Defizite aus den Batterien, Bezugsspitzen abfangen und Nachtentladung,
     falls aktiviert.
   - Beim Überfahren erscheinen die Werte einer halben Stunde (am Handy durch
-    Antippen, Tippen daneben schließt sie); das Auswählen eines Eintrags der
+    Antippen, Tippen daneben schließt sie), je mit dem Strich ihrer Linie wie
+    in der Legende (gestrichelt: Prognose, durchgezogen: gemessen, gefülltes
+    Feld: Balken); das Auswählen eines Eintrags der
     Legende blendet diese Kurve aus oder ein (die Skala folgt den angezeigten
     Kurven; der Browser merkt sich die Auswahl; **PV über der Grenze** der
     Einspeisebegrenzung ist ausgeblendet, bis du es einschaltest); **Tabelle

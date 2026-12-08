@@ -135,8 +135,11 @@ mode and the power of the last ten days SLEMS knows how much of the heat
 pump's energy was hot water in which hour of the day, takes that out of the
 hours up to the deadline and puts the run where it is expected: when the
 release opens, with the release open and no run yet from now on, at the
-latest at the forced start, and nothing more once it has run. The chart of
-the day shows it as the planned load of the daily targets. The power when on is a starting value: with **Use learned
+latest at the forced start, and nothing more once it has run. For the day
+after, whose target does not exist yet, a run with the energy of the last
+days stands at the opening of the release before the same deadline (not with
+the source **Surplus only**). The chart of
+the day shows it as the planned load of the daily targets, per half hour. The power when on is a starting value: with **Use learned
 values** SLEMS learns it in hot water mode, so it follows the coefficient of
 performance. With the boiler's sensors as temperature sensors a daily target
 **Temperature** fits (e.g. minimum 42 °C, target 50 °C, deadline 16:00). The

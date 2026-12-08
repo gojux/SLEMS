@@ -13,7 +13,10 @@ statistics of its power comes the hot water energy per hour of the day
 (``hour_profile``). In the hours until the deadline of the daily target that
 share is taken out of the forecast (``moved_load``) and the run is put where
 it is expected (``expected_start``): the energy moves, the total of the day
-stays about the same. After the deadline the forecast is left as it is.
+stays about the same. The target of the day after does not exist yet; its
+run is a mean one before the same deadline (the profile of the hours between
+the two deadlines is taken out for it). Beyond that the forecast is left as
+it is.
 
 The run starts when the heat pump takes the release, which SLEMS does not
 decide. In the days seen it started within minutes of the release or only

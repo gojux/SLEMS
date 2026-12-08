@@ -875,14 +875,18 @@ def forced_load(
     return run_load(max(state.latest_start, local_now), state.end, energy_wh=energy, power_w=power_w)
 
 
-def run_load(start: datetime, end: datetime | None, *, energy_wh: float, power_w: float) -> dict[datetime, float]:
-    """Energy (Wh) per local hour of a run at ``power_w`` from ``start`` until
-    ``energy_wh`` is covered, at most until ``end`` (None: no end)."""
+def run_load(
+    start: datetime, end: datetime | None, *, energy_wh: float, power_w: float, period: timedelta = HOUR
+) -> dict[datetime, float]:
+    """Energy (Wh) per local hour (or ``period``, which divides an hour) of a
+    run at ``power_w`` from ``start`` until ``energy_wh`` is covered, at most
+    until ``end`` (None: no end)."""
     result: dict[datetime, float] = {}
     moment = start
+    minutes = int(period / timedelta(minutes=1))
     while energy_wh > 0 and power_w > 0 and (end is None or moment < end):
-        hour = moment.replace(minute=0, second=0, microsecond=0)
-        until = next_start(hour, HOUR) if end is None else min(next_start(hour, HOUR), end)
+        hour = moment.replace(minute=moment.minute - moment.minute % minutes, second=0, microsecond=0)
+        until = next_start(hour, period) if end is None else min(next_start(hour, period), end)
         wh = min(energy_wh, power_w * real_duration(moment, until) / HOUR)
         result[hour] = result.get(hour, 0.0) + wh
         energy_wh -= wh

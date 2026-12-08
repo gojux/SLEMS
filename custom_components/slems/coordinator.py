@@ -1171,6 +1171,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # Hot water of a heat pump taken out of the hours of the forecast (Wh,
         # negative): its run is in ``target_load`` where it is expected instead.
         self.target_moved: dict[datetime, float] = {}
+        # Local half hour start -> Wh of the runs in ``target_load`` whose
+        # start is known to the minute (for the chart of the day).
+        self.target_load_half: dict[datetime, float] = {}
         # consumer id -> mean hot water energy per hour of the day (see hot_water_history).
         self.hot_water_profile: dict[str, dict[int, float]] = {}
         # The same per consumer with the source "grid" (battery support applies).
@@ -4477,6 +4480,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             pv_power=pv_power,
             battery=battery,
             target_load=self.target_load,
+            target_half=self.target_load_half,
         )
         result.day_plan_tomorrow = self._day_plan(
             pv_hourly,
@@ -4488,6 +4492,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             pv_power=pv_power,
             battery=battery,
             target_load=self.target_load,
+            target_half=self.target_load_half,
         )
         return result
 
@@ -5603,6 +5608,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.target_states = {}
         self.target_load = {}
         self.target_moved = {}
+        self.target_load_half = {}
         self.target_load_grid = {}
         self.target_energy_wh = {}
         self.target_energy_next = {}
@@ -6078,8 +6084,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         return result
 
     _TARGET_FIELDS = (
-        "target_states", "target_load", "target_moved", "target_load_grid", "target_energy_wh", "target_energy_next",
-        "target_energy_estimated", "target_forecast_c", "target_demands",
+        "target_states", "target_load", "target_moved", "target_load_half", "target_load_grid", "target_energy_wh",
+        "target_energy_next", "target_energy_estimated", "target_forecast_c", "target_demands",
     )
 
     @contextmanager
@@ -6195,6 +6201,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         until = target.end
         if not profile or forecast is None or until is None or power_w <= 0:
             return
+        heat_pump = hourly(forecast.heat_pump)
+        self._move_next_hot_water(profile, heat_pump, settings, target, until, power_w)
         window = self.surplus_windows.get(consumer.subentry_id)
         running = drawn_w is not None and drawn_w >= RUNNING_W
         if target.latest_start is not None:
@@ -6209,7 +6217,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             return
         else:
             start = None
-        for hour, wh in moved_load(profile, hourly(forecast.heat_pump), local_now, until).items():
+        for hour, wh in moved_load(profile, heat_pump, local_now, until).items():
             self.target_moved[hour] = self.target_moved.get(hour, 0.0) + wh
         if start is None:
             return
@@ -6217,8 +6225,41 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # misses now if that is more (the forecast of its temperature knows
         # no hot water drawn until the run); under way, what is left of it.
         run_wh = energy_wh if running and energy_wh else max(energy_wh or 0.0, sum(profile.values()))
-        for hour, wh in run_load(start, None, energy_wh=run_wh, power_w=power_w).items():
+        self._add_hot_water_run(start, run_wh, power_w)
+
+    def _add_hot_water_run(self, start: datetime, energy_wh: float, power_w: float) -> None:
+        for hour, wh in run_load(start, None, energy_wh=energy_wh, power_w=power_w).items():
             self.target_load[hour] = self.target_load.get(hour, 0.0) + wh
+        for half, wh in run_load(start, None, energy_wh=energy_wh, power_w=power_w, period=HALF_HOUR).items():
+            self.target_load_half[half] = self.target_load_half.get(half, 0.0) + wh
+
+    def _move_next_hot_water(
+        self,
+        profile: dict[int, float],
+        heat_pump: dict[datetime, float],
+        settings: TargetSettings,
+        target: TargetState,
+        until: datetime,
+        power_w: float,
+    ) -> None:
+        """The run of the day after the deadline ``until``, as far as the
+        forecast reaches: the target of that day does not exist yet, so its
+        run is a mean one (the energy of the last days) that ends at the same
+        deadline, expected at the opening of the release before it. Not with
+        the source "surplus only" (no forced run, the surplus window of that
+        day is not planned yet) and not for a replacement target."""
+        if settings.source is TargetSource.SURPLUS or target.net_since is not None:
+            return
+        next_end = until + timedelta(days=1)
+        run_wh = sum(profile.values())
+        latest = next_end - timedelta(hours=run_wh / power_w)
+        start = window_opens(settings, latest, next_end) or latest
+        if start.replace(minute=0, second=0, microsecond=0) not in heat_pump:
+            return
+        for hour, wh in moved_load(profile, heat_pump, until, next_end).items():
+            if hour in heat_pump:
+                self.target_moved[hour] = self.target_moved.get(hour, 0.0) + wh
+        self._add_hot_water_run(start, run_wh, power_w)
 
     @staticmethod
     def _full_power_w(consumer: ConsumerConfig) -> float:
@@ -6612,6 +6653,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         pv_power=None,
         battery: BatteryGroup | None = None,
         target_load: dict[datetime, float] | None = None,
+        target_half: dict[datetime, float] | None = None,
     ) -> list[dict]:
         """Hours of a day for the dashboard.
 
@@ -6621,7 +6663,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         cap: PV level above which is capped (consumption + limit) and the
         energy above it, of which the curtailed part, from the fine periods.
         Per half hour: mean PV power from the native forecast periods
-        (``pv_half_w``) and the feed-in cap energies (``cap_*_half_wh``).
+        (``pv_half_w``) and the feed-in cap energies (``cap_*_half_wh``);
+        around a run whose start is known to the minute (``target_half``)
+        also the consumption and the consumers (``consumption_half_w``,
+        ``consumer_half_w``, mean W).
         ``cap_lost_wh`` is the energy the projection expects above the limit
         (curtailed by the inverter), with the reason: batteries "full" or
         their "charge_power" too low.
@@ -6635,6 +6680,11 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         soc = projection.soc_pct if projection else {}
         grid = projection.grid_w if projection else {}
         from_surplus = projection.consumer_w if projection else {}
+        target_half = target_half or {}
+
+        def fine_wh(hour_start: datetime) -> float:
+            return target_half.get(hour_start, 0.0) + target_half.get(hour_start + HALF_HOUR, 0.0)
+
         rows = []
         for hour in range(24):
             start = day_start + timedelta(hours=hour)
@@ -6665,6 +6715,13 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     "grid_w": round(grid[start]) if start in grid else None,
                 }
             )
+            # The hour before and after too: a line from an hourly value would start the run early.
+            if start in consumption_hourly and any(fine_wh(start + timedelta(hours=o)) for o in (-1, 0, 1)):
+                fine = fine_wh(start)
+                halves = [2 * target_half.get(start + HALF_HOUR * i, 0.0) for i in range(2)]
+                total = consumption_hourly[start] + from_surplus.get(start, 0.0)
+                rows[-1]["consumption_half_w"] = [round(max(0.0, total - fine + half)) for half in halves]
+                rows[-1]["consumer_half_w"] = [round(max(0.0, consumers - fine + half)) for half in halves]
             if pv_power is not None:
                 rows[-1]["pv_half_w"] = [
                     round(mean_power(pv_power, start + HALF_HOUR * i, HALF_HOUR))

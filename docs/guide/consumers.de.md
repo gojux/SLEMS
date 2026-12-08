@@ -144,8 +144,11 @@ Aus Betriebsmodus und Leistung der letzten zehn Tage weiß SLEMS, wie viel
 der Energie der Wärmepumpe in welcher Tagesstunde Warmwasser war, nimmt das
 aus den Stunden bis zur Frist heraus und setzt den Lauf dort ein, wo er
 erwartet wird: beim Öffnen der Freigabe, bei offener Freigabe ohne Lauf ab
-jetzt, spätestens beim erzwungenen Start, und nach dem Lauf nichts mehr. Das
-Tagesdiagramm zeigt ihn als geplante Last der Tagesziele. Die Leistung im
+jetzt, spätestens beim erzwungenen Start, und nach dem Lauf nichts mehr. Für
+den Tag danach, dessen Ziel es noch nicht gibt, steht ein Lauf mit der
+Energie der letzten Tage beim Öffnen der Freigabe vor derselben Frist (nicht
+mit der Quelle **Nur Überschuss**). Das
+Tagesdiagramm zeigt ihn als geplante Last der Tagesziele, je halbe Stunde. Die Leistung im
 eingeschalteten Zustand ist
 ein Startwert: Mit **Gelernte Werte verwenden** lernt SLEMS sie im
 Warmwasserbetrieb, sie folgt so der Leistungszahl. Mit den Fühlern des
