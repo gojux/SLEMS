@@ -1947,6 +1947,12 @@
     "target_missed_unplugged_message": {
       "message": "{name} got {got} of {goal} by {deadline}; no car was plugged in for {unplugged} of the period. Plug the car in early enough, or set the deadline to when it is usually plugged in."
     },
+    "target_limit_title": {
+      "message": "Daily target of {name} will be missed because of the import limit"
+    },
+    "target_limit_message": {
+      "message": "{name} will probably not reach its daily target by {deadline}, about {short} kWh will be missing. The reason is the import limit of peak shaving ({limit} W): to keep the grid import below it, it does not run at full power. Select a later deadline or a higher import limit, or start it yourself (a wallbox with **Charge now**) if it is needed in time."
+    },
     "net_missed_title": {
       "message": "Minimum of {name} not reached in time"
     },

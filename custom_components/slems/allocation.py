@@ -188,7 +188,9 @@ class ConsumerRequest:
     # batteries (boost), or runs regardless of the surplus (forced).
     boost: bool = False
     forced: bool = False
-    # Forced from the batteries only: at most what they can deliver.
+    # Forced with at most this power: from the batteries only what they can
+    # deliver, a run planned below the import limit of peak shaving what is
+    # left below it.
     forced_max_w: float | None = None
 
     @property

@@ -1406,6 +1406,8 @@ class PlannedConsumerPowerSensor(SlemsConsumerEntity, SensorEntity):
             "target_net_until": target.end.isoformat() if target and target.net_since and target.end else None,
             # The forced run starts early in a cheaper window (price aware control).
             "target_price_window": bool(target and target.price_window),
+            # The forced run starts earlier and stays below the import limit of peak shaving.
+            "target_limited": bool(target and target.limited),
             "target_last_result": progress.last_result,
             # Energy still needed for the target (Wh), None when not known.
             # The energy is estimated from the last days (energy per kelvin not learned yet).

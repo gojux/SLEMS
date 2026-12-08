@@ -375,7 +375,10 @@ reached, during the day for the coming evening and night.
   the limit, consumers running for a daily target are throttled, the lowest
   priority first: power controlled ones down to their minimum power, then
   those outside their minimum runtime switch off. The daily target catches up
-  later.
+  later. The run of a power controlled consumer with a target **Energy** or
+  **State of charge** (e.g. a wallbox) is planned with the power below the
+  limit from the start, so it begins earlier; see
+  [daily target](consumers.md#daily-target), **Below the import limit**.
 
 **Charge from the grid for peak shaving** (switch, on by default, shown only
 with a power price): import below this month's peak costs no power price.

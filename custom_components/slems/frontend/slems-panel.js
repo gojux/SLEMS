@@ -383,6 +383,8 @@ const STRINGS = {
     laneLegend: { period: "Period", net: "Safety net", release: "Release", surplus: "Surplus window", forced: "Forced", running: "Running", deadline: "Deadline" },
     targetLatestPrice: "from {time} in the cheapest window",
     targetForcedPrice: "running in the cheapest window",
+    targetLatestLimit: "forced from {time}, earlier because of the import limit",
+    targetForcedLimit: "running forced, earlier because of the import limit",
     targetDone: "reached",
     targetEnergyLeft: "about {energy} to go",
     targetEnergyLearning: "energy still being learned",
@@ -1290,6 +1292,8 @@ const STRINGS = {
     laneLegend: { period: "Zeitraum", net: "Sicherheitsnetz", release: "Freigabe", surplus: "Überschuss-Fenster", forced: "Erzwungen", running: "Läuft", deadline: "Frist" },
     targetLatestPrice: "ab {time} im günstigsten Fenster",
     targetForcedPrice: "läuft im günstigsten Fenster",
+    targetLatestLimit: "erzwungen ab {time}, früher wegen der Bezugsgrenze",
+    targetForcedLimit: "läuft erzwungen, früher wegen der Bezugsgrenze",
     targetDone: "erreicht",
     targetEnergyLeft: "noch ca. {energy}",
     targetEnergyLearning: "Energie wird noch gelernt",
@@ -6496,7 +6500,10 @@ class SlemsPanel extends HTMLElement {
     const mode = attrs.target_mode;
     if (mode === "done") return [t.targetDone];
     if (mode === "waiting") return [t.targetWaiting.replace("{time}", this._time(attrs.target_earliest))];
-    if (mode === "forced") return [attrs.target_price_window ? t.targetForcedPrice : t.targetForced];
+    if (mode === "forced") {
+      if (attrs.target_price_window) return [t.targetForcedPrice];
+      return [attrs.target_limited ? t.targetForcedLimit : t.targetForced];
+    }
     if (mode === "window") return [t.targetWindow];
     if (mode === "planned") return [t.targetPlanned];
     if (mode === "boost") return [t.targetBoost];
@@ -6520,7 +6527,8 @@ class SlemsPanel extends HTMLElement {
       parts.push(t.planWindow.replace("{from}", this._clock(attrs.target_window_opens)).replace("{until}", this._time(attrs.target_latest_start)));
     }
     if (forcing) {
-      parts.push((attrs.target_price_window ? t.targetLatestPrice : t.targetLatest).replace("{time}", this._clock(attrs.target_latest_start)));
+      const latest = attrs.target_price_window ? t.targetLatestPrice : attrs.target_limited ? t.targetLatestLimit : t.targetLatest;
+      parts.push(latest.replace("{time}", this._clock(attrs.target_latest_start)));
     }
     if (attrs.target_run_s > 0) parts.push(t.planRun.replace("{duration}", this._duration(Math.round(attrs.target_run_s / 300) * 300 || 300)));
     return parts.join(" · ");

@@ -36,7 +36,10 @@ the forecast and are notifications as well; each one is created when the
 problem appears and dismissed when it is gone: the batteries are too small for
 the space needed, there is not enough time or power left to feed in before
 the peak, their charge power is too low (energy would be curtailed), or the
-export has been above the limit for ``CAP_EXCEEDED_AFTER_S``.
+export has been above the limit for ``CAP_EXCEEDED_AFTER_S``. The same goes
+for a daily target that does not fit below the import limit of peak shaving
+before its deadline (the coordinator decides when, see
+``SlemsCoordinator._warn_target_limit``).
 
 Issues are stored by Home Assistant across restarts; the first update after a
 start (also after a reload, e.g. when a battery was removed) removes every
@@ -563,6 +566,31 @@ class ProblemReporter:
             title=text("net_missed_title", **placeholders),
             notification_id=f"{DOMAIN}_net_{subentry_id}",
         )
+
+    async def async_notify_target_limit(
+        self, subentry_id: str, name: str, short_wh: float, limit_w: float, deadline: str
+    ) -> None:
+        """Notification: the daily target of a consumer does not fit below
+        the import limit of peak shaving before its deadline."""
+        text = await self._texts()
+        short = f"{short_wh / 1000:.1f}"
+        if self._hass.config.language.startswith("de"):
+            short = short.replace(".", ",")
+        placeholders = {"name": name, "short": short, "limit": f"{limit_w:.0f}", "deadline": deadline}
+        persistent_notification.async_create(
+            self._hass,
+            text("target_limit_message", **placeholders),
+            title=text("target_limit_title", **placeholders),
+            notification_id=target_limit_notification_id(subentry_id),
+        )
+
+    def dismiss_target_limit(self, subentry_id: str) -> None:
+        """The target fits below the import limit again, or its period is over."""
+        persistent_notification.async_dismiss(self._hass, target_limit_notification_id(subentry_id))
+
+
+def target_limit_notification_id(subentry_id: str) -> str:
+    return f"{DOMAIN}_target_limit_{subentry_id}"
 
 
 def _check_line(text, check: Check) -> str:

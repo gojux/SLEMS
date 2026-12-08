@@ -254,6 +254,7 @@ from .consumer_targets import (
     daily_demands,
     daily_energy_estimate,
     forced_load,
+    limit_shortfall_wh,
     next_period_demand,
     period_end,
     no_power_threshold_s,
@@ -1198,6 +1199,15 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.surplus_windows: dict[str, tuple[datetime, datetime, datetime]] = {}
         # What the debug log last said of a consumer's daily target (see _log_target).
         self._target_logged: dict[str, tuple] = {}
+        # Forced runs of daily targets that have begun: the deadline they are
+        # for and when they began (see _keep_forced).
+        self._forced_runs: dict[str, tuple[datetime, datetime]] = {}
+        # Daily targets notified as not fitting below the import limit of peak
+        # shaving, with the deadline it was for (see _warn_target_limit).
+        self._limit_warned: dict[str, datetime] = {}
+        # Import limit of peak shaving for the forced runs planned below it
+        # (None: off; see _request).
+        self._forced_limit_w: float | None = None
         # Battery due for its regular full charge (see full_charge), batteries
         # resting after it (monotonic end) and the last full charge seen.
         self.full_charge_battery: str | None = None
@@ -3523,6 +3533,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         settings = self.settings
         # The daily targets first: their forced runs are a load in the plans.
         self._target_states(snapshot, battery, pv_forecast, load, wall_now)
+        # Consumers that have no target any more or are not controlled.
+        for subentry_id in set(self._limit_warned) - set(self.target_states):
+            self.problems.dismiss_target_limit(subentry_id)
+            del self._limit_warned[subentry_id]
+        for subentry_id in set(self._forced_runs) - set(self.target_states):
+            del self._forced_runs[subentry_id]
         self._end_needless_saturation(time.monotonic(), snapshot.available_power_w)
         if self.bad_weather.update(
             wall_now,
@@ -3541,6 +3557,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         peak_threshold_pct = forecast_plan.peak_threshold_pct
         peak_limit_w = forecast_plan.peak_limit_w
         snapshot.peak_shaving_limit_w = peak_limit_w if settings.peak_shaving else None
+        self._forced_limit_w = snapshot.peak_shaving_limit_w
         snapshot.peak_threshold_pct = peak_threshold_pct if settings.peak_shaving else None
         snapshot.peak_threshold_full = forecast_plan.peak_threshold_full and settings.peak_shaving
         snapshot.peak_economic_fallback = forecast_plan.peak_economic_fallback
@@ -5305,7 +5322,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
     ) -> ConsumerRequest:
         """Allocation request of a consumer, with its daily target; ``drawing_w``
         is its power in the energy balance."""
-        mode = self.target_states.get(consumer.subentry_id, TargetState(TargetMode.NONE)).mode
+        target = self.target_states.get(consumer.subentry_id, TargetState(TargetMode.NONE))
+        mode = target.mode
         # Charging now: full power regardless of the surplus and its daily target.
         charge_now = consumer.subentry_id in self.charge_now
         keep_on, keep_off = (
@@ -5315,6 +5333,16 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         )
         must_stay_on = self._runtime.must_stay_on(consumer, now) or keep_on or self._window_holds(consumer, now, mode, drawing_w)
         forced = charge_now or mode in (TargetMode.FORCED, TargetMode.WINDOW, TargetMode.PLANNED)
+        forced_max_w = None
+        if forced and not charge_now:
+            if battery is not None and self.consumer_targets[consumer.subentry_id].source is TargetSource.BATTERY:
+                forced_max_w = battery.max_discharge_w
+            elif target.within_limit and self._forced_limit_w is not None and available_w is not None:
+                # A run planned with the import limit takes what is left below
+                # it, so the batteries do not cover its full power; at least
+                # its minimum power, which gives way as any forced consumer
+                # (see allocation) if that is still too much.
+                forced_max_w = max(consumer.min_power_w or 0, self._forced_limit_w + available_w)
         return ConsumerRequest(
             subentry_id=consumer.subentry_id,
             priority=consumer.priority,
@@ -5333,14 +5361,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             cap_mode=self.cap_mode(consumer.subentry_id),
             boost=mode is TargetMode.BOOST,
             forced=forced,
-            forced_max_w=(
-                battery.max_discharge_w
-                if forced
-                and not charge_now
-                and battery is not None
-                and self.consumer_targets[consumer.subentry_id].source is TargetSource.BATTERY
-                else None
-            ),
+            forced_max_w=forced_max_w,
         )
 
     def _surplus_window(
@@ -5711,6 +5732,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 else None
             )
             self.target_forecast_c[consumer.subentry_id] = forecast_c
+            room = None if charging_now else self._room_below_limit(consumer, control, consumption, pv_forecast)
             if energy == 0 and progress.end is not None:
                 # After a run this period is over for the target: the next one counts.
                 next_end = progress.end + timedelta(days=1) if progress.energy_wh > 0 else progress.end
@@ -5742,6 +5764,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     temperature_at_end_c=forecast_c,
                     soc_pct=soc,
                     capacity_wh=capacity_wh,
+                    room_w=room,
+                    min_power_w=consumer.min_power_w or 0,
                 ),
                 wall_now,
                 short=energy is not None and surplus < energy + battery_need,
@@ -5763,8 +5787,24 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 ),
                 power_w=power,
             )
+            self.target_states[consumer.subentry_id] = self._keep_forced(
+                consumer,
+                self.target_states[consumer.subentry_id],
+                local_now,
+                can_force=settings.source is TargetSource.GRID
+                or (
+                    settings.source is TargetSource.BATTERY
+                    and battery is not None
+                    and battery.max_discharge_w >= needed
+                ),
+                idle=unplugged,
+                real=real,
+            )
             if real:
                 self._log_target(consumer, self.target_states[consumer.subentry_id], temperature)
+                self._warn_target_limit(
+                    consumer, self.target_states[consumer.subentry_id], battery, unplugged or charging_now
+                )
             # A heat pump's consumption is already in its own forecast model;
             # only its hot water run moves to where it is expected.
             if consumer.consumer_type is ConsumerType.HEAT_PUMP:
@@ -5790,6 +5830,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 local_now,
                 power_w=forced_w,
                 wh_per_k=wh_per_k,
+                room_w=room,
+                min_power_w=consumer.min_power_w or 0,
             )
             for hour, wh in forced.items():
                 self.target_load[hour] = self.target_load.get(hour, 0.0) + wh
@@ -6016,7 +6058,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         if consumer.hot_water_release and (mode := self.hass.states.get(consumer.mode_entity_id)) is not None:
             operation = mode.state
         window = self.surplus_windows.get(consumer.subentry_id)
-        key = (state.mode, state.net_since is not None, window[:2] if window else None, operation)
+        key = (state.mode, state.net_since is not None, window[:2] if window else None, operation, state.limited)
         if self._target_logged.get(consumer.subentry_id) == key:
             return
         self._target_logged[consumer.subentry_id] = key
@@ -6032,7 +6074,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             " (below the minimum)" if state.net_since is not None else "",
             state.missing,
             clock(state.latest_start),
-            " (cheaper window)" if state.price_window else "",
+            (" (cheaper window)" if state.price_window else "")
+            + (" (below the import limit)" if state.limited else ""),
             clock(state.end),
             f"{clock(window[0])}-{clock(window[1])}" if window else "-",
             "-" if temperature_c is None else f"{temperature_c:.1f} °C",
@@ -6112,6 +6155,124 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         finally:
             for name, value in saved.items():
                 setattr(self, name, value)
+
+    def _keep_forced(
+        self,
+        consumer: ConsumerConfig,
+        state: TargetState,
+        local_now: datetime,
+        *,
+        can_force: bool,
+        idle: bool,
+        real: bool,
+    ) -> TargetState:
+        """A forced run that has begun stays forced until the target is
+        reached, its deadline has passed or no car is plugged in (``idle``).
+
+        The latest start is computed again in every plan: while the consumer
+        runs it moves later faster than the clock (its margin,
+        ``consumer_targets.TIME_FACTOR``), and a new hour of the forecasts or
+        new prices move it as well. Without this the run stopped and started
+        again after the minimum pause. ``can_force``: the source still allows
+        a forced run now (the batteries can deliver); ``real``: not the
+        simulation, which reads the runs but does not change them.
+        """
+        subentry_id = consumer.subentry_id
+        kept = self._forced_runs.get(subentry_id)
+        due = (
+            not idle
+            and state.end is not None
+            and state.missing > 0
+            and state.mode not in (TargetMode.NONE, TargetMode.DONE, TargetMode.WAITING)
+        )
+        if kept is not None and (not due or kept[0] != state.end):
+            kept = None
+            if real:
+                del self._forced_runs[subentry_id]
+        if not due:
+            return state
+        if state.mode is TargetMode.FORCED:
+            if kept is None and real:
+                began = local_now if state.latest_start is None else min(state.latest_start, local_now)
+                self._forced_runs[subentry_id] = (state.end, began)
+            return state
+        if kept is None or not can_force:
+            return state
+        began = kept[1] if state.latest_start is None else min(state.latest_start, kept[1])
+        return replace(state, mode=TargetMode.FORCED, latest_start=began)
+
+    def _planning_peak_limit_w(self, control: ControlSettings) -> float | None:
+        """Import limit of peak shaving the daily targets are planned with:
+        the one in effect in the last plan (the targets come first in a plan),
+        the set one until there is a plan; None without peak shaving."""
+        if not control.peak_shaving:
+            return None
+        limit = self.data.peak_shaving_limit_w if self.data is not None else None
+        return control.peak_shaving_grid_limit_w if limit is None else limit
+
+    def _room_below_limit(
+        self,
+        consumer: ConsumerConfig,
+        control: ControlSettings,
+        consumption: ConsumptionForecast | None,
+        pv_forecast: PvForecast | None,
+    ) -> dict[datetime, float] | None:
+        """Import (W) left below the limit of peak shaving per local hour for
+        the forced run of a power controlled consumer at the grid meter: the
+        limit minus the forecast consumption with the forced runs of the
+        consumers before it, plus the forecast PV. The batteries are not
+        counted, they may be empty by then. None without a limit."""
+        limit = self._planning_peak_limit_w(control)
+        if (
+            limit is None
+            or consumption is None
+            or consumer.control_mode not in (ControlMode.POWER, ControlMode.CURRENT)
+            or not consumer.included_in_meter
+        ):
+            return None
+        pv = hourly(pv_forecast) if pv_forecast is not None else {}
+        return {
+            hour: limit - wh + pv.get(hour, 0.0)
+            for hour, wh in self._with_target_load(consumption.total).items()
+        }
+
+    def _warn_target_limit(
+        self, consumer: ConsumerConfig, state: TargetState, battery: BatteryGroup | None, idle: bool
+    ) -> None:
+        """Notification while the daily target of a consumer does not fit
+        below the import limit of peak shaving before its deadline, once per
+        deadline; dismissed when it fits again, is reached or the consumer
+        takes nothing for it (``idle``: no car plugged in, charging now)."""
+        subentry_id = consumer.subentry_id
+        spare_wh = (
+            max(0.0, battery.soc_pct - battery.min_soc_pct) / 100 * battery.capacity_wh
+            * (battery.charge_efficiency or 1.0)
+            if battery is not None
+            else 0.0
+        )
+        active = not idle and state.end is not None and state.mode not in (TargetMode.NONE, TargetMode.DONE)
+        warned = self._limit_warned.get(subentry_id)
+        if warned is not None and (not active or warned != state.end or state.short_wh <= spare_wh):
+            self.problems.dismiss_target_limit(subentry_id)
+            del self._limit_warned[subentry_id]
+            warned = None
+        short_wh = limit_shortfall_wh(state, spare_wh) if active else 0.0
+        limit = self._planning_peak_limit_w(self.settings)
+        if warned is not None or short_wh <= 0 or limit is None:
+            return
+        self._limit_warned[subentry_id] = state.end
+        _LOGGER.debug(
+            "Consumer %s target does not fit below the import limit of %.0f W: %.0f Wh short "
+            "(%.0f Wh without the batteries, they hold %.0f Wh)",
+            subentry_id, limit, short_wh, state.short_wh, spare_wh,
+        )
+        self.config_entry.async_create_background_task(
+            self.hass,
+            self.problems.async_notify_target_limit(
+                subentry_id, consumer.name, short_wh, limit, dt_util.as_local(state.end).strftime("%H:%M")
+            ),
+            "slems target limit notification",
+        )
 
     def _price_window(
         self,

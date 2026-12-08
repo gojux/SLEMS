@@ -421,6 +421,28 @@ Name des Verbrauchers, Block **Tagesziel**.
   - **Überschuss + Batterie + Netz**.
 
   Die späteste Startzeit ist die Frist minus Restzeit × 1,2 minus 10 Minuten.
+  Ein erzwungener Lauf, der begonnen hat, bleibt erzwungen, bis das Ziel
+  erreicht ist, die Frist vorbei ist oder kein Auto mehr angesteckt ist, auch
+  wenn die späteste Startzeit inzwischen später läge (sie wird laufend neu
+  berechnet): Er ist etwas früher fertig als nötig, statt zwischendurch zu
+  pausieren.
+- **Unter der Bezugsgrenze**: Mit **Bezugsspitzen abfangen** passt ein
+  erzwungener Lauf mit voller Leistung oft nicht unter die Bezugsgrenze (z. B.
+  eine Wallbox mit 11 kW bei einer Grenze von 6 kW). Für ein Ziel **Energie**
+  oder **Ladestand** eines leistungsgeregelten Verbrauchers mit der Quelle
+  **Überschuss + Batterie + Netz** rechnet die späteste Startzeit deshalb
+  Stunde für Stunde mit der Leistung, die unter der Grenze frei ist (Grenze
+  minus prognostizierter Verbrauch des Hauses plus PV; unter seiner
+  Mindestleistung nichts). Der Lauf beginnt entsprechend früher und nimmt nur,
+  was unter der Grenze frei ist (mindestens seine Mindestleistung), damit
+  nicht die Batterien seine volle Leistung decken. Die Zeile **Plan** zeigt
+  dann **erzwungen ab …, früher wegen der Bezugsgrenze**. Reicht die Zeit
+  auch von jetzt an nicht mehr (z. B. das Auto spät angesteckt), hält SLEMS
+  die Grenze ein, und eine Benachrichtigung **Tagesziel von … wird wegen der
+  Bezugsgrenze nicht erreicht** nennt, wie viel fehlt: sobald mehr als 10 % des Rests fehlen
+  (mindestens 0,2 kWh), die auch die Batterien mit ihrer Energie von jetzt
+  nicht decken. Sie verschwindet, sobald es wieder passt. Eine Wallbox lädt
+  mit **Sofort laden** trotzdem mit voller Leistung.
 - **Vor der Batterie, wenn knapp**: Der Verbraucher bekommt den Überschuss vor
   den Batterien, wenn der prognostizierte Überschuss bis zur Frist für den
   Rest seines Ziels plus das Füllen der Batterien knapp ist.

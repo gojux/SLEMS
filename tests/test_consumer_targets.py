@@ -16,7 +16,9 @@ from custom_components.slems.consumer_targets import (
     next_period_energy,
     evaluate,
     forced_load,
+    limit_shortfall_wh,
     period_end,
+    start_below_limit,
     surplus_demand,
     window_opens,
 )
@@ -758,3 +760,107 @@ def test_consumption_without_the_own_charge() -> None:
     assert without_own_charge(total, heat_pump, 1000.0) == {local(10): 750.0, local(11): 750.0, local(12): 300.0}
     # More than the heat pump forecast holds: all of it, no more.
     assert without_own_charge(total, heat_pump, 5000.0) == {local(10): 500.0, local(11): 0.0, local(12): 300.0}
+
+
+WALLBOX_W = 11040.0
+WALLBOX_MIN_W = 4140.0
+
+
+def _night_room(room_w: float, **hours: float) -> dict[datetime, float]:
+    """Import left below the limit from 18:00 to 07:00; ``h3=...`` sets an hour of the morning."""
+    room = {local(hour): room_w for hour in range(18, 24)} | {local(hour, day=2): room_w for hour in range(8)}
+    for name, value in hours.items():
+        room[local(int(name[1:]), day=2)] = value
+    return room
+
+
+def _wallbox(now: datetime, **changes):
+    """22 kWh until 07:00 from the grid, at a wallbox with 6 to 16 A on 3 phases."""
+    settings = TargetSettings(type=TargetType.ENERGY, energy_kwh=22.0, deadline=time(7, 0), source=TargetSource.GRID)
+    progress = TargetProgress(end=local(7, day=2))
+    values = {"power_w": WALLBOX_W, "min_power_w": WALLBOX_MIN_W, "expected_surplus_wh": 0.0}
+    return settings, state(settings, progress, now, **(values | changes))
+
+
+def test_latest_start_without_a_limiting_hour_is_the_one_at_full_power() -> None:
+    now = local(18)
+    _, free = _wallbox(now)
+    # 22 kWh at 11.04 kW × 1.2 and 10 minutes before 07:00.
+    assert free.latest_start == local(7, day=2) - timedelta(hours=22000 / WALLBOX_W * 1.2, minutes=10)
+    assert not free.limited
+    _, roomy = _wallbox(now, room_w=_night_room(WALLBOX_W + 500))
+    assert abs(roomy.latest_start - free.latest_start) < timedelta(seconds=1)
+    assert not roomy.limited and roomy.short_wh == 0
+    assert roomy.mode is TargetMode.SURPLUS
+
+
+def test_latest_start_counts_with_the_power_below_the_import_limit() -> None:
+    now = local(18)
+    _, target = _wallbox(now, room_w=_night_room(5520.0))
+    # 26.4 kWh (with the margin) at 5.52 kW back from 06:50: 4.6 kWh in the
+    # last 50 minutes, three full hours, the rest of 5.24 kWh before 03:00.
+    assert abs(target.latest_start - (local(3, day=2) - timedelta(hours=5240 / 5520))) < timedelta(seconds=1)
+    assert target.limited and target.short_wh == 0
+    assert target.mode is TargetMode.SURPLUS
+    # From then on it is forced.
+    _, forced = _wallbox(local(2, 30, day=2), room_w=_night_room(5520.0))
+    assert forced.mode is TargetMode.FORCED and forced.limited
+
+
+def test_hours_below_the_minimum_power_do_not_count() -> None:
+    # 3 kW left from 03:00 to 05:00: less than 6 A on 3 phases, the wallbox is off then.
+    _, target = _wallbox(local(18), room_w=_night_room(5520.0, h3=3000.0, h4=3000.0))
+    assert abs(target.latest_start - (local(1, day=2) - timedelta(hours=5240 / 5520))) < timedelta(seconds=1)
+    assert target.limited and target.short_wh == 0
+
+
+def test_what_does_not_fit_below_the_limit_before_the_deadline() -> None:
+    # Plugged in at 04:00: three hours at 5.52 kW are 16.56 kWh of the 22 kWh.
+    now = local(4, day=2)
+    _, target = _wallbox(now, room_w=_night_room(5520.0))
+    assert target.short_wh == pytest.approx(22000 - 3 * 5520)
+    assert target.latest_start == now
+    assert target.mode is TargetMode.FORCED
+    # Notified unless the batteries hold most of it: 10 % of the rest may be missing.
+    assert limit_shortfall_wh(target, 0.0) == pytest.approx(5440)
+    assert limit_shortfall_wh(target, 4000.0) == 0
+    # Within the margin of the latest start only: nothing is short.
+    start, short = start_below_limit(
+        local(7, day=2), 16000.0, power_w=WALLBOX_W, min_power_w=WALLBOX_MIN_W,
+        room_w=_night_room(5520.0), not_before=now,
+    )
+    assert (start, short) == (now, 0.0)
+
+
+def test_the_import_limit_only_counts_for_energy_from_the_grid() -> None:
+    now = local(18)
+    room = _night_room(5520.0)
+    # From the batteries the import does not rise.
+    settings = TargetSettings(type=TargetType.ENERGY, energy_kwh=22.0, deadline=time(7, 0), source=TargetSource.BATTERY)
+    progress = TargetProgress(end=local(7, day=2))
+    battery = state(settings, progress, now, power_w=WALLBOX_W, min_power_w=WALLBOX_MIN_W, room_w=room)
+    assert not battery.limited and battery.short_wh == 0
+    # A runtime counts the time the consumer draws power, also with less of it.
+    runtime = TargetSettings(type=TargetType.RUNTIME, hours=2.0, deadline=time(7, 0), source=TargetSource.GRID)
+    timed = state(runtime, progress, now, power_w=WALLBOX_W, min_power_w=WALLBOX_MIN_W, room_w=room)
+    assert not timed.limited
+    assert timed.latest_start == local(7, day=2) - timedelta(hours=2.4, minutes=10)
+
+
+def test_forced_load_of_a_run_below_the_import_limit() -> None:
+    now = local(18)
+    room = _night_room(5520.0, h3=3000.0)
+    settings, target = _wallbox(now, room_w=room)
+    load = forced_load(
+        settings, target, now, power_w=WALLBOX_W, wh_per_k=None, room_w=room, min_power_w=WALLBOX_MIN_W
+    )
+    assert sum(load.values()) == pytest.approx(22000)
+    assert max(load.values()) == pytest.approx(5520)
+    # Nothing in the hour below the minimum power.
+    assert load[local(3, day=2)] == 0
+    # Not limited: at full power, whatever the room says.
+    _, free = _wallbox(now)
+    full = forced_load(
+        settings, free, now, power_w=WALLBOX_W, wh_per_k=None, room_w=room, min_power_w=WALLBOX_MIN_W
+    )
+    assert max(full.values()) == pytest.approx(WALLBOX_W)

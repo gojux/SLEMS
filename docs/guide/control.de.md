@@ -396,7 +396,11 @@ wäre sie erreicht, tagsüber für den kommenden Abend und die Nacht.
   Grenze nicht decken, werden Verbraucher gedrosselt, die für ein Tagesziel
   laufen, die niedrigste Priorität zuerst: leistungsgeregelte bis auf ihre
   Mindestleistung, danach schalten die außerhalb ihrer Mindestlaufzeit ab.
-  Das Tagesziel holt das später nach.
+  Das Tagesziel holt das später nach. Den Lauf eines leistungsgeregelten
+  Verbrauchers mit einem Ziel **Energie** oder **Ladestand** (z. B. einer
+  Wallbox) plant SLEMS von vornherein mit der Leistung unter der Grenze, er
+  beginnt entsprechend früher; siehe
+  [Tagesziel](consumers.de.md#tagesziel), **Unter der Bezugsgrenze**.
 
 **Für Spitzenabfang aus dem Netz laden** (Schalter, standardmäßig an, nur mit
 Leistungspreis sichtbar): Bezug unter der bisherigen Monatsspitze kostet

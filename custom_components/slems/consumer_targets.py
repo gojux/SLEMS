@@ -14,6 +14,15 @@ deliver), also the batteries and the grid. From the latest start
 (deadline − remaining time × ``TIME_FACTOR`` − ``START_MARGIN``) on the
 consumer runs regardless of the surplus (*forced*).
 
+With peak shaving a forced consumer gives way to the import limit (see
+allocation): a run at full power may not fit below it. For an energy or state
+of charge target of a power controlled consumer with the source "grid" the
+latest start therefore counts hour by hour with the power left below the
+limit (``start_below_limit``; *limited* if that is earlier than at full
+power), and the run takes only that power (*within_limit*). What does not fit
+before the deadline even from now on is ``TargetState.short_wh``: the limit
+holds, the target is warned about.
+
 A consumer with a release (started by the user's automation) may keep its
 release open for a window (``release_window_min``), e.g. so the automation
 can wait for a heat pump's compressor run. Optionally the window lies before
@@ -465,6 +474,77 @@ class TargetState:
     price_window: bool = False
     # Safety net: below the minimum since then, ``end`` is the replacement target.
     net_since: datetime | None = None
+    # The forced run is planned with the import limit of peak shaving: it
+    # takes only the power left below it (see start_below_limit).
+    within_limit: bool = False
+    # The latest start is earlier than at full power for that.
+    limited: bool = False
+    # Energy (Wh) that does not fit below that limit before the deadline.
+    short_wh: float = 0.0
+
+
+def usable_power_w(hour: datetime, power_w: float, min_power_w: float, room_w: Mapping[datetime, float]) -> float:
+    """Power a power controlled consumer can take in the local ``hour`` below
+    an import limit: what is left below it (``room_w``, start of the hour ->
+    W; a missing hour limits nothing), at most ``power_w``, nothing below
+    ``min_power_w``."""
+    power = min(power_w, room_w.get(hour, power_w))
+    return power if power > 0 and power >= min_power_w else 0.0
+
+
+def start_below_limit(
+    end: datetime,
+    energy_wh: float,
+    *,
+    power_w: float,
+    min_power_w: float,
+    room_w: Mapping[datetime, float],
+    not_before: datetime,
+) -> tuple[datetime, float]:
+    """Latest start of a run that stays below an import limit, and the energy
+    (Wh) that does not fit before ``end`` even from ``not_before`` on.
+
+    Backwards from the deadline with the power of each hour (see
+    ``usable_power_w``) and the margins of a run at full power
+    (``TIME_FACTOR``, ``START_MARGIN``); without a limiting hour the result is
+    the latest start at full power.
+    """
+    segments = []
+    moment = not_before
+    while moment < end:
+        hour = moment.replace(minute=0, second=0, microsecond=0)
+        until = min(next_start(hour, HOUR), end)
+        segments.append((moment, until, usable_power_w(hour, power_w, min_power_w, room_w)))
+        moment = until
+    fits_wh = sum(power * (real_duration(begin, until) / HOUR) for begin, until, power in segments)
+    short_wh = max(0.0, energy_wh - fits_wh)
+    needed_wh = energy_wh * TIME_FACTOR
+    last = end - START_MARGIN
+    for begin, until, power in reversed(segments):
+        until = min(until, last)
+        if until <= begin or power <= 0:
+            continue
+        wh = power * (real_duration(begin, until) / HOUR)
+        if wh >= needed_wh:
+            return until - timedelta(hours=needed_wh / power), short_wh
+        needed_wh -= wh
+    return not_before, short_wh
+
+
+# A target that does not fit below the import limit is notified once more
+# than this is missing, of its rest and in Wh: the forecast of the house's
+# consumption the room comes from moves by a few hundred Wh from plan to plan.
+LIMIT_SHORT_SHARE = 0.1
+LIMIT_SHORT_MIN_WH = 200.0
+
+
+def limit_shortfall_wh(state: TargetState, spare_wh: float) -> float:
+    """Energy (Wh) of the target that neither fits below the import limit
+    before the deadline nor can come from the batteries (``spare_wh``: what
+    they hold above their minimum now, AC), 0 if little (see
+    ``LIMIT_SHORT_SHARE``)."""
+    short_wh = state.short_wh - spare_wh
+    return short_wh if short_wh > max(LIMIT_SHORT_MIN_WH, LIMIT_SHORT_SHARE * state.missing) else 0.0
 
 
 def evaluate(
@@ -481,6 +561,8 @@ def evaluate(
     temperature_at_end_c: float | None = None,
     soc_pct: float | None = None,
     capacity_wh: float | None = None,
+    room_w: Mapping[datetime, float] | None = None,
+    min_power_w: float = 0.0,
 ) -> TargetState:
     """Mode of the consumer right now.
 
@@ -490,7 +572,9 @@ def evaluate(
     power now, ``temperature_at_end_c`` the forecast temperature of a storage
     at the deadline without heating (see learning.CoolingLearner),
     ``soc_pct`` and ``capacity_wh`` the state of charge and the battery
-    capacity of the car at a wallbox.
+    capacity of the car at a wallbox, ``room_w`` the import left below the
+    limit of peak shaving per local hour for a power controlled consumer
+    (None: no limit) and ``min_power_w`` its minimum power.
     """
     if settings.type is TargetType.NONE:
         return TargetState(TargetMode.NONE)
@@ -558,17 +642,37 @@ def evaluate(
     latest = (
         end - timedelta(seconds=seconds * TIME_FACTOR) - START_MARGIN if seconds is not None else None
     )
+    limited, short_wh = False, 0.0
+    within_limit = (
+        room_w is not None
+        and latest is not None
+        and settings.source is TargetSource.GRID
+        and settings.type in (TargetType.ENERGY, TargetType.SOC)
+    )
+    if within_limit:
+        not_before = local_now if earliest is None else max(local_now, earliest)
+        start, short_wh = start_below_limit(
+            end, energy, power_w=power_w, min_power_w=min_power_w, room_w=room_w, not_before=not_before
+        )
+        if start < latest - timedelta(seconds=1):
+            latest, limited = start, True
     if earliest is not None and latest is not None:
         latest = max(latest, earliest)
+
+    def state(mode: TargetMode) -> TargetState:
+        return TargetState(
+            mode, missing, latest, end, within_limit=within_limit, limited=limited, short_wh=short_wh
+        )
+
     if earliest is not None and local_now < earliest:
-        return TargetState(TargetMode.WAITING, missing, latest, end)
+        return state(TargetMode.WAITING)
     if may_force and latest is not None and local_now >= latest:
-        return TargetState(TargetMode.FORCED, missing, latest, end)
+        return state(TargetMode.FORCED)
     if may_force and latest is not None and _in_window(settings, latest, end, local_now):
-        return TargetState(TargetMode.WINDOW, missing, latest, end)
+        return state(TargetMode.WINDOW)
     if settings.priority and expected_surplus_wh < energy + battery_need_wh:
-        return TargetState(TargetMode.BOOST, missing, latest, end)
-    return TargetState(TargetMode.SURPLUS, missing, latest, end)
+        return state(TargetMode.BOOST)
+    return state(TargetMode.SURPLUS)
 
 
 def _heating_time(missing_k: float, wh_per_k: float | None, power_w: float) -> timedelta:
@@ -847,11 +951,15 @@ def forced_load(
     *,
     power_w: float,
     wh_per_k: float | None,
+    room_w: Mapping[datetime, float] | None = None,
+    min_power_w: float = 0.0,
 ) -> dict[datetime, float]:
     """Energy (Wh) per local hour of the forced run the target may still need.
 
     From the latest start (or now) at ``power_w`` until the rest is covered or
-    the deadline; nothing with the source "surplus only" or once met.
+    the deadline; nothing with the source "surplus only" or once met. A run
+    planned with the import limit (``TargetState.within_limit``) takes the
+    power of each hour left below it (``room_w``, see ``usable_power_w``).
     """
     # A reached target with a latest start cools below its minimum by the deadline.
     if (
@@ -872,22 +980,42 @@ def forced_load(
         energy = state.missing
     else:
         energy = state.missing / 3600 * power_w
-    return run_load(max(state.latest_start, local_now), state.end, energy_wh=energy, power_w=power_w)
+    return run_load(
+        max(state.latest_start, local_now),
+        state.end,
+        energy_wh=energy,
+        power_w=power_w,
+        room_w=room_w if state.within_limit else None,
+        min_power_w=min_power_w,
+    )
 
 
 def run_load(
-    start: datetime, end: datetime | None, *, energy_wh: float, power_w: float, period: timedelta = HOUR
+    start: datetime,
+    end: datetime | None,
+    *,
+    energy_wh: float,
+    power_w: float,
+    period: timedelta = HOUR,
+    room_w: Mapping[datetime, float] | None = None,
+    min_power_w: float = 0.0,
 ) -> dict[datetime, float]:
     """Energy (Wh) per local hour (or ``period``, which divides an hour) of a
     run at ``power_w`` from ``start`` until ``energy_wh`` is covered, at most
-    until ``end`` (None: no end)."""
+    until ``end`` (None: no end). With ``room_w`` it takes the power of each
+    hour left below an import limit (see ``usable_power_w``)."""
     result: dict[datetime, float] = {}
     moment = start
     minutes = int(period / timedelta(minutes=1))
     while energy_wh > 0 and power_w > 0 and (end is None or moment < end):
         hour = moment.replace(minute=moment.minute - moment.minute % minutes, second=0, microsecond=0)
         until = next_start(hour, period) if end is None else min(next_start(hour, period), end)
-        wh = min(energy_wh, power_w * real_duration(moment, until) / HOUR)
+        power = (
+            power_w
+            if room_w is None
+            else usable_power_w(hour.replace(minute=0), power_w, min_power_w, room_w)
+        )
+        wh = min(energy_wh, power * real_duration(moment, until) / HOUR)
         result[hour] = result.get(hour, 0.0) + wh
         energy_wh -= wh
         moment = until

@@ -768,6 +768,9 @@ def test_nothing_is_planned_for_a_wallbox_without_a_car() -> None:
             _price_window=lambda consumer, settings, state, wall_now, **kwargs: state,
             _surplus_window=lambda consumer, settings, state, wall_now, **kwargs: state,
             _log_target=lambda consumer, state, temperature: None,
+            _room_below_limit=lambda consumer, control, consumption, pv_forecast: None,
+            _warn_target_limit=lambda consumer, state, battery, idle: None,
+            _keep_forced=lambda consumer, state, local_now, **kwargs: state,
         )
         snapshot = SimpleNamespace(
             consumption_forecast=None, consumers={"wallbox": ConsumerState(power_w=0.0, plugged=plugged)}
@@ -781,6 +784,199 @@ def test_nothing_is_planned_for_a_wallbox_without_a_car() -> None:
     # The target is still shown, but nothing is planned for it.
     assert "wallbox" in unplugged.target_states
     assert unplugged.target_load == {} and unplugged.target_demands == []
+
+
+def test_a_wallbox_run_is_planned_below_the_import_limit() -> None:
+    from datetime import datetime, time as clock, timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.slems.consumer_targets import TargetProgress, TargetSettings, TargetSource, TargetType
+    from custom_components.slems.coordinator import SlemsCoordinator
+
+    dt_util.set_default_time_zone(dt_util.get_time_zone("Europe/Vienna"))
+    now = datetime(2026, 10, 4, 18, 0, tzinfo=dt_util.get_default_time_zone())
+    deadline = now.replace(day=5, hour=7)
+    config = wallbox()
+    # The house draws 500 W all night.
+    forecast = SimpleNamespace(total={now + timedelta(hours=hour): 500.0 for hour in range(14)}, heat_pump={})
+
+    def plan(peak_shaving: bool, limit_in_effect: float | None = None):
+        coordinator = SimpleNamespace(
+            consumers=[config],
+            effective_consumer=lambda c: c,
+            consumer_targets={
+                "wallbox": TargetSettings(type=TargetType.ENERGY, energy_kwh=20.0, deadline=clock(7, 0), source=TargetSource.GRID)
+            },
+            target_progress={"wallbox": TargetProgress(end=deadline)},
+            target_energy_estimate={},
+            consumer_control_disabled=set(),
+            charge_now=set(),
+            settings=SimpleNamespace(feed_in_cap=False, peak_shaving=peak_shaving, peak_shaving_grid_limit_w=6000.0),
+            data=None if limit_in_effect is None else SimpleNamespace(peak_shaving_limit_w=limit_in_effect),
+            thermal_learners={},
+            cooling_learners={},
+            _full_power_w=lambda c: 11000.0,
+            _target_wh_per_k=lambda settings, thermal: None,
+            _price_window=lambda consumer, settings, state, wall_now, **kwargs: state,
+            _surplus_window=lambda consumer, settings, state, wall_now, **kwargs: state,
+            _log_target=lambda consumer, state, temperature: None,
+            _warn_target_limit=lambda consumer, state, battery, idle: None,
+            _keep_forced=lambda consumer, state, local_now, **kwargs: state,
+        )
+        for name in ("_with_target_load", "_planning_peak_limit_w", "_room_below_limit"):
+            setattr(coordinator, name, getattr(SlemsCoordinator, name).__get__(coordinator))
+        snapshot = SimpleNamespace(
+            consumption_forecast=forecast, consumers={"wallbox": ConsumerState(power_w=0.0, plugged=True)}
+        )
+        SlemsCoordinator._target_states(coordinator, snapshot, None, None, None, now)
+        return coordinator
+
+    # Without peak shaving: 20 kWh at 11 kW × 1.2 and 10 minutes before 07:00.
+    free = plan(False)
+    assert not free.target_states["wallbox"].limited
+    assert free.target_states["wallbox"].latest_start == deadline - timedelta(hours=20 / 11 * 1.2, minutes=10)
+    assert max(free.target_load.values()) == pytest.approx(11000.0)
+    # A limit of 6 kW leaves 5.5 kW: the run starts earlier and is planned with that.
+    limited = plan(True)
+    target = limited.target_states["wallbox"]
+    assert target.limited and target.short_wh == 0
+    assert target.latest_start < free.target_states["wallbox"].latest_start - timedelta(hours=2)
+    assert max(limited.target_load.values()) == pytest.approx(5500.0)
+    assert sum(limited.target_load.values()) == pytest.approx(20000.0)
+    # The limit in effect in the last plan counts, not the set one: 12 kW leave the full power.
+    assert not plan(True, limit_in_effect=12000.0).target_states["wallbox"].limited
+
+
+def test_a_run_planned_with_the_import_limit_takes_what_is_left_below_it() -> None:
+    from custom_components.slems.const import CapMode, TargetSource
+    from custom_components.slems.consumer_targets import TargetMode, TargetSettings, TargetState
+    from custom_components.slems.coordinator import SlemsCoordinator
+
+    config = replace(wallbox(), min_power_w=4140.0, max_power_w=11040.0)
+
+    def forced_max_w(target: TargetState, available_w: float | None, limit_w: float | None = 5000.0):
+        coordinator = SimpleNamespace(
+            target_states={"wallbox": target},
+            charge_now=set(),
+            consumer_targets={"wallbox": TargetSettings(source=TargetSource.GRID)},
+            cap_mode=lambda subentry_id: CapMode.NORMAL,
+            _cycling_holds=lambda *args: (False, False),
+            _window_holds=lambda *args: False,
+            _runtime=SimpleNamespace(
+                must_stay_on=lambda consumer, now: False,
+                must_stay_off=lambda consumer, now: False,
+                is_on=lambda subentry_id: True,
+            ),
+            _forced_limit_w=limit_w,
+        )
+        request = SlemsCoordinator._request(coordinator, config, 0.0, None, available_w)
+        assert request.forced == (target.mode is TargetMode.FORCED)
+        return request.forced_max_w
+
+    planned = TargetState(TargetMode.FORCED, 12000.0, within_limit=True)
+    # The house imports 600 W without the wallbox: 4.4 kW are left below 5 kW.
+    assert forced_max_w(planned, -600.0) == pytest.approx(4400.0)
+    # With 2 kW of PV surplus 7 kW are left.
+    assert forced_max_w(planned, 2000.0) == pytest.approx(7000.0)
+    # Less than its minimum power left: the minimum, which gives way in the allocation.
+    assert forced_max_w(planned, -3000.0) == pytest.approx(4140.0)
+    # Not planned with the limit, peak shaving off, or not forced: no cap.
+    assert forced_max_w(TargetState(TargetMode.FORCED, 12000.0), -600.0) is None
+    assert forced_max_w(planned, -600.0, limit_w=None) is None
+    assert forced_max_w(TargetState(TargetMode.SURPLUS, 12000.0, within_limit=True), -600.0) is None
+
+
+def test_a_forced_run_that_has_begun_stays_forced() -> None:
+    from datetime import datetime, timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.slems.consumer_targets import TargetMode, TargetState
+    from custom_components.slems.coordinator import SlemsCoordinator
+
+    now = datetime(2026, 10, 5, 4, 30, tzinfo=dt_util.UTC)
+    end = now.replace(hour=7, minute=0)
+    coordinator = SimpleNamespace(_forced_runs={})
+
+    def keep(state, moment=now, can_force=True, idle=False, real=True):
+        return SlemsCoordinator._keep_forced(
+            coordinator, wallbox(), state, moment, can_force=can_force, idle=idle, real=real
+        )
+
+    def state(mode, missing=10000.0, latest=now, until=end):
+        return TargetState(mode, missing, latest, until)
+
+    # Not begun yet: the surplus stays the surplus.
+    later = now + timedelta(minutes=20)
+    assert keep(state(TargetMode.SURPLUS, latest=later)).mode is TargetMode.SURPLUS
+    # Begun at 04:30. Charging moves the latest start later faster than the clock: still forced,
+    # shown with the time it began.
+    assert keep(state(TargetMode.FORCED)).mode is TargetMode.FORCED
+    kept = keep(state(TargetMode.SURPLUS, missing=8000.0, latest=later), now + timedelta(minutes=10))
+    assert kept.mode is TargetMode.FORCED and kept.latest_start == now
+    # The simulation reads it without changing it.
+    assert keep(state(TargetMode.SURPLUS, latest=later), real=False).mode is TargetMode.FORCED
+    # The batteries cannot deliver right now: not forced, but again once they can.
+    assert keep(state(TargetMode.SURPLUS, latest=later), can_force=False).mode is TargetMode.SURPLUS
+    assert keep(state(TargetMode.BOOST, latest=later)).mode is TargetMode.FORCED
+    # Reached: over, also for what comes after in the period.
+    assert keep(state(TargetMode.DONE, missing=0.0)).mode is TargetMode.DONE
+    assert keep(state(TargetMode.SURPLUS, latest=later)).mode is TargetMode.SURPLUS
+    # The car is unplugged, or the next period has begun: over as well.
+    keep(state(TargetMode.FORCED))
+    assert keep(state(TargetMode.SURPLUS, latest=later), idle=True).mode is TargetMode.SURPLUS
+    assert coordinator._forced_runs == {}
+    keep(state(TargetMode.FORCED))
+    next_end = end + timedelta(days=1)
+    assert keep(state(TargetMode.SURPLUS, latest=later, until=next_end)).mode is TargetMode.SURPLUS
+    assert coordinator._forced_runs == {}
+
+
+def test_a_target_that_does_not_fit_below_the_import_limit_is_notified_once() -> None:
+    from datetime import datetime
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.slems.consumer_targets import TargetMode, TargetState
+    from custom_components.slems.coordinator import SlemsCoordinator
+
+    end = datetime(2026, 10, 5, 7, 0, tzinfo=dt_util.UTC)
+    calls = []
+    coordinator = SimpleNamespace(
+        _limit_warned={},
+        settings=SimpleNamespace(peak_shaving=True, peak_shaving_grid_limit_w=6000.0),
+        data=None,
+        hass=None,
+        problems=SimpleNamespace(
+            dismiss_target_limit=lambda subentry_id: calls.append("dismissed"),
+            async_notify_target_limit=lambda subentry_id, name, short_wh, limit_w, deadline: (short_wh, limit_w),
+        ),
+        config_entry=SimpleNamespace(async_create_background_task=lambda hass, notified, name: calls.append(notified)),
+    )
+    coordinator._planning_peak_limit_w = SlemsCoordinator._planning_peak_limit_w.__get__(coordinator)
+
+    def warn(state, battery=None, idle=False):
+        SlemsCoordinator._warn_target_limit(coordinator, wallbox(), state, battery, idle)
+
+    short = TargetState(TargetMode.FORCED, 22000.0, end, end, limited=True, short_wh=5440.0)
+    battery = SimpleNamespace(soc_pct=60.0, min_soc_pct=10.0, capacity_wh=10000.0, charge_efficiency=0.9)
+    # The batteries hold 4.5 kWh: less than 10 % of the rest is missing, nothing is said.
+    warn(short, battery)
+    assert calls == []
+    warn(short)
+    warn(short)
+    assert calls == [(5440.0, 6000.0)]
+    # It fits again (the batteries hold more than is short): dismissed.
+    warn(short, SimpleNamespace(**{**vars(battery), "soc_pct": 90.0}))
+    assert calls == [(5440.0, 6000.0), "dismissed"]
+    # Short again, then the car is unplugged.
+    warn(short)
+    warn(short, idle=True)
+    assert calls[2:] == [(5440.0, 6000.0), "dismissed"]
+    # Nothing short: nothing is said, nothing to dismiss.
+    warn(TargetState(TargetMode.SURPLUS, 22000.0, end, end, limited=True))
+    assert len(calls) == 4
 
 
 def test_a_heat_pump_charge_counts_once_in_the_expected_surplus() -> None:
@@ -816,6 +1012,9 @@ def test_a_heat_pump_charge_counts_once_in_the_expected_surplus() -> None:
             _price_window=lambda consumer, settings, state, wall_now, **kwargs: state,
             _surplus_window=lambda consumer, settings, state, wall_now, **kwargs: state,
             _log_target=lambda consumer, state, temperature: None,
+            _room_below_limit=lambda consumer, control, consumption, pv_forecast: None,
+            _warn_target_limit=lambda consumer, state, battery, idle: None,
+            _keep_forced=lambda consumer, state, local_now, **kwargs: state,
         )
         snapshot = SimpleNamespace(consumption_forecast=forecast, consumers={"rod": ConsumerState(power_w=0.0)})
         SlemsCoordinator._target_states(coordinator, snapshot, None, {noon: 3000.0}, None, now)

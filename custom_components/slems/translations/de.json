@@ -1947,6 +1947,12 @@
     "target_missed_unplugged_message": {
       "message": "{name} hat bis {deadline} {got} von {goal} erreicht; in dieser Zeit war {unplugged} kein Auto angesteckt. Stecke das Auto rechtzeitig an, oder lege die Uhrzeit des Ziels auf die Zeit, zu der es meist angesteckt ist."
     },
+    "target_limit_title": {
+      "message": "Tagesziel von {name} wird wegen der Bezugsgrenze nicht erreicht"
+    },
+    "target_limit_message": {
+      "message": "{name} schafft sein Tagesziel bis {deadline} voraussichtlich nicht, es fehlen etwa {short} kWh. Grund ist die Bezugsgrenze des Spitzenabfangs ({limit} W): Damit der Netzbezug darunter bleibt, läuft er nicht mit voller Leistung. Wähle eine spätere Frist oder eine höhere Bezugsgrenze aus, oder starte ihn selbst (eine Wallbox mit **Sofort laden**), wenn er rechtzeitig gebraucht wird."
+    },
     "net_missed_title": {
       "message": "Minimum von {name} nicht rechtzeitig erreicht"
     },

@@ -393,7 +393,28 @@ the consumer, block **Daily target**.
   - **surplus + batteries + grid**.
 
   The latest start is the deadline minus the remaining time × 1.2 minus 10
-  minutes.
+  minutes. A forced run that has begun stays forced until the target is
+  reached, the deadline has passed or no car is plugged in any more, even if
+  the latest start would be later by now (it is computed again all the
+  time): it is done a little earlier than needed instead of pausing in
+  between.
+- **Below the import limit**: with **Import peak shaving** a forced run at
+  full power often does not fit below the import limit (e.g. a wallbox with
+  11 kW at a limit of 6 kW). For a target **Energy** or **State of charge**
+  of a power controlled consumer with the source **surplus + batteries +
+  grid** the latest start therefore counts hour by hour with the power left
+  below the limit (the limit minus the forecast consumption of the house plus
+  the PV; nothing below its minimum power). The run starts earlier
+  accordingly and only takes what is left below the limit (at least its
+  minimum power), so the batteries do not cover its full power. The line
+  **Plan** then shows **forced from …, earlier because of the import limit**.
+  If the time is not enough even from now on (e.g. the car plugged in late),
+  SLEMS keeps the limit, and a notification **Daily target of … will be
+  missed because of the import limit** says how much is missing: once more
+  than 10 % of the rest are missing (at
+  least 0.2 kWh) that the batteries cannot cover with their energy of now
+  either. It disappears as soon as the target fits again. A wallbox still
+  charges at full power with **Charge now**.
 - **Before the batteries when short**: the consumer gets the surplus before
   the batteries if the forecast surplus until the deadline is short for the
   rest of its target plus filling the batteries.
