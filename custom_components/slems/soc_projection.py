@@ -2,7 +2,9 @@
 
 Hour by hour from now until the end of tomorrow, with the corrected PV
 forecast and the consumption forecast, following the allocation in a
-simplified way:
+simplified way. An hour whose consumption is known per half hour (a run that
+starts within it) is projected in two parts with the same rules; an hourly
+mean would hide what such a run takes from the batteries or the grid:
 
 * Hours with PV surplus: planned charging. With grid friendly charging only
   the surplus above the feed-in limit, until the batteries are full plus the
@@ -64,6 +66,7 @@ from .night_discharge import plan_night_discharge
 from .pv_forecast import PvForecast, hourly
 
 PERIOD = timedelta(hours=1)
+HALF = timedelta(minutes=30)
 
 
 @dataclass(frozen=True)
@@ -163,6 +166,18 @@ class _OwnSplit:
         self.others -= decrease * others_usable / whole
 
 
+@dataclass(frozen=True)
+class HalfHour:
+    """Mean powers (W) of a half hour and the state of charge at its end."""
+
+    soc_pct: float
+    grid_w: float
+    planned_charge_w: float = 0.0
+    planned_grid_charge_w: float = 0.0
+    planned_discharge_w: float = 0.0
+    consumer_w: float = 0.0
+
+
 @dataclass
 class SocProjection:
     """Per local hour start: SoC at the end of the hour, planned charge power and
@@ -178,6 +193,9 @@ class SocProjection:
     grid_w: dict[datetime, float] = field(default_factory=dict)
     # Mean power of the consumers' daily targets taken from the surplus.
     consumer_w: dict[datetime, float] = field(default_factory=dict)
+    # Local half hour start -> the same values for the half hours of the
+    # hours projected in two parts (``fine_load`` of project_soc).
+    halves: dict[datetime, HalfHour] = field(default_factory=dict)
 
 
 def project_soc(
@@ -200,6 +218,7 @@ def project_soc(
     charge_caps: Mapping[datetime, float] | None = None,
     night_keep: Callable[[datetime], float | None] | None = None,
     own: Sequence[OwnPvBattery] = (),
+    fine_load: Mapping[datetime, tuple[float, float]] | None = None,
 ) -> SocProjection:
     """Project until the end of tomorrow.
 
@@ -215,6 +234,11 @@ def project_soc(
     batteries cover it. ``night_keep``: stored energy the price plan keeps at
     a moment, the night discharge stays above it (see night_discharge).
     ``own``: the batteries of the group with own PV and without an input.
+    ``fine_load``: hours whose consumption is known per half hour (mean W of
+    each half, in place of ``consumption``, e.g. around a run that starts
+    within the hour): they are projected in two parts with the same rules, the
+    values of the hour are those of its parts together and ``halves`` has
+    each part.
     """
     result = SocProjection()
     capacity = battery.capacity_wh
@@ -235,6 +259,16 @@ def project_soc(
     def charge_plan(hour: datetime, start: datetime) -> dict[datetime, float]:
         day_end = dt_util.start_of_local_day(hour) + timedelta(days=1)
         by_hour = remaining_surplus_by_hour(pv, consumption, load_w, start, day_end)
+        if fine:
+            by_hour = [entry for entry in by_hour if entry[0] not in fine]
+            for fine_hour, loads in fine.items():
+                for index, half_load in enumerate(loads):
+                    begin = fine_hour + HALF * index
+                    hours = (begin + HALF - max(begin, start)) / PERIOD
+                    surplus_w = pv.get(fine_hour, 0.0) - half_load
+                    if hours > 0 and begin < day_end and surplus_w > 0:
+                        by_hour.append((begin, surplus_w, hours))
+            by_hour.sort(key=lambda entry: entry[0])
         needed = max(0.0, full - stored) / efficiency + settings.charge_buffer_wh
         surplus = [(power, hours) for _, power, hours in by_hour]
         if hour.date() == today:
@@ -252,110 +286,163 @@ def project_soc(
         charges = planned_charging(surplus, limit, battery.max_charge_w, needed)
         return {start: charge for (start, _, _), charge in zip(by_hour, charges, strict=True)}
 
+    fine = dict(fine_load or {})
     hour = first_hour = local_now.replace(minute=0, second=0, microsecond=0)
     while hour < end:
-        start = max(hour, local_now)
-        share = (hour + PERIOD - start) / PERIOD
-        pv_w = pv.get(hour, 0.0)
-        load = consumption.get(hour, load_w or 0.0) if consumption is not None else load_w or 0.0
         hour_end = next_start(hour, PERIOD)
-        stored_before = stored
-        # Highest stored energy that leaves the space the feed-in cap needs.
-        allowed = full - cap.space_needed_at(hour_end) if cap is not None else full
-        if pv_w > load:
-            charge = charge_plan(hour, start).get(hour, 0.0)
-            priority_pct = dict(settings.battery_priority_days).get(hour.date(), settings.battery_priority_soc_pct)
-            priority_wh = priority_pct / 100 * capacity - stored
-            surplus_w = min(pv_w - load, battery.max_charge_w)
-            if priority_wh > 0 and surplus_w > charge:
-                # Battery priority: the whole surplus until its SoC is reached,
-                # the planned charging for the rest of the hour.
-                hours = min(share, priority_wh / (surplus_w * efficiency))
-                charge = (surplus_w * hours + charge * (share - hours)) / share
-            # The plan includes the buffer (it lowers the feed-in limit); only
-            # what still fits into the batteries is charged.
-            room = max(0.0, min(full, allowed) - stored)
-            charge = min(charge, room / (share * efficiency))
-            if (cap_w := (charge_caps or {}).get(hour)) is not None:
-                # Room kept for cheaper hours (see grid_charge).
-                charge = min(charge, cap_w)
-            if (planned_w := (grid_charge or {}).get(hour)) and planned_w > charge:
-                # Charging from the grid on top of the surplus.
-                charge = min(planned_w, max(0.0, full - stored) / (share * efficiency))
-            if cap is not None and hour in cap.hourly:
-                charge = max(charge, cap.hourly[hour].absorbed_wh / share)
-                charge = min(charge, max(0.0, full - stored) / (share * efficiency))
-            if split is not None:
-                charge = split.charge(hour, charge, share, efficiency, grid=False)
-            result.planned_charge_w[hour] = charge
-            if charge > pv_w - load:
-                result.planned_grid_charge_w[hour] = charge - (pv_w - load)
-            stored = min(max(stored, full), stored + charge * share * efficiency)
-            consumers = _take_surplus(
-                demands, left, max(0.0, pv_w - load - charge) * share, start, hour + PERIOD
-            )
-            if consumers > 0:
-                result.consumer_w[hour] = consumers / share
-        elif (grid_charge or {}).get(hour):
-            # Planned charging from the grid (see grid_charge): the grid
-            # covers the house, the batteries charge.
-            charge = grid_charge[hour]
-            room = max(0.0, full - stored)
-            charge = min(charge, room / (share * efficiency))
-            if split is not None:
-                charge = split.charge(hour, charge, share, efficiency, grid=True)
-            result.planned_charge_w[hour] = charge
-            if charge > 0:
-                result.planned_grid_charge_w[hour] = charge
-            stored += charge * share * efficiency
+        hour_share = (hour + PERIOD - max(hour, local_now)) / PERIOD
+        pv_w = pv.get(hour, 0.0)
+        if hour in fine:
+            parts = [(hour + HALF * index, hour + HALF * (index + 1), load) for index, load in enumerate(fine[hour])]
+            parts = [part for part in parts if part[1] > local_now]
         else:
-            deficit = load - pv_w
-            unsupported = (grid_load or {}).get(hour, 0.0)
-            auto = (budget_load or {}).get(hour, 0.0)
-            if auto and budget_left is not None and (budget_until is None or hour < budget_until):
-                covered = min(auto, budget_left * efficiency / share)
-                budget_left -= covered * share / efficiency
-                unsupported += auto - covered
-            stored = _discharge(
-                stored,
-                deficit - min(deficit, unsupported),
-                share,
-                start,
-                battery,
-                pv,
-                consumption,
-                settings,
-                cap,
-                demands,
-                night_keep,
-                own_limit,
-            )
-            if (export := (battery_export or {}).get(hour)):
-                # Planned feed-in from the batteries on top (see grid_charge).
+            load = consumption.get(hour, load_w or 0.0) if consumption is not None else load_w or 0.0
+            parts = [(hour, hour + PERIOD, load)]
+        # The charging of the hour is planned once, for all its parts.
+        plan: dict[datetime, float] | None = None
+        done: list[tuple[float, _Part]] = []
+        for begin, part_end, load in parts:
+            start = max(begin, local_now)
+            share = (part_end - start) / PERIOD
+            part = _Part()
+            stored_before = stored
+            # Highest stored energy that leaves the space the feed-in cap needs.
+            allowed = full - cap.space_needed_at(min(part_end, hour_end)) if cap is not None else full
+            if pv_w > load:
+                if plan is None:
+                    plan = charge_plan(hour, start)
+                charge = plan.get(begin, 0.0)
+                priority_pct = dict(settings.battery_priority_days).get(hour.date(), settings.battery_priority_soc_pct)
+                priority_wh = priority_pct / 100 * capacity - stored
+                surplus_w = min(pv_w - load, battery.max_charge_w)
+                if priority_wh > 0 and surplus_w > charge:
+                    # Battery priority: the whole surplus until its SoC is reached,
+                    # the planned charging for the rest of the hour.
+                    hours = min(share, priority_wh / (surplus_w * efficiency))
+                    charge = (surplus_w * hours + charge * (share - hours)) / share
+                # The plan includes the buffer (it lowers the feed-in limit); only
+                # what still fits into the batteries is charged.
+                room = max(0.0, min(full, allowed) - stored)
+                charge = min(charge, room / (share * efficiency))
+                if (cap_w := (charge_caps or {}).get(hour)) is not None:
+                    # Room kept for cheaper hours (see grid_charge).
+                    charge = min(charge, cap_w)
+                if (planned_w := (grid_charge or {}).get(hour)) and planned_w > charge:
+                    # Charging from the grid on top of the surplus.
+                    charge = min(planned_w, max(0.0, full - stored) / (share * efficiency))
+                if cap is not None and hour in cap.hourly:
+                    charge = max(charge, cap.hourly[hour].absorbed_wh / hour_share)
+                    charge = min(charge, max(0.0, full - stored) / (share * efficiency))
+                if split is not None:
+                    charge = split.charge(hour, charge, share, efficiency, grid=False)
+                part.charge_w = charge
+                if charge > pv_w - load:
+                    part.grid_charge_w = charge - (pv_w - load)
+                stored = min(max(stored, full), stored + charge * share * efficiency)
+                consumers = _take_surplus(demands, left, max(0.0, pv_w - load - charge) * share, start, part_end)
+                if consumers > 0:
+                    part.consumer_w = consumers / share
+            elif (grid_charge or {}).get(hour):
+                # Planned charging from the grid (see grid_charge): the grid
+                # covers the house, the batteries charge.
+                charge = grid_charge[hour]
+                room = max(0.0, full - stored)
+                charge = min(charge, room / (share * efficiency))
+                if split is not None:
+                    charge = split.charge(hour, charge, share, efficiency, grid=True)
+                part.charge_w = charge
+                if charge > 0:
+                    part.grid_charge_w = charge
+                stored += charge * share * efficiency
+            else:
+                deficit = load - pv_w
+                unsupported = (grid_load or {}).get(hour, 0.0)
+                auto = (budget_load or {}).get(hour, 0.0)
+                if auto and budget_left is not None and (budget_until is None or hour < budget_until):
+                    covered = min(auto, budget_left * efficiency / share)
+                    budget_left -= covered * share / efficiency
+                    unsupported += auto - covered
+                stored = _discharge(
+                    stored,
+                    deficit - min(deficit, unsupported),
+                    share,
+                    start,
+                    battery,
+                    pv,
+                    consumption,
+                    settings,
+                    cap,
+                    demands,
+                    night_keep,
+                    own_limit,
+                )
+                if (export := (battery_export or {}).get(hour)):
+                    # Planned feed-in from the batteries on top (see grid_charge).
+                    floor = battery.min_soc_pct / 100 * capacity
+                    stored = max(floor, stored - export * share / efficiency)
+            if (
+                cap is not None
+                and cap.export_start is not None
+                and cap.next_block is not None
+                and part_end > cap.export_start
+                and begin < cap.next_block.start
+                and stored > allowed
+            ):
+                export_w = max(0.0, min(battery.max_discharge_w, cap.limit_w - max(0.0, pv_w - load)))
                 floor = battery.min_soc_pct / 100 * capacity
-                stored = max(floor, stored - export * share / efficiency)
-        if (
-            cap is not None
-            and cap.export_start is not None
-            and cap.next_block is not None
-            and hour_end > cap.export_start
-            and hour < cap.next_block.start
-            and stored > allowed
-        ):
-            export_w = max(0.0, min(battery.max_discharge_w, cap.limit_w - max(0.0, pv_w - load)))
-            floor = battery.min_soc_pct / 100 * capacity
-            stored = max(floor, allowed, stored - export_w * share / efficiency)
-        if split is not None:
-            split.settle(stored)
+                stored = max(floor, allowed, stored - export_w * share / efficiency)
+            if split is not None:
+                split.settle(stored)
+            # Battery AC power from the change of the stored energy (losses on the AC side).
+            change = (stored - stored_before) / share
+            battery_ac = change / efficiency if change > 0 else change * efficiency
+            part.discharge_w = max(0.0, -battery_ac)
+            part.grid_w = load + (part.consumer_w or 0.0) - pv_w + battery_ac
+            done.append((share, part))
+            if hour in fine:
+                result.halves[begin] = HalfHour(
+                    soc_pct=stored / capacity * 100,
+                    grid_w=part.grid_w,
+                    planned_charge_w=part.charge_w or 0.0,
+                    planned_grid_charge_w=part.grid_charge_w or 0.0,
+                    planned_discharge_w=part.discharge_w,
+                    consumer_w=part.consumer_w or 0.0,
+                )
         result.soc_pct[hour] = stored / capacity * 100
-        # Battery AC power from the change of the stored energy (losses on the AC side).
-        change = (stored - stored_before) / share
-        battery_ac = change / efficiency if change > 0 else change * efficiency
-        if battery_ac < 0:
-            result.planned_discharge_w[hour] = -battery_ac
-        result.grid_w[hour] = load + result.consumer_w.get(hour, 0.0) - pv_w + battery_ac
-        hour = next_start(hour, PERIOD)
+
+        if (charge_w := _mean(done, "charge_w")) is not None:
+            result.planned_charge_w[hour] = charge_w
+        if (grid_charge_w := _mean(done, "grid_charge_w")) is not None:
+            result.planned_grid_charge_w[hour] = grid_charge_w
+        if (consumer_w := _mean(done, "consumer_w")) is not None:
+            result.consumer_w[hour] = consumer_w
+        if discharge_w := _mean(done, "discharge_w"):
+            result.planned_discharge_w[hour] = discharge_w
+        result.grid_w[hour] = _mean(done, "grid_w")
+        hour = hour_end
     return result
+
+
+def _mean(done: Sequence[tuple[float, _Part]], name: str) -> float | None:
+    """Mean of a value over the parts of an hour, None if none has it."""
+    if len(done) == 1:
+        return getattr(done[0][1], name)
+    values = [(share, getattr(part, name)) for share, part in done]
+    if all(value is None for _, value in values):
+        return None
+    return sum(share * (value or 0.0) for share, value in values) / sum(share for share, _ in values)
+
+
+@dataclass
+class _Part:
+    """A projected hour, or a half hour of one projected in two parts
+    (mean W; None: not planned in it)."""
+
+    charge_w: float | None = None
+    grid_charge_w: float | None = None
+    consumer_w: float | None = None
+    discharge_w: float = 0.0
+    grid_w: float = 0.0
 
 
 def _take_surplus(

@@ -4469,6 +4469,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 charge_caps=result.grid_charge.hourly_caps_w if result.grid_charge else None,
                 night_keep=_price_keep(result.grid_charge, result.price_hold, battery),
                 own=own,
+                fine_load=self._fine_load(consumption_hourly),
             )
         pv_power = power_lookup(self._pv_native(snapshot, wall_now))
         result.day_plan = self._day_plan(
@@ -6175,6 +6176,20 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         own = thermal.sensor_energy_per_k(index) if index is not None else None
         return own if own is not None else thermal.energy_per_k
 
+    def _fine_load(self, consumption_hourly: dict[datetime, float] | None) -> dict[datetime, tuple[float, float]]:
+        """Consumption (mean W) of each half of the hours with a run whose
+        start is known to the minute (``target_load_half``): the hour without
+        the run, plus the part of the run in the half."""
+        result: dict[datetime, tuple[float, float]] = {}
+        for half in self.target_load_half:
+            hour = half.replace(minute=0)
+            if hour in result or consumption_hourly is None or hour not in consumption_hourly:
+                continue
+            parts = [self.target_load_half.get(hour + HALF_HOUR * index, 0.0) for index in range(2)]
+            rest = consumption_hourly[hour] - sum(parts)
+            result[hour] = (max(0.0, rest + 2 * parts[0]), max(0.0, rest + 2 * parts[1]))
+        return result
+
     def _with_target_load(self, consumption: dict[datetime, float]) -> dict[datetime, float]:
         """Hourly consumption forecast plus the forced runs of the daily targets."""
         result = hourly(consumption)
@@ -6666,7 +6681,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         (``pv_half_w``) and the feed-in cap energies (``cap_*_half_wh``);
         around a run whose start is known to the minute (``target_half``)
         also the consumption and the consumers (``consumption_half_w``,
-        ``consumer_half_w``, mean W).
+        ``consumer_half_w``, mean W) and what the projection expects in each
+        half (``grid_half_w``, ``planned_charge_half_w``,
+        ``planned_grid_charge_half_w``, ``planned_discharge_half_w``,
+        ``soc_half_pct``; the hour's value twice in the hours next to the run).
         ``cap_lost_wh`` is the energy the projection expects above the limit
         (curtailed by the inverter), with the reason: batteries "full" or
         their "charge_power" too low.
@@ -6680,6 +6698,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         soc = projection.soc_pct if projection else {}
         grid = projection.grid_w if projection else {}
         from_surplus = projection.consumer_w if projection else {}
+        projected = projection.halves if projection else {}
         target_half = target_half or {}
 
         def fine_wh(hour_start: datetime) -> float:
@@ -6720,8 +6739,40 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 fine = fine_wh(start)
                 halves = [2 * target_half.get(start + HALF_HOUR * i, 0.0) for i in range(2)]
                 total = consumption_hourly[start] + from_surplus.get(start, 0.0)
-                rows[-1]["consumption_half_w"] = [round(max(0.0, total - fine + half)) for half in halves]
-                rows[-1]["consumer_half_w"] = [round(max(0.0, consumers - fine + half)) for half in halves]
+                parts = [projected.get(start + HALF_HOUR * i) for i in range(2)]
+                if any(parts):
+                    # From the surplus as the projection expects it in each half.
+                    total -= from_surplus.get(start, 0.0)
+                    surplus = [part.consumer_w if part else 0.0 for part in parts]
+                    consumers -= from_surplus.get(start, 0.0)
+                else:
+                    surplus = [0.0, 0.0]
+                rows[-1]["consumption_half_w"] = [
+                    round(max(0.0, total - fine + half + extra)) for half, extra in zip(halves, surplus, strict=True)
+                ]
+                rows[-1]["consumer_half_w"] = [
+                    round(max(0.0, consumers - fine + half + extra)) for half, extra in zip(halves, surplus, strict=True)
+                ]
+                if start in grid:
+                    row = rows[-1]
+                    for key, name, value in (
+                        ("grid_half_w", "grid_w", row["grid_w"]),
+                        ("planned_charge_half_w", "planned_charge_w", row["planned_charge_w"]),
+                        ("planned_grid_charge_half_w", "planned_grid_charge_w", row["planned_grid_charge_w"]),
+                        ("planned_discharge_half_w", "planned_discharge_w", row["planned_discharge_w"]),
+                    ):
+                        # The hour's value twice next to the run; a half that is over has none.
+                        row[key] = (
+                            [
+                                None if part is None or (name != "grid_w" and not getattr(part, name))
+                                else round(getattr(part, name))
+                                for part in parts
+                            ]
+                            if any(parts)
+                            else [value, value]
+                        )
+                    if any(parts):
+                        row["soc_half_pct"] = [None if part is None else round(part.soc_pct, 1) for part in parts]
             if pv_power is not None:
                 rows[-1]["pv_half_w"] = [
                     round(mean_power(pv_power, start + HALF_HOUR * i, HALF_HOUR))

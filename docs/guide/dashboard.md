@@ -51,8 +51,9 @@ SLEMS adds the entry **SLEMS** to the Home Assistant sidebar.
     charging (solid bars), below the zero line the same for the discharging
     (what the batteries deliver next to the grid import), the planned load of the consumers' daily targets
     (pink, dashed; part of the consumption forecast; the forecasts are hourly
-    values drawn at the middle of the hour, around the hot water run of a heat
-    pump the consumption and this load are per half hour), plus the projected total
+    values drawn at the middle of the hour; around the hot water run of a heat
+    pump the consumption, this load and what the plan expects from the grid
+    and the batteries are per half hour), plus the projected total
     state of charge (dashed) and the measured one (solid) with their scale in %
     on the right.
   - **Limit lines**, each in the colour of the series it limits, greyed and

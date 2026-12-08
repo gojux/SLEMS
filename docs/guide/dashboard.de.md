@@ -56,8 +56,8 @@ SLEMS fügt der Seitenleiste von Home Assistant den Eintrag **SLEMS** hinzu.
     Netzbezug liefern), die
     geplante Last der Tagesziele der Verbraucher (rosa, gestrichelt; Teil der
     Verbrauchsprognose; die Prognosen sind Stundenwerte in der Stundenmitte,
-    um den Warmwasserlauf einer Wärmepumpe stehen Verbrauch und diese Last je
-    halbe Stunde), dazu den prognostizierten Gesamt-Ladezustand
+    um den Warmwasserlauf einer Wärmepumpe stehen Verbrauch, diese Last und
+    was der Plan von Netz und Batterien erwartet je halbe Stunde), dazu den prognostizierten Gesamt-Ladezustand
     (gestrichelt) und den gemessenen (durchgezogen) mit ihrer Skala in %
     rechts.
   - **Grenzlinien**, je in der Farbe der Kurve, die sie begrenzen, gedämpft

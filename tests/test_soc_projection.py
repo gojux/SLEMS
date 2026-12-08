@@ -300,3 +300,73 @@ def test_battery_with_own_pv_does_not_charge_from_the_grid() -> None:
     )
     # More than the others' room: limited to it, the plug-in battery keeps its share.
     assert full.planned_grid_charge_w[at(3)] < 5000
+
+
+@pytest.mark.parametrize(
+    ("soc", "changes"),
+    [
+        (50, {}),
+        (10, {}),
+        (95, {}),
+        (50, {"grid_friendly_charging": True}),
+        (15, {"peak_shaving": True}),
+        (80, {"night_discharge": True}),
+    ],
+)
+def test_two_equal_halves_are_the_hour(soc: float, changes: dict) -> None:
+    pv, consumption = forecasts()
+    whole = project_soc(at(6), battery(soc), pv, consumption, None, settings(**changes), None)
+    # Every hour of today in two parts with the consumption of the hour.
+    fine = {at(hour): (400.0, 400.0) for hour in range(6, 24)}
+    parts = project_soc(at(6), battery(soc), pv, consumption, None, settings(**changes), None, fine_load=fine)
+    for name in ("soc_pct", "grid_w", "planned_charge_w", "planned_discharge_w", "planned_grid_charge_w", "consumer_w"):
+        expected, result = getattr(whole, name), getattr(parts, name)
+        assert result.keys() == expected.keys(), name
+        for hour, value in expected.items():
+            assert result[hour] == pytest.approx(value, abs=1e-6), (name, hour)
+    assert whole.halves == {} and len(parts.halves) == 36
+
+
+def test_a_run_in_half_an_hour_is_cut_at_the_peak_shaving_limit() -> None:
+    pv, consumption = forecasts(2000)
+    consumption[at(20)] = 4500.0
+    peak = settings(peak_shaving=True, peak_shaving_grid_limit_w=4000.0, peak_shaving_soc_threshold_pct=60.0)
+    # As an hour: 500 W above the limit.
+    whole = project_soc(at(18), battery(50), pv, consumption, None, peak, None)
+    assert whole.grid_w[at(20)] == pytest.approx(4000) and whole.planned_discharge_w[at(20)] == pytest.approx(500)
+    # The run in the second half hour: 7 kW there, 3 kW above the limit.
+    result = project_soc(at(18), battery(50), pv, consumption, None, peak, None, fine_load={at(20): (2000.0, 7000.0)})
+    first, second = result.halves[at(20)], result.halves[at(20) + timedelta(minutes=30)]
+    assert (first.grid_w, first.planned_discharge_w) == (pytest.approx(2000), 0.0)
+    assert second.grid_w == pytest.approx(4000) and second.planned_discharge_w == pytest.approx(3000)
+    # The hour is its parts together: more from the batteries than the hourly mean shows.
+    assert result.grid_w[at(20)] == pytest.approx(3000) and result.planned_discharge_w[at(20)] == pytest.approx(1500)
+    assert result.soc_pct[at(20)] == pytest.approx(50 - 15) and second.soc_pct == pytest.approx(35)
+    assert result.soc_pct[at(20)] < whole.soc_pct[at(20)]
+
+
+def test_a_run_in_half_an_hour_with_surplus() -> None:
+    pv, consumption = forecasts()
+    consumption[at(12)] = 2400.0
+    fine = {at(12): (400.0, 4400.0)}
+    # Charging everything (no grid friendly charging): the batteries take the
+    # surplus of the first half, the second has none left.
+    result = project_soc(at(11), battery(20), pv, consumption, None, settings(), None, fine_load=fine)
+    first, second = result.halves[at(12)], result.halves[at(12) + timedelta(minutes=30)]
+    assert first.planned_charge_w == pytest.approx(4100) and first.grid_w == pytest.approx(0)
+    assert second.planned_charge_w == pytest.approx(100) and second.grid_w == pytest.approx(0)
+    assert result.planned_charge_w[at(12)] == pytest.approx(2100)
+    # Batteries full: the feed-in gives way, down to 100 W in the second half.
+    result = project_soc(at(11), battery(100), pv, consumption, None, settings(), None, fine_load=fine)
+    first, second = result.halves[at(12)], result.halves[at(12) + timedelta(minutes=30)]
+    assert first.grid_w == pytest.approx(-4100) and second.grid_w == pytest.approx(-100)
+    assert result.grid_w[at(12)] == pytest.approx(-2100)
+
+
+def test_the_running_hour_starts_within_a_half() -> None:
+    pv, consumption = forecasts(2000)
+    now = at(20) + timedelta(minutes=40)
+    result = project_soc(now, battery(50), pv, consumption, None, settings(), None, fine_load={at(20): (1000.0, 3000.0)})
+    # The first half is over: only the second one, from now.
+    assert list(result.halves) == [at(20) + timedelta(minutes=30)]
+    assert result.grid_w[at(20)] == pytest.approx(0) and result.planned_discharge_w[at(20)] == pytest.approx(3000)

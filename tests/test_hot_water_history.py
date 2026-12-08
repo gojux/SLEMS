@@ -220,3 +220,47 @@ def test_the_day_plan_has_half_hours_around_a_run() -> None:
     assert rows[11]["consumption_half_w"] == [2000, 2000] and rows[13]["consumer_half_w"] == [0, 0]
     assert "consumption_half_w" not in rows[10] and "consumption_half_w" not in rows[14]
     assert rows[12]["consumption_wh"] == 5000 and rows[12]["consumer_wh"] == 3000
+
+
+def test_the_day_plan_has_the_projection_of_each_half() -> None:
+    from custom_components.slems.coordinator import SlemsCoordinator
+    from custom_components.slems.soc_projection import HalfHour, SocProjection
+
+    consumption = {at(7, hour): 2000.0 + (3000.0 if hour == 12 else 0.0) for hour in range(24)}
+    projection = SocProjection(
+        soc_pct={at(7, hour): 40.0 for hour in range(24)},
+        grid_w={at(7, hour): 2000.0 + (1500.0 if hour == 12 else 0.0) for hour in range(24)},
+        planned_discharge_w={at(7, 12): 1500.0},
+        halves={
+            at(7, 12): HalfHour(soc_pct=40.0, grid_w=3000.0),
+            at(7, 12, 30): HalfHour(soc_pct=31.2, grid_w=4000.0, planned_discharge_w=3000.0),
+        },
+    )
+    rows = SlemsCoordinator._day_plan(
+        {}, consumption, projection, at(7, 9),
+        target_load={at(7, 12): 3000.0}, target_half={at(7, 12): 500.0, at(7, 12, 30): 2500.0},
+    )
+    assert rows[12]["grid_half_w"] == [3000, 4000] and rows[12]["planned_discharge_half_w"] == [None, 3000]
+    assert rows[12]["planned_charge_half_w"] == [None, None] and rows[12]["soc_half_pct"] == [40.0, 31.2]
+    assert rows[12]["consumption_half_w"] == [3000, 7000] and rows[12]["grid_w"] == 3500
+    # Next to the run: the hour's values twice, the state of charge as of the hour.
+    assert rows[11]["grid_half_w"] == [2000, 2000] and rows[13]["planned_discharge_half_w"] == [None, None]
+    assert "soc_half_pct" not in rows[11] and "grid_half_w" not in rows[10]
+    # Hours before now are not projected: no halves of the projection.
+    assert "grid_half_w" not in SlemsCoordinator._day_plan(
+        {}, consumption, SocProjection(), at(7, 14), target_load={}, target_half={at(7, 12): 500.0}
+    )[12]
+
+
+def test_the_consumption_of_each_half_for_the_projection() -> None:
+    from types import SimpleNamespace
+
+    from custom_components.slems.coordinator import SlemsCoordinator
+
+    control = SimpleNamespace(target_load_half={at(7, 12, 30): 1133.0, at(7, 13): 1867.0})
+    consumption = {at(7, 12): 3133.0, at(7, 13): 3867.0}
+    assert SlemsCoordinator._fine_load(control, consumption) == {
+        at(7, 12): (pytest.approx(2000), pytest.approx(4266)),
+        at(7, 13): (pytest.approx(5734), pytest.approx(2000)),
+    }
+    assert SlemsCoordinator._fine_load(control, None) == {}

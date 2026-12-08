@@ -4395,6 +4395,9 @@ class SlemsPanel extends HTMLElement {
     return plan.flatMap((row, hour) =>
       [0, 1].map((half) => {
         const slot = hour * 2 + half;
+        const gridRow = row.grid_half_w
+          ? { ...row, grid_w: row.grid_half_w[half], consumption_wh: row.consumption_half_w?.[half] ?? row.consumption_wh }
+          : row;
         return {
           slot,
           hour: hour + half / 2,
@@ -4407,12 +4410,14 @@ class SlemsPanel extends HTMLElement {
           // Part of it: planned load of the consumers' daily targets.
           // Per half hour also 0, so the line of a run starts and ends at the zero line.
           consumerForecast: row.consumer_half_w ? row.consumer_half_w[half] : row.consumer_wh || null,
-          plannedCharge: row.planned_charge_w,
-          plannedGridCharge: row.planned_grid_charge_w ?? null,
-          plannedDischarge: row.planned_discharge_w ?? null,
+          // The projection is hourly; around such a run it has each half.
+          plannedCharge: row.planned_charge_half_w ? row.planned_charge_half_w[half] : row.planned_charge_w,
+          plannedGridCharge: (row.planned_grid_charge_half_w ? row.planned_grid_charge_half_w[half] : row.planned_grid_charge_w) ?? null,
+          plannedDischarge: (row.planned_discharge_half_w ? row.planned_discharge_half_w[half] : row.planned_discharge_w) ?? null,
           // With the feed-in cap the inverter curtails the export above the limit.
-          exportForecast: exportOf(row),
-          importForecast: row.grid_w === null || row.grid_w === undefined ? null : Math.max(0, row.grid_w),
+          exportForecast: exportOf(gridRow),
+          importForecast: gridRow.grid_w === null || gridRow.grid_w === undefined ? null : Math.max(0, gridRow.grid_w),
+          gridHourly: !row.grid_half_w,
           gridFriendlyLine: gridFriendlyW !== null && slot >= nowSlot && (row.pv_wh || 0) > 0 ? gridFriendlyW : null,
           peakLine: peakW,
           socCompare: !compare
@@ -4424,7 +4429,11 @@ class SlemsPanel extends HTMLElement {
           // Projected total state of charge at the end of the half hour: the
           // projection is hourly, the first half is interpolated (tooltip and
           // table; the line uses the hour ends).
-          socForecast: half ? row.soc_pct : midpoint(plan[hour - 1]?.soc_pct, row.soc_pct),
+          socForecast: row.soc_half_pct
+            ? row.soc_half_pct[half] ?? null
+            : half
+              ? row.soc_pct
+              : midpoint(plan[hour - 1]?.soc_pct, row.soc_pct),
           // Feed-in cap: PV level above which is capped, power above it and the curtailed part.
           capLine: row.cap_line_wh ?? null,
           capExcess: row.cap_excess_half_wh ? perHalf(row.cap_excess_half_wh[half]) : null,
@@ -4690,9 +4699,9 @@ class SlemsPanel extends HTMLElement {
       consumptionForecast: (r) => r.consumptionHourly,
       consumerForecast: (r) => r.consumptionHourly,
       capLine: () => true,
-      exportForecast: () => true,
+      exportForecast: (r) => r.gridHourly,
       exportCompare: () => true,
-      importForecast: () => true,
+      importForecast: (r) => r.gridHourly,
       pvForecast: (r) => r.pvHourly,
     };
     const path = (key, color, dash) => {
