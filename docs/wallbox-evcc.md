@@ -34,8 +34,9 @@ the plans of SLEMS. Together:
   SLEMS include the wallbox; its charging does not distort the forecast of the
   house consumption.
 
-evcc stays in charge of what it does best: the wallbox itself, the vehicle and
-switching between 1 and 3 phases.
+evcc stays in charge of what it does best: the wallbox itself and the vehicle.
+evcc only switches between 1 and 3 phases when it decides about the charging
+itself (mode B, see [How the parts work together](#how-the-parts-work-together)).
 
 > Tested with evcc 0.316 and a demo charger, not yet with a real wallbox. Please
 > report your experience in an [issue](https://github.com/gojux/SLEMS/issues).
@@ -61,6 +62,7 @@ There are two ways to run it:
 |---|---|---|
 | Start and stop | SLEMS through the evcc mode (`now` / `off`) | evcc itself (e.g. mode **Smart**) |
 | Charging current | SLEMS | SLEMS caps the maximum current, evcc controls below it |
+| 1 or 3 phases (a wallbox that can switch) | always 3 phases, unless they are fixed to 1 in evcc | evcc switches by the surplus |
 | Battery support and forecasts of SLEMS | fully in effect | only as a cap |
 | Charging plans and vehicle logic of evcc | do not use (use a daily target in SLEMS) | still usable |
 
@@ -81,6 +83,14 @@ There are two ways to run it:
 
 Mode A also has a daily target by state of charge ("80 % by 7:00", with the
 car's state of charge from evcc) and **Charge now** at full power.
+
+**Phases in mode A:** In the mode **Fast** (`now`) evcc switches a wallbox that
+can switch to 3 phases and does not change them by the surplus; SLEMS does not
+switch phases itself. Charging with surplus therefore only starts from 4.1 kW
+(6 A). If the car should charge from 1.4 kW on, select **1 phase** for
+**Phases** in the settings of the loadpoint in evcc (main screen); it then
+charges with at most 3.7 kW (16 A) until you select **3 phase** or
+**auto-switching** again. SLEMS follows through the **Active phases entity**.
 
 ## Prerequisites
 
@@ -208,7 +218,9 @@ energy.
    - **Minimum current** / **Maximum current**: as in evcc (usually 6 / 16 A).
    - **Phases**: as the wallbox is connected (usually 3).
    - **Active phases entity**: the **active phases** of the loadpoint. If evcc
-     switches between 1 and 3 phases, SLEMS follows.
+     switches between 1 and 3 phases, SLEMS follows (in mode A evcc does not
+     switch by itself, see
+     [How the parts work together](#how-the-parts-work-together)).
    - **Start/stop entity**: mode A: the **mode** of the loadpoint (suggested);
      mode B: clear it.
    - **Minimum runtime** / **Minimum pause**: 5 minutes are preset, so the wallbox
@@ -261,7 +273,8 @@ now** is on its card):
 - It plans the wallbox in watts (current × 230 V × active phases) and sends whole
   amperes, rounded down, so the charging stays within the planned power. One
   ampere is 230 W per phase; with 3 phases charging only starts from 6 A =
-  4.1 kW surplus, with 1 phase from 1.4 kW.
+  4.1 kW surplus, with 1 phase from 1.4 kW. In mode A it is always 3 phases as
+  long as the phases are not fixed to 1 in evcc.
 - Below the minimum current it stops: mode A sets the mode to `off`, mode B sets
   the lowest current and evcc decides itself.
 - If no car is plugged in (**Car plugged in**), SLEMS does not control the
@@ -279,5 +292,6 @@ now** is on its card):
 - **The battery power in evcc has the wrong sign**: it must be the sensor
   **Battery power total (discharge positive)**.
 - **SLEMS does not start the wallbox**: is the surplus enough for the minimum
-  current (3 phases: 4.1 kW)? Is the minimum pause still running? Is the battery
+  current (3 phases: 4.1 kW; in mode A a wallbox that can switch charges on
+  3 phases too)? Is the minimum pause still running? Is the battery
   support **never** while there is no surplus?

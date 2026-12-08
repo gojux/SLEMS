@@ -262,7 +262,8 @@ Ampere, abgerundet, damit die Ladung im geplanten Rahmen bleibt.
   Start/Stopp-Entität entscheidet evcc selbst über Start und Stopp (z. B. im
   PV-Modus), und SLEMS begrenzt nur den Strom; mit dem Lademodus als
   Start/Stopp-Entität steuert SLEMS das Laden vollständig, dann entscheiden
-  seine Batterie-Unterstützung und Prognosen. Die Karte zeigt die geplante
+  seine Batterie-Unterstützung und Prognosen, und evcc lädt immer mit 3
+  Phasen, solange sie dort nicht fest auf 1 stehen. Die Karte zeigt die geplante
   Leistung mit Ampere und Phasen, z. B. **4.140 W (6 A, 3 Phasen)**.
 
 ## Auto an der Wallbox

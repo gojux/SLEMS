@@ -244,7 +244,8 @@ amperes, rounded down so the charging stays within the planned power.
   [Connecting a wallbox with evcc](../wallbox-evcc.md). Without a start/stop entity evcc decides itself when to
   start and stop (e.g. in its PV mode) and SLEMS only caps the current; with
   the charge mode as start/stop entity SLEMS controls the charging fully, so
-  its battery support and forecasts decide. The card shows the planned power
+  its battery support and forecasts decide, and evcc always charges on 3
+  phases as long as they are not fixed to 1 there. The card shows the planned power
   with amperes and phases, e.g. **4,140 W (6 A, 3 phases)**.
 
 ## Car at the wallbox

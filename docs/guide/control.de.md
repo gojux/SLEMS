@@ -14,6 +14,7 @@
   - [Phase von Batterien und Verbrauchern](#phase-von-batterien-und-verbrauchern)
 - [Weitere Einstellungen (Entitäten)](#weitere-einstellungen-entitäten)
 - [Probleme und Benachrichtigungen](#probleme-und-benachrichtigungen)
+  - [Benachrichtigungen auf das Handy](#benachrichtigungen-auf-das-handy)
 
 <!-- /toc -->
 
@@ -695,3 +696,34 @@ und MAC-Adressen werden entfernt. Die Warnungen der Einspeisebegrenzung
 Einspeisung über der Grenze, siehe [Einspeisebegrenzung](#einspeisebegrenzung)) sind ebenfalls
 Benachrichtigungen; sie verschwinden von selbst, sobald das Problem behoben
 ist.
+
+### Benachrichtigungen auf das Handy
+
+Die Benachrichtigungen von SLEMS (z. B. ein verfehltes Tagesziel, die
+Warnungen der Einspeisebegrenzung, das Ende eines Zellausgleichs oder das
+Ergebnis eines Selbsttests) erscheinen in Home Assistant unter
+**Benachrichtigungen**; die Handy-App meldet sie nicht von selbst. Eine
+Automation gibt sie als Push-Nachricht weiter (**Einstellungen → Automationen
+& Szenen → Automation erstellen → ⋮ → Als YAML bearbeiten**):
+
+```yaml
+alias: SLEMS-Benachrichtigungen auf das Handy
+triggers:
+  - trigger: persistent_notification
+    update_type:
+      - added
+      - updated
+conditions:
+  - condition: template
+    value_template: "{{ trigger.notification.notification_id.startswith('slems_') }}"
+actions:
+  - action: notify.mobile_app_dein_handy
+    data:
+      title: "{{ trigger.notification.title }}"
+      message: "{{ trigger.notification.message }}"
+```
+
+Ersetze `notify.mobile_app_dein_handy` durch die Benachrichtigungsaktion deines
+Handys (die App von Home Assistant legt sie an). Die Probleme unter
+**Reparaturen** sind keine Benachrichtigungen und werden so nicht
+weitergegeben.

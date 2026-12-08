@@ -33,8 +33,10 @@ nicht. Zusammen:
   zeigen die Wallbox mit; ihre Ladungen verfälschen die Prognose des
   Hausverbrauchs nicht.
 
-evcc bleibt dabei für das zuständig, was es am besten kann: die Wallbox selbst,
-das Fahrzeug, die Umschaltung zwischen 1 und 3 Phasen.
+evcc bleibt dabei für das zuständig, was es am besten kann: die Wallbox selbst
+und das Fahrzeug. Zwischen 1 und 3 Phasen schaltet evcc nur um, wenn es selbst
+über das Laden entscheidet (Betriebsart B, siehe
+[Wie die Teile zusammenspielen](#wie-die-teile-zusammenspielen)).
 
 > Getestet mit evcc 0.316 und einer Demo-Wallbox, noch nicht mit einer echten
 > Wallbox. Rückmeldungen bitte als [Issue](https://github.com/gojux/SLEMS/issues).
@@ -60,6 +62,7 @@ Es gibt zwei Betriebsarten:
 |---|---|---|
 | Start und Stopp | SLEMS über den evcc-Modus (`now` / `off`) | evcc selbst (z. B. Modus **Smart**) |
 | Ladestrom | SLEMS | SLEMS begrenzt den Höchststrom, evcc regelt darunter |
+| 1 oder 3 Phasen (Wallbox, die umschalten kann) | immer 3 Phasen, außer sie stehen in evcc fest auf 1 | evcc schaltet nach dem Überschuss um |
 | Batterie-Unterstützung und Prognosen von SLEMS | wirken vollständig | wirken nur als Obergrenze |
 | Ladepläne und Fahrzeuglogik von evcc | nicht nutzen (stattdessen ein Tagesziel in SLEMS) | bleiben nutzbar |
 
@@ -81,6 +84,15 @@ Es gibt zwei Betriebsarten:
 
 Auch Betriebsart A kennt ein Tagesziel nach Ladestand („80 % bis 7:00“, mit
 dem Ladestand des Autos aus evcc) und **Sofort laden** mit voller Leistung.
+
+**Phasen in Betriebsart A:** Im Modus **Schnell** (`now`) schaltet evcc eine
+Wallbox, die umschalten kann, auf 3 Phasen und wechselt nicht nach dem
+Überschuss; SLEMS schaltet die Phasen nicht selbst um. Das Laden mit Überschuss
+beginnt damit erst ab 4,1 kW (6 A). Soll das Auto schon ab 1,4 kW laden, wähle
+in evcc in den Einstellungen des Ladepunkts (Hauptansicht) bei **Phasen**
+**1-phasig** aus; dann lädt es mit höchstens 3,7 kW (16 A), bis du wieder
+**3-phasig** oder **automatischer Wechsel** auswählst. SLEMS folgt dem über die
+**Entität der aktiven Phasen**.
 
 ## Voraussetzungen
 
@@ -210,7 +222,9 @@ Je Ladepunkt (hier „Garage“) entstehen u. a. **Max. Ladestrom**
    - **Mindeststrom** / **Höchststrom**: wie in evcc (meist 6 / 16 A).
    - **Phasen**: wie die Wallbox angeschlossen ist (meist 3).
    - **Entität der aktiven Phasen**: **Phasen in Verwendung**. Schaltet evcc
-     zwischen 1 und 3 Phasen um, folgt SLEMS dem.
+     zwischen 1 und 3 Phasen um, folgt SLEMS dem (in Betriebsart A schaltet
+     evcc nicht von selbst um, siehe
+     [Wie die Teile zusammenspielen](#wie-die-teile-zusammenspielen)).
    - **Start/Stopp-Entität**: Betriebsart A: **Modus** des Ladepunkts
      (vorgeschlagen); Betriebsart B: leeren.
    - **Mindestlaufzeit** / **Mindestpause**: 5 Minuten sind vorgegeben, damit die
@@ -264,7 +278,8 @@ Eingestellt wird im Reiter **Einstellungen** unter **Verbraucher** › die Wallb
 - Es plant die Wallbox in Watt (Strom × 230 V × aktive Phasen) und sendet ganze
   Ampere, abgerundet, damit die Ladung im geplanten Rahmen bleibt. Ein Ampere sind
   230 W je Phase; bei 3 Phasen beginnt das Laden erst ab 6 A = 4,1 kW Überschuss,
-  bei 1 Phase ab 1,4 kW.
+  bei 1 Phase ab 1,4 kW. In Betriebsart A sind es immer 3 Phasen, solange die
+  Phasen in evcc nicht fest auf 1 stehen.
 - Unter dem Mindeststrom stoppt es: Betriebsart A setzt den Modus auf `off`,
   Betriebsart B setzt den kleinsten Strom, und evcc entscheidet selbst.
 - Ist das Auto nicht angesteckt (**Auto angesteckt**), steuert SLEMS die
@@ -282,5 +297,6 @@ Eingestellt wird im Reiter **Einstellungen** unter **Verbraucher** › die Wallb
 - **Die Batterieleistung in evcc hat das falsche Vorzeichen**: Es muss der Sensor
   **Batterieleistung gesamt (Entladen positiv)** sein.
 - **SLEMS startet die Wallbox nicht**: Reicht der Überschuss für den
-  Mindeststrom (3 Phasen: 4,1 kW)? Läuft noch die Mindestpause? Steht die
+  Mindeststrom (3 Phasen: 4,1 kW; in Betriebsart A lädt auch eine Wallbox, die
+  umschalten kann, mit 3 Phasen)? Läuft noch die Mindestpause? Steht die
   Batterie-Unterstützung auf **Nie** und es gibt keinen Überschuss?

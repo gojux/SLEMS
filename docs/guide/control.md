@@ -14,6 +14,7 @@
   - [Phase of batteries and consumers](#phase-of-batteries-and-consumers)
 - [Further settings (entities)](#further-settings-entities)
 - [Problems and notifications](#problems-and-notifications)
+  - [Notifications on your phone](#notifications-on-your-phone)
 
 <!-- /toc -->
 
@@ -652,3 +653,32 @@ run. IP and MAC addresses are removed. The warnings of the feed-in cap
 (batteries too small, not enough time to make room, charge power too low,
 feed-in above the limit, see [feed-in cap](#feed-in-cap)) are notifications too; they
 disappear by themselves when the problem is gone.
+
+### Notifications on your phone
+
+The notifications of SLEMS (e.g. a missed daily target, the warnings of the
+feed-in cap, the end of a cell balancing run or the result of a self-test)
+appear in Home Assistant under **Notifications**; the phone app does
+not report them by itself. An automation passes them on as a push message
+(**Settings → Automations & scenes → Create automation → ⋮ → Edit in YAML**):
+
+```yaml
+alias: SLEMS notifications on the phone
+triggers:
+  - trigger: persistent_notification
+    update_type:
+      - added
+      - updated
+conditions:
+  - condition: template
+    value_template: "{{ trigger.notification.notification_id.startswith('slems_') }}"
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "{{ trigger.notification.title }}"
+      message: "{{ trigger.notification.message }}"
+```
+
+Replace `notify.mobile_app_your_phone` with the notify action of your phone
+(the Home Assistant app creates it). The problems under **Repairs** are not
+notifications and are not passed on this way.
