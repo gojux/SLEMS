@@ -233,13 +233,15 @@ def hours_until_refill(
     consumption: Mapping[datetime, float],
     refill_wh: float,
     charge_limit: Callable[[datetime], float] | None = None,
+    horizon: timedelta = MAX_HORIZON,
 ) -> list[tuple[int, float]]:
     """(local hour of the day, share of the hour) without PV surplus until the refill.
 
     ``pv`` and ``consumption`` are hourly local buckets (Wh). The batteries
     count as refilled once the forecast surplus adds up to ``refill_wh`` (AC
     energy to charge them back to the threshold): a short, small surplus on a
-    rainy day does not end the period. Hours with surplus are not included
+    rainy day does not end the period, at most ``horizon`` ahead (the hour it
+    ends in counts with the part before it). Hours with surplus are not included
     (the batteries charge then), an hour the PV covers in part counts with the
     rest (see uncovered_share). During a surplus right now the period starts
     when it ends, e.g. in the evening, because peak shaving only acts then.
@@ -247,11 +249,11 @@ def hours_until_refill(
     batteries with own PV (see soc_projection.own_charge_limit).
     """
     local_now = dt_util.as_local(now)
-    end = local_now + MAX_HORIZON
+    end = local_now + horizon
     hour = local_now.replace(minute=0, second=0, microsecond=0)
 
     def share(start: datetime) -> float:
-        return (start + PERIOD - max(start, local_now)) / PERIOD
+        return (min(start + PERIOD, end) - max(start, local_now)) / PERIOD
 
     def surplus_wh(start: datetime) -> float:
         return pv.get(start, 0.0) - consumption.get(start, 0.0)
@@ -383,11 +385,20 @@ def first_block(
 
 
 def within_a_day(hours: list[tuple[int, float]]) -> list[tuple[int, float]]:
-    """``hours`` up to the first hour of the day that comes a second time."""
+    """``hours`` up to the first hour of the day that comes a second time.
+
+    The running hour comes first with what is left of it; when it is also the
+    one that comes again (its part of tomorrow), both parts count together.
+    Cut off, the energy above the limit of the running hour shrank to nothing
+    while it passed and was back in full with the next hour: the threshold
+    fell by 10 points within the hour of the day's peak, every day.
+    """
     seen: set[int] = set()
     result: list[tuple[int, float]] = []
     for hour, share in hours:
         if hour in seen:
+            if hour == result[0][0]:
+                result[0] = (hour, min(1.0, result[0][1] + share))
             break
         seen.add(hour)
         result.append((hour, share))

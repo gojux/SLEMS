@@ -6585,10 +6585,15 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     * battery.capacity_wh
                     / battery.charge_efficiency
                 )
-                hours = hours_until_refill(wall_now, pv_hourly, consumption_hourly, refill_wh, charge_limit)
+                if not topped_up:
+                    return hours_until_refill(wall_now, pv_hourly, consumption_hourly, refill_wh, charge_limit)
                 # Topped up from the grid between the blocks of peaks: only the
-                # largest block of peaks above this limit counts (of any day).
-                return largest_block(block_profile, hours, limit_w) if topped_up else hours
+                # largest block of peaks above this limit counts (of any day),
+                # in the day from now on.
+                hours = hours_until_refill(
+                    wall_now, pv_hourly, consumption_hourly, refill_wh, charge_limit, timedelta(days=1)
+                )
+                return largest_block(block_profile, hours, limit_w)
 
             topped_up = settings.peak_grid_charge and peak is not None
             reserve = settings.peak_shaving_reserve_pct / 100

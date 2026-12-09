@@ -223,10 +223,50 @@ def test_largest_block_of_the_next_day() -> None:
 
 
 def test_within_a_day_ends_at_the_first_repeated_hour() -> None:
-    hours = [(18, 0.5), *((hour % 24, 1.0) for hour in range(19, 19 + 30))]
+    hours = [(19, 1.0), *((hour % 24, 1.0) for hour in range(20, 20 + 30))]
     assert within_a_day(hours) == hours[:24]
     # Hours with a PV surplus are left out of the list.
     assert within_a_day([(22, 1.0), (23, 1.0), (22, 1.0)]) == [(22, 1.0), (23, 1.0)]
+
+
+def test_the_running_hour_counts_with_its_part_of_tomorrow() -> None:
+    # 18:36: 0.4 of the hour are left, 0.6 of it lie in the day from now on.
+    rest = [(hour % 24, 1.0) for hour in range(19, 19 + 23)]
+    assert within_a_day([(18, 0.4), *rest, (18, 0.6)]) == [(18, 1.0), *rest]
+    # Tomorrow the PV covers half of that hour.
+    assert within_a_day([(18, 0.4), *rest, (18, 0.3)]) == [(18, pytest.approx(0.7)), *rest]
+    # Never more than the whole hour.
+    assert within_a_day([(18, 0.4), *rest, (18, 1.0)])[0] == (18, 1.0)
+    # Another hour that comes again only ends the day.
+    assert within_a_day([(18, 0.4), (19, 1.0), (19, 1.0)]) == [(18, 0.4), (19, 1.0)]
+
+
+def test_hours_until_refill_within_a_day() -> None:
+    pv, consumption = forecasts(lambda hour: 0.0)
+    hours = hours_until_refill(at(1, 12, 36), pv, consumption, 1000, None, timedelta(days=1))
+    assert hours[0] == (12, pytest.approx(0.4))
+    assert hours[-1] == (12, pytest.approx(0.6))
+    assert len(hours) == 25
+    # At the full hour the day ends with the hour before.
+    hours = hours_until_refill(at(1, 12, 0), pv, consumption, 1000, None, timedelta(days=1))
+    assert hours[0] == (12, 1.0) and hours[-1] == (11, 1.0) and len(hours) == 24
+
+
+def test_the_need_of_the_peak_hour_stays_while_it_passes() -> None:
+    # A peak of 500 Wh above the limit in the hour from 12:00, every day.
+    means = {
+        at(day, hour, minute): 7000.0 if hour == 12 and minute < 30 else 800.0
+        for day in (1, 2)
+        for hour in range(24)
+        for minute in range(0, 60, 5)
+    }
+    profile = PeakProfile.from_means(means).with_worst_day()
+    pv, consumption = forecasts(lambda hour: 0.0)
+    needs = []
+    for minute in (0, 15, 36, 59):
+        hours = hours_until_refill(at(3, 12, minute), pv, consumption, 1000, None, timedelta(days=1))
+        needs.append(profile.energy_in(largest_block(profile, hours, 6000), 6000))
+    assert needs == [pytest.approx(500.0)] * 4
 
 
 def test_threshold_hold_falls_only_after_a_while() -> None:
