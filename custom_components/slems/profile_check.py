@@ -33,6 +33,7 @@ from .battery_profiles import (
     release_values,
 )
 from .const import ReleaseState
+from .language import text_language
 
 BLOCK = "block"
 WARN = "warn"
@@ -274,14 +275,14 @@ _UNITS = {
 
 
 def _words(language: str) -> dict[str, str]:
-    return _WORDS["de" if language.startswith("de") else "en"]
+    return _WORDS[text_language(language)]
 
 
 def _number(language: str, value: float) -> str:
     text = str(int(value)) if float(value).is_integer() else f"{value:g}"
     # A real minus sign, and the decimal comma in German.
     text = text.replace("-", "−")
-    return text.replace(".", ",") if language.startswith("de") else text
+    return text.replace(".", ",") if text_language(language) == "de" else text
 
 
 def _raw(step: WriteStep, value: float | None, language: str) -> str:

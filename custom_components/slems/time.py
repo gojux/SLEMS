@@ -12,7 +12,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .consumers import ConsumerConfig
 from .coordinator import SlemsConfigEntry, SlemsCoordinator
-from .entity import SlemsConsumerEntity
+from .entity import SlemsTargetEntity
 
 # Setting a time only stores it in the coordinator; the control writes to the devices.
 PARALLEL_UPDATES = 0
@@ -36,7 +36,7 @@ async def async_setup_entry(
             )
 
 
-class ConsumerTargetTime(SlemsConsumerEntity, TimeEntity, RestoreEntity):
+class ConsumerTargetTime(SlemsTargetEntity, TimeEntity, RestoreEntity):
     """Deadline or earliest start of the daily target (local time), restored."""
 
     _attr_entity_category = EntityCategory.CONFIG
@@ -46,10 +46,6 @@ class ConsumerTargetTime(SlemsConsumerEntity, TimeEntity, RestoreEntity):
     ) -> None:
         super().__init__(coordinator, consumer, key)
         self._attribute = attribute
-
-    @property
-    def _settings(self):
-        return self.coordinator.consumer_targets[self.consumer.subentry_id]
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

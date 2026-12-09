@@ -241,6 +241,7 @@ from .tariff import (
 )
 from . import elcom
 from .currency import SYMBOLS, currency_code, market_prices_usable, symbols
+from .language import format_number, text_language
 from .reference_values import MARKETS as REFERENCE_MARKETS
 from .tariff_yaml import VERSION as YAML_VERSION
 from .tariff_yaml import TariffYamlError, export_yaml, parse_yaml
@@ -2092,7 +2093,7 @@ _PROFILE_WORDS = {
 
 
 def _profile_words(language: str) -> dict[str, str]:
-    return _PROFILE_WORDS["de" if language.startswith("de") else "en"]
+    return _PROFILE_WORDS[text_language(language)]
 
 
 def _profile_check(profile: BatteryProfile) -> str | None:
@@ -3092,7 +3093,7 @@ def _tariff_select(options: list[str], key: str, *, multiple: bool = False) -> s
 
 
 def _prompt_url(name: str, language: str | None) -> str:
-    suffix = ".de" if (language or "").startswith("de") else ""
+    suffix = ".de" if text_language(language) == "de" else ""
     return f"https://github.com/gojux/SLEMS/blob/main/docs/{name}{suffix}.md"
 
 
@@ -3254,7 +3255,7 @@ class TariffSubentryFlow(ConfigSubentryFlow):
 
     def _labelled(self, templates: Iterable[Template]) -> dict[str, Template]:
         """Templates by the label shown (unique; the picker shows the value it returns)."""
-        words = _CHECK_WORDS["de" if self.hass.config.language.startswith("de") else "en"]
+        words = _CHECK_WORDS[text_language(self.hass.config.language)]
         part_names = {group.value: words[group].capitalize() for group in Group} | {"feed_in": words[Side.EXPORT]}
         result: dict[str, Template] = {}
         for template in templates:
@@ -3530,7 +3531,7 @@ class TariffSubentryFlow(ConfigSubentryFlow):
                 self._chosen.append(picked)
             self._choice_queue.pop(0)
             return await self.async_step_update_choose()
-        words = _CHECK_WORDS["de" if self.hass.config.language.startswith("de") else "en"]
+        words = _CHECK_WORDS[text_language(self.hass.config.language)]
         def label(candidate: Candidate) -> str:
             text = words[candidate.kind].format(name=candidate.name, date=candidate.starts.isoformat())
             if candidate.kind != CORRECTION and candidate.corrected is not None:
@@ -3782,7 +3783,7 @@ class TariffSubentryFlow(ConfigSubentryFlow):
         )
         tariff = tariff_from_data(self._title, self._data)
         language = self.hass.config.language
-        words = _CHECK_WORDS["de" if language.startswith("de") else "en"]
+        words = _CHECK_WORDS[text_language(language)]
         if tariff.market_priced and not market_prices_usable(self.hass):
             return {"text": words["foreign_currency"]}
         market = None
@@ -3797,11 +3798,11 @@ class TariffSubentryFlow(ConfigSubentryFlow):
         ]
         text = "\n\n".join(lines) + "\n\n" + _check_groups(language, bill.groups, money)
         if bill.billed_kw:
-            text += "\n\n" + words["billed_kw"].format(kw=_number(language, max(bill.billed_kw.values()), 2))
+            text += "\n\n" + words["billed_kw"].format(kw=format_number(language, max(bill.billed_kw.values()), 2, grouping=True))
             if bill.peak_from_hours:
                 text += " " + words["peak_from_hours"]
         if bill.unpriced_kwh > 0:
-            text += "\n\n" + words["unpriced"].format(kwh=_number(language, bill.unpriced_kwh, 1))
+            text += "\n\n" + words["unpriced"].format(kwh=format_number(language, bill.unpriced_kwh, 1, grouping=True))
         return {"text": text}
 
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
@@ -3865,12 +3866,12 @@ def _power_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
 
 def _describe_changes(changes: UpdateChanges, language: str, currency: str = "EUR") -> str:
     """'- Energy: 10 → 11 ct/kWh' per item, new and dropped items, own changes."""
-    words = _CHECK_WORDS["de" if language.startswith("de") else "en"]
+    words = _CHECK_WORDS[text_language(language)]
 
     def price(value: float, unit: str) -> str:
         major, minor = symbols(currency)
         suffix = {"year": f"{major}/a", "percent": "%", "kw_month": f"{major}/kW/{words['month']}"}.get(unit, f"{minor}/kWh")
-        return f"{_number(language, value, 4).rstrip('0').rstrip(',.')} {suffix}"
+        return f"{format_number(language, value, 4, grouping=True).rstrip('0').rstrip(',.')} {suffix}"
 
     lines = []
     for name, (old, new, unit) in changes.prices.items():
@@ -3900,10 +3901,10 @@ def _describe_meta(meta: Mapping[str, Any]) -> str:
 
 def _describe_item(item: TariffItem, language: str, currency: str = "EUR") -> str:
     """'Grid: 6 ct/kWh (import, grid) · M 4,5,6 · 10:00–16:00'."""
-    words = _CHECK_WORDS["de" if language.startswith("de") else "en"]
+    words = _CHECK_WORDS[text_language(language)]
 
     def short(value: float) -> str:
-        return _number(language, value, 4).rstrip("0").rstrip(",.")
+        return format_number(language, value, 4, grouping=True).rstrip("0").rstrip(",.")
 
     if item.unit.dynamic:
         price = words[item.unit]
@@ -3992,13 +3993,6 @@ _CHECK_WORDS = {
 }
 
 
-def _number(language: str, value: float, digits: int) -> str:
-    text = f"{value:,.{digits}f}"
-    if language.startswith("de"):
-        text = text.replace(",", "\u202f").replace(".", ",")
-    return text
-
-
 def _ranges(values: frozenset[int], step: int, offset: int = 0) -> str:
     """'4–9' or '1, 3, 5–7' (``offset`` shifts 0-based weekdays to 1–7)."""
     ordered = sorted(value + offset for value in values)
@@ -4018,21 +4012,25 @@ def _check_line(
     language: str, side: Side, kwh: float, computed: float, billed: float | None, money: str = "€"
 ) -> str:
     """'Import: 412.3 kWh, computed 98.20 €, bill 97.90 € (+0.3 %)'."""
-    words = _CHECK_WORDS["de" if language.startswith("de") else "en"]
-    text = f"**{words[side]}**: {_number(language, kwh, 1)} kWh, {words['computed']} {_number(language, computed, 2)} {money}"
+    words = _CHECK_WORDS[text_language(language)]
+
+    def number(value: float, digits: int) -> str:
+        return format_number(language, value, digits, grouping=True)
+
+    text = f"**{words[side]}**: {number(kwh, 1)} kWh, {words['computed']} {number(computed, 2)} {money}"
     if billed:
         deviation = (computed - billed) / abs(billed) * 100
-        text += f", {words['bill']} {_number(language, billed, 2)} {money} ({'+' if deviation >= 0 else ''}{_number(language, deviation, 1)} %)"
+        text += f", {words['bill']} {number(billed, 2)} {money} ({'+' if deviation >= 0 else ''}{number(deviation, 1)} %)"
     return text
 
 
 def _check_groups(language: str, bill_groups: dict[tuple[Side, Group], float], money: str = "€") -> str:
     """'Import net: energy 54.27 €, grid 17.27 € · Export net: energy −24.07 €'."""
-    words = _CHECK_WORDS["de" if language.startswith("de") else "en"]
+    words = _CHECK_WORDS[text_language(language)]
     parts = []
     for side in Side:
         amounts = [
-            f"{words[group]} {_number(language, amount, 2)} {money}"
+            f"{words[group]} {format_number(language, amount, 2, grouping=True)} {money}"
             for (item_side, group), amount in sorted(bill_groups.items())
             if item_side is side
         ]

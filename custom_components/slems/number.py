@@ -25,7 +25,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import ControlMode
 from .consumers import ConsumerConfig
 from .coordinator import BatteryRuntime, SlemsConfigEntry, SlemsCoordinator
-from .entity import SlemsBatteryEntity, SlemsConsumerEntity, SlemsSystemEntity
+from .entity import SlemsBatteryEntity, SlemsSystemEntity, SlemsTargetEntity
 
 # Setting a value only stores it in the coordinator; the control writes to the devices.
 PARALLEL_UPDATES = 0
@@ -379,7 +379,20 @@ async def async_setup_entry(
             )
 
 
-class SettingNumber(SlemsSystemEntity, RestoreNumber):
+class _RestoredNumber(RestoreNumber):
+    """A number that takes its last value again after a restart (``_set``)."""
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        if last is not None and last.native_value is not None:
+            self._set(last.native_value)
+
+    def _set(self, value: float) -> None:
+        raise NotImplementedError
+
+
+class SettingNumber(SlemsSystemEntity, _RestoredNumber):
     """Numeric runtime setting, restored after a restart."""
 
     entity_description: SettingNumberDescription
@@ -389,12 +402,6 @@ class SettingNumber(SlemsSystemEntity, RestoreNumber):
     ) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        last = await self.async_get_last_number_data()
-        if last is not None and last.native_value is not None:
-            self._set(last.native_value)
 
     def _set(self, value: float) -> None:
         setattr(self.coordinator.settings, self.entity_description.attribute, value)
@@ -424,7 +431,7 @@ class SettingNumber(SlemsSystemEntity, RestoreNumber):
         self.async_write_ha_state()
 
 
-class BatteryNumber(SlemsBatteryEntity, RestoreNumber):
+class BatteryNumber(SlemsBatteryEntity, _RestoredNumber):
     """Limit of one battery (SoC window, power), restored after a restart."""
 
     entity_description: BatteryNumberDescription
@@ -441,12 +448,6 @@ class BatteryNumber(SlemsBatteryEntity, RestoreNumber):
     @property
     def available(self) -> bool:
         return self.coordinator.last_update_success
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        last = await self.async_get_last_number_data()
-        if last is not None and last.native_value is not None:
-            self._set(last.native_value)
 
     @property
     def _capability_w(self) -> float | None:
@@ -594,7 +595,7 @@ RELEASE_WINDOW = TargetNumberDescription(
 )
 
 
-class ConsumerTargetNumber(SlemsConsumerEntity, RestoreNumber):
+class ConsumerTargetNumber(SlemsTargetEntity, _RestoredNumber):
     """Value of a consumer's daily target, restored after a restart."""
 
     entity_description: TargetNumberDescription
@@ -608,21 +609,14 @@ class ConsumerTargetNumber(SlemsConsumerEntity, RestoreNumber):
         super().__init__(coordinator, consumer, description.key)
         self.entity_description = description
 
-    @property
-    def _settings(self):
-        return self.coordinator.consumer_targets[self.consumer.subentry_id]
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        last = await self.async_get_last_number_data()
-        if last is not None and last.native_value is not None:
-            setattr(self._settings, self.entity_description.attribute, last.native_value)
+    def _set(self, value: float) -> None:
+        setattr(self._settings, self.entity_description.attribute, value)
 
     @property
     def native_value(self) -> float:
         return getattr(self._settings, self.entity_description.attribute)
 
     async def async_set_native_value(self, value: float) -> None:
-        setattr(self._settings, self.entity_description.attribute, value)
+        self._set(value)
         self.async_write_ha_state()
         self.coordinator.async_update_listeners()

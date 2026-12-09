@@ -22,7 +22,7 @@ from .const import (
 )
 from .consumers import ConsumerConfig
 from .coordinator import BatteryRuntime, SlemsConfigEntry, SlemsCoordinator
-from .entity import SlemsBatteryEntity, SlemsConsumerEntity, SlemsSystemEntity
+from .entity import SlemsBatteryEntity, SlemsConsumerEntity, SlemsSystemEntity, SlemsTargetEntity
 from .market_prices import PriceSource
 from .min_power import MinPowerMode
 
@@ -260,16 +260,12 @@ class ConsumerBatterySupportSelect(SlemsConsumerEntity, SelectEntity, RestoreEnt
         await self.coordinator.async_request_refresh()
 
 
-class _TargetSelect(SlemsConsumerEntity, SelectEntity, RestoreEntity):
+class _TargetSelect(SlemsTargetEntity, SelectEntity, RestoreEntity):
     """Option of a consumer's daily target (see consumer_targets), restored."""
 
     _attr_entity_category = EntityCategory.CONFIG
     _attribute: str
     _enum: type
-
-    @property
-    def _settings(self):
-        return self.coordinator.consumer_targets[self.consumer.subentry_id]
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

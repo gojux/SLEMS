@@ -104,3 +104,11 @@ class SlemsConsumerEntity(CoordinatorEntity[SlemsCoordinator]):
             model="Consumer",
             via_device_id=coordinator.system_device_id,
         )
+
+
+class SlemsTargetEntity(SlemsConsumerEntity):
+    """Entity of a setting of a consumer's daily target (see consumer_targets)."""
+
+    @property
+    def _settings(self):
+        return self.coordinator.consumer_targets[self.consumer.subentry_id]

@@ -64,6 +64,7 @@ from .tariff_updates import TARIFF_ISSUE_PREFIX
 from .controller import ControlStatus
 from .drivers.ha_entities import SIGN_ISSUES
 from .drivers.profile import ISSUES as PROFILE_ISSUES
+from .language import format_number
 from .phases import label
 from .self_test import Check, Outcome
 from .tariff import Side
@@ -335,12 +336,9 @@ class ProblemReporter:
     def _update_cap_notifications(self, now: float, snapshot: SystemSnapshot | None) -> None:
         coordinator = self._coordinator
         cap = snapshot.feed_in_cap if snapshot is not None else None
-        # Decimal comma in the languages that use it (the texts are German or English).
-        comma = self._hass.config.language.startswith("de")
 
         def kwh(wh: float) -> str:
-            text = f"{wh / 1000:.1f}"
-            return text.replace(".", ",") if comma else text
+            return self._number(wh / 1000)
 
         placeholders = {"limit": f"{coordinator.settings.feed_in_cap_limit_w:.0f}"}
         problems = set(cap.problems) if cap is not None else set()
@@ -395,6 +393,10 @@ class ProblemReporter:
             return template.format(**placeholders)
 
         return text
+
+    def _number(self, value: float) -> str:
+        """A value with one decimal, as the language of the texts writes it."""
+        return format_number(self._hass.config.language, value, 1)
 
     async def async_notify_balancing(
         self,
@@ -505,16 +507,10 @@ class ProblemReporter:
         """Notification: a consumer did not reach its daily target by the deadline,
         with the time it was blocked externally or no car was plugged in in the period."""
         text = await self._texts()
-        comma = self._hass.config.language.startswith("de")
-
-        def number(value: float) -> str:
-            formatted = f"{value:.1f}"
-            return formatted.replace(".", ",") if comma else formatted
-
         placeholders = {
             "name": name,
-            "got": f"{number(got)} {unit}",
-            "goal": f"{number(goal)} {unit}",
+            "got": f"{self._number(got)} {unit}",
+            "goal": f"{self._number(goal)} {unit}",
             "deadline": deadline,
             "blocked": _duration(blocked_s),
             "unplugged": _duration(unplugged_s),
@@ -546,16 +542,10 @@ class ProblemReporter:
         the storage back to its minimum in time, with the time it was blocked
         externally meanwhile."""
         text = await self._texts()
-        comma = self._hass.config.language.startswith("de")
-
-        def number(value: float) -> str:
-            formatted = f"{value:.1f}"
-            return formatted.replace(".", ",") if comma else formatted
-
         placeholders = {
             "name": name,
-            "got": f"{number(temperature_c)} °C",
-            "goal": f"{number(min_c)} °C",
+            "got": f"{self._number(temperature_c)} °C",
+            "goal": f"{self._number(min_c)} °C",
             "until": until,
             "blocked": _duration(blocked_s),
         }
@@ -573,10 +563,12 @@ class ProblemReporter:
         """Notification: the daily target of a consumer does not fit below
         the import limit of peak shaving before its deadline."""
         text = await self._texts()
-        short = f"{short_wh / 1000:.1f}"
-        if self._hass.config.language.startswith("de"):
-            short = short.replace(".", ",")
-        placeholders = {"name": name, "short": short, "limit": f"{limit_w:.0f}", "deadline": deadline}
+        placeholders = {
+            "name": name,
+            "short": self._number(short_wh / 1000),
+            "limit": f"{limit_w:.0f}",
+            "deadline": deadline,
+        }
         persistent_notification.async_create(
             self._hass,
             text("target_limit_message", **placeholders),

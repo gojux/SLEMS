@@ -195,7 +195,8 @@ custom_components/slems/
   grid_filter.py     conservative moving average of the grid power without the batteries
   ha_modbus.py       requests to a unit of HA's Modbus backend: retry on a lost connection, drop after no answer
   efficiency.py      round trip efficiency (battery counters / learned / manual)
-  entity.py          base classes (system device, battery devices)
+  entity.py          base classes (system device, battery devices, consumer devices, settings of a daily target)
+  language.py        language (German / English) and number format of the texts built outside the translation files
   sensor.py          system and battery sensors
   diagnostics.py     diagnostics download (entry and battery devices), incl. internal states
   simulation.py      websocket command slems/simulate for the simulation tab

@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, ConsumerType, ControlMode, OperatingMode
 from .consumers import ConsumerConfig
 from .coordinator import BatteryRuntime, SlemsConfigEntry, SlemsCoordinator
-from .entity import SlemsBatteryEntity, SlemsConsumerEntity, SlemsSystemEntity
+from .entity import SlemsBatteryEntity, SlemsConsumerEntity, SlemsSystemEntity, SlemsTargetEntity
 
 # Switching only stores the setting in the coordinator; the control writes to the devices.
 PARALLEL_UPDATES = 0
@@ -43,6 +43,15 @@ SETTING_SWITCHES: dict[str, str] = {
     "price_raise_peak": "price_raise_peak",
     "grid_charge": "grid_charge",
     "battery_export": "battery_export",
+}
+
+# Switch key -> attribute of a consumer's daily target settings (see consumer_targets):
+# surplus before the batteries when the forecast is short, and not switched on
+# before the earliest start. The release window before the forced run
+# ("window_before_forced") exists for a consumer with a release only.
+TARGET_SWITCHES: dict[str, str] = {
+    "target_priority": "priority",
+    "target_earliest_enabled": "earliest_enabled",
 }
 
 
@@ -76,14 +85,16 @@ async def async_setup_entry(
                 [
                     ConsumerControlSwitch(coordinator, consumer),
                     ConsumerLearningSwitch(coordinator, consumer),
-                    ConsumerTargetPrioritySwitch(coordinator, consumer),
-                    ConsumerTargetEarliestSwitch(coordinator, consumer),
+                    *(
+                        ConsumerTargetSwitch(coordinator, consumer, key, attribute)
+                        for key, attribute in TARGET_SWITCHES.items()
+                    ),
                 ],
                 config_subentry_id=consumer.subentry_id,
             )
         if consumer.control_mode is ControlMode.RELEASE:
             async_add_entities(
-                [WindowBeforeForcedSwitch(coordinator, consumer)],
+                [ConsumerTargetSwitch(coordinator, consumer, "window_before_forced", "window_before_forced")],
                 config_subentry_id=consumer.subentry_id,
             )
         if consumer.controllable and consumer.consumer_type is ConsumerType.WALLBOX:
@@ -417,36 +428,36 @@ class ConsumerLearningSwitch(SlemsConsumerEntity, SwitchEntity, RestoreEntity):
         self.async_write_ha_state()
 
 
-class ConsumerTargetPrioritySwitch(SlemsConsumerEntity, SwitchEntity, RestoreEntity):
-    """Daily target: surplus before the batteries when the forecast is short (see consumer_targets)."""
+class ConsumerTargetSwitch(SlemsTargetEntity, SwitchEntity, RestoreEntity):
+    """Boolean setting of a consumer's daily target, restored after a restart."""
 
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, coordinator: SlemsCoordinator, consumer: ConsumerConfig) -> None:
-        super().__init__(coordinator, consumer, "target_priority")
-
-    @property
-    def _settings(self):
-        return self.coordinator.consumer_targets[self.consumer.subentry_id]
+    def __init__(
+        self, coordinator: SlemsCoordinator, consumer: ConsumerConfig, key: str, attribute: str
+    ) -> None:
+        super().__init__(coordinator, consumer, key)
+        self._attribute = attribute
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         if (last_state := await self.async_get_last_state()) is not None:
-            self._settings.priority = last_state.state == STATE_ON
+            setattr(self._settings, self._attribute, last_state.state == STATE_ON)
 
     @property
     def is_on(self) -> bool:
-        return self._settings.priority
+        return getattr(self._settings, self._attribute)
+
+    async def _async_set(self, value: bool) -> None:
+        setattr(self._settings, self._attribute, value)
+        self.async_write_ha_state()
+        self.coordinator.async_update_listeners()
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        self._settings.priority = True
-        self.async_write_ha_state()
-        self.coordinator.async_update_listeners()
+        await self._async_set(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        self._settings.priority = False
-        self.async_write_ha_state()
-        self.coordinator.async_update_listeners()
+        await self._async_set(False)
 
 
 class ChargeNowSwitch(SlemsConsumerEntity, SwitchEntity, RestoreEntity):
@@ -477,67 +488,3 @@ class ChargeNowSwitch(SlemsConsumerEntity, SwitchEntity, RestoreEntity):
         self.coordinator.controller.request()
         self.async_write_ha_state()
         await self.coordinator.async_request_refresh()
-
-
-class ConsumerTargetEarliestSwitch(SlemsConsumerEntity, SwitchEntity, RestoreEntity):
-    """Daily target: not switched on before the earliest start (see consumer_targets)."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(self, coordinator: SlemsCoordinator, consumer: ConsumerConfig) -> None:
-        super().__init__(coordinator, consumer, "target_earliest_enabled")
-
-    @property
-    def _settings(self):
-        return self.coordinator.consumer_targets[self.consumer.subentry_id]
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        if (last_state := await self.async_get_last_state()) is not None:
-            self._settings.earliest_enabled = last_state.state == STATE_ON
-
-    @property
-    def is_on(self) -> bool:
-        return self._settings.earliest_enabled
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        self._settings.earliest_enabled = True
-        self.async_write_ha_state()
-        self.coordinator.async_update_listeners()
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        self._settings.earliest_enabled = False
-        self.async_write_ha_state()
-        self.coordinator.async_update_listeners()
-
-
-class WindowBeforeForcedSwitch(SlemsConsumerEntity, SwitchEntity, RestoreEntity):
-    """Release window before the forced run of the daily target (see consumer_targets)."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-
-    def __init__(self, coordinator: SlemsCoordinator, consumer: ConsumerConfig) -> None:
-        super().__init__(coordinator, consumer, "window_before_forced")
-
-    @property
-    def _settings(self):
-        return self.coordinator.consumer_targets[self.consumer.subentry_id]
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        if (last_state := await self.async_get_last_state()) is not None:
-            self._settings.window_before_forced = last_state.state == STATE_ON
-
-    @property
-    def is_on(self) -> bool:
-        return self._settings.window_before_forced
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        self._settings.window_before_forced = True
-        self.async_write_ha_state()
-        self.coordinator.async_update_listeners()
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        self._settings.window_before_forced = False
-        self.async_write_ha_state()
-        self.coordinator.async_update_listeners()
