@@ -495,6 +495,13 @@ def _discharge(
         return min(stored, max(floor, stored - power * share / efficiency))
     power = min(deficit_w, battery.max_discharge_w)
     after = min(stored, max(floor, stored - power * share / efficiency))
+    threshold = settings.peak_shaving_soc_threshold_pct / 100 * capacity
+    if settings.peak_shaving and after < threshold and power > 0:
+        # Down to the threshold of peak shaving the whole deficit, for the
+        # rest of the time only what lies above the import limit.
+        rest = share - (stored - threshold) * efficiency / power
+        above = min(max(0.0, deficit_w - settings.peak_shaving_grid_limit_w), battery.max_discharge_w)
+        return max(floor, threshold - above * rest / efficiency)
     if not settings.night_discharge or consumption is None or _bad_weather(settings, start):
         return after
     plan = plan_night_discharge(

@@ -131,6 +131,22 @@ def test_peak_shaving_keeps_the_low_battery() -> None:
     assert result.soc_pct[at(7)] == pytest.approx(15)
 
 
+def test_discharging_stops_at_the_peak_shaving_threshold() -> None:
+    pv, consumption = forecasts(load_w=800)
+    peak = settings(peak_shaving=True, peak_shaving_soc_threshold_pct=30.0)
+    # 34 % at 00:00: half an hour of 800 W, then nothing above the limit of 1 kW.
+    result = project_soc(at(0), battery(34), pv, consumption, None, peak, None)
+    assert result.soc_pct[at(0)] == pytest.approx(30)
+    assert result.soc_pct[at(7)] == pytest.approx(30)
+    assert result.planned_discharge_w[at(0)] == pytest.approx(400)
+    # A load above the limit goes on with that part below the threshold.
+    pv, consumption = forecasts(load_w=1400)
+    result = project_soc(at(0), battery(37), pv, consumption, None, peak, None)
+    # Half an hour of 1400 W down to 30 %, half an hour of 400 W above the limit.
+    assert result.soc_pct[at(0)] == pytest.approx(28)
+    assert result.soc_pct[at(1)] == pytest.approx(24)
+
+
 def test_empty_battery_stays_at_zero() -> None:
     pv, consumption = forecasts(load_w=2000)
     result = project_soc(at(0), battery(5), pv, consumption, None, settings(), None)
