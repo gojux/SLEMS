@@ -21,6 +21,7 @@ from .const import DOMAIN
 from .market_prices import SLOT_S
 from .tariff import Side, Tariff, Unit, kwh_price
 from .tariff_comparison import chosen_tariff, month_start
+from .util import async_register_websocket_once
 
 if TYPE_CHECKING:
     from .market_prices import MarketPrices
@@ -132,11 +133,7 @@ def day_prices(tariff: Tariff, prices: MarketPrices, day: date, estimate: bool =
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     """Register ``slems/price_chart`` once per Home Assistant run."""
-    key = f"{DOMAIN}_price_chart_registered"
-    if hass.data.get(key):
-        return
-    hass.data[key] = True
-    websocket_api.async_register_command(hass, _ws_price_chart)
+    async_register_websocket_once(hass, "price_chart", _ws_price_chart)
 
 
 @websocket_api.websocket_command(

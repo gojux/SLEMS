@@ -35,10 +35,11 @@ from .currency import market_prices_usable
 from .energy_history import async_grid_energy
 from .forecast import async_statistic_means, sum_series
 from .grid_quarters import GridQuarters
-from .peak_backtest import estimate, month_powers
+from .peak_backtest import estimate, powers_by_month
 from .power_peak import power_price
 from .price_backtest import BacktestBattery, play
 from .tariff import Role, Side, Tariff, combine_tariffs, compute_bill, mixed_tariff, tariff_from_data
+from .util import async_register_websocket_once
 
 if TYPE_CHECKING:
     from .coordinator import SlemsConfigEntry
@@ -162,7 +163,7 @@ def add_peak_savings(
             if cost is None or price is None or not row.get("import_kwh"):
                 continue
             if price.interval_s not in powers:
-                powers[price.interval_s] = month_powers(quarters, price.interval_s)
+                powers[price.interval_s] = powers_by_month(quarters, price.interval_s)
             # Mean import price of the month (with VAT), for the losses.
             import_ct = cost["import"] / row["import_kwh"] * 100
             result = estimate(price, powers[price.interval_s].get(month, {}), battery, import_ct)
@@ -363,11 +364,7 @@ async def _async_savings(
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     """Register ``slems/tariff_comparison`` once per Home Assistant run."""
-    key = f"{DOMAIN}_tariff_comparison_registered"
-    if hass.data.get(key):
-        return
-    hass.data[key] = True
-    websocket_api.async_register_command(hass, _ws_tariff_comparison)
+    async_register_websocket_once(hass, "tariff_comparison", _ws_tariff_comparison)
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/tariff_comparison"})

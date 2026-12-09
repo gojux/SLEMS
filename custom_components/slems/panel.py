@@ -8,12 +8,11 @@ from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_PV_POWER_ENTITY, DOMAIN
 from .coordinator import SlemsConfigEntry
 from .self_test import self_test_power_w
-from .util import entity_ids
+from .util import entity_ids, subentry_device_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,13 +55,7 @@ def async_unregister_panel(hass: HomeAssistant) -> None:
 
 def _panel_config(hass: HomeAssistant, entry: SlemsConfigEntry) -> dict:
     """Devices and entities the panel cannot find on its own."""
-    devices = dr.async_get(hass)
     coordinator = entry.runtime_data
-
-    def device_id(subentry_id: str) -> str | None:
-        device = devices.async_get_device_by_identifier((DOMAIN, subentry_id), entry.entry_id)
-        return device.id if device else None
-
     return {
         "entry_id": entry.entry_id,
         "system_device_id": coordinator.system_device_id,
@@ -72,7 +65,7 @@ def _panel_config(hass: HomeAssistant, entry: SlemsConfigEntry) -> dict:
             {
                 "id": battery.subentry_id,
                 "name": battery.name,
-                "device_id": device_id(battery.subentry_id),
+                "device_id": subentry_device_id(hass, entry, battery.subentry_id),
                 "controllable": battery.driver.capabilities.controllable,
                 "test_power_w": self_test_power_w(
                     battery.driver.capabilities.max_charge_power_w,
@@ -85,7 +78,7 @@ def _panel_config(hass: HomeAssistant, entry: SlemsConfigEntry) -> dict:
             {
                 "id": consumer.subentry_id,
                 "name": consumer.name,
-                "device_id": device_id(consumer.subentry_id),
+                "device_id": subentry_device_id(hass, entry, consumer.subentry_id),
                 "power_entity": consumer.power_entity_id,
                 "type": consumer.consumer_type.value,
                 "controllable": consumer.controllable,

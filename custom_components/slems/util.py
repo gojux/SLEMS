@@ -12,9 +12,14 @@ from homeassistant.const import (
     UnitOfEnergy,
     UnitOfPower,
 )
-from homeassistant.core import HomeAssistant, State
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 import voluptuous as vol
+
+from .const import DOMAIN
 
 # A service call SLEMS waits for (a write to another integration's device)
 # fails after this long, so a hanging integration does not stall the control.
@@ -115,3 +120,20 @@ def clamp_to_entity(value: float, state: State) -> float:
     elif rounded < low:
         rounded += step
     return rounded if low <= rounded <= high else value
+
+
+def subentry_device_id(hass: HomeAssistant, entry: ConfigEntry, subentry_id: str) -> str | None:
+    """Id of the device of a battery or consumer in the device registry; None if it has none."""
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, subentry_id), entry.entry_id)
+    return device.id if device else None
+
+
+@callback
+def async_register_websocket_once(hass: HomeAssistant, name: str, handler: Any) -> None:
+    """Register the websocket command ``slems/<name>`` once per Home Assistant
+    run (every config entry asks for it when it is set up)."""
+    key = f"{DOMAIN}_{name}_registered"
+    if hass.data.get(key):
+        return
+    hass.data[key] = True
+    websocket_api.async_register_command(hass, handler)

@@ -2931,15 +2931,27 @@ class ConsumerSubentryFlow(_SubentryHidesSlemsEntities, ConfigSubentryFlow):
         return self._hot_water_form(entity_id, {CONF_HOT_WATER_STATES: chosen}, {})
 
     def _hot_water_form(self, entity_id: str, values: dict[str, Any], errors: dict[str, str]) -> SubentryFlowResult:
-        labels = self._hot_water_labels
+        return self._states_form(
+            "hot_water_states", CONF_HOT_WATER_STATES, self._hot_water_labels, entity_id, values, errors
+        )
+
+    def _states_form(
+        self,
+        step_id: str,
+        key: str,
+        labels: list[selector.SelectOptionDict],
+        entity_id: str,
+        values: dict[str, Any],
+        errors: dict[str, str],
+    ) -> SubentryFlowResult:
+        """The states of ``entity_id`` to choose from (several, own values allowed),
+        with the entity and its current state in the description."""
         state = self.hass.states.get(entity_id)
         return self.async_show_form(
-            step_id="hot_water_states",
+            step_id=step_id,
             data_schema=vol.Schema(
                 {
-                    vol.Optional(
-                        CONF_HOT_WATER_STATES, description={"suggested_value": values.get(CONF_HOT_WATER_STATES) or []}
-                    ): selector.SelectSelector(
+                    vol.Optional(key, description={"suggested_value": values.get(key) or []}): selector.SelectSelector(
                         selector.SelectSelectorConfig(options=labels, multiple=True, custom_value=True)
                     )
                 }
@@ -3015,23 +3027,8 @@ class ConsumerSubentryFlow(_SubentryHidesSlemsEntities, ConfigSubentryFlow):
         return self._plugged_form(entity_id, {CONF_PLUGGED_STATES: chosen}, {})
 
     def _plugged_form(self, entity_id: str, values: dict[str, Any], errors: dict[str, str]) -> SubentryFlowResult:
-        state = self.hass.states.get(entity_id)
-        return self.async_show_form(
-            step_id="plugged_states",
-            data_schema=vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_PLUGGED_STATES, description={"suggested_value": values.get(CONF_PLUGGED_STATES) or []}
-                    ): selector.SelectSelector(
-                        selector.SelectSelectorConfig(options=self._plugged_labels, multiple=True, custom_value=True)
-                    )
-                }
-            ),
-            errors=errors,
-            description_placeholders={
-                "entity": f"{state.name} ({entity_id})" if state else entity_id,
-                "state": state.state if state else "–",
-            },
+        return self._states_form(
+            "plugged_states", CONF_PLUGGED_STATES, self._plugged_labels, entity_id, values, errors
         )
 
     def _async_finish(self) -> SubentryFlowResult:

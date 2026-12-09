@@ -49,6 +49,7 @@ from .power_peak import power_price
 from .price_chart import period_import_prices
 from .tariff import Side, Tariff
 from .tariff_comparison import chosen_tariff, tariff_choices
+from .util import async_register_websocket_once
 
 if TYPE_CHECKING:
     from .allocation import BatteryGroup
@@ -359,11 +360,7 @@ def _power_metrics(
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     """Register ``slems/simulate`` once per Home Assistant run."""
-    key = f"{DOMAIN}_simulate_registered"
-    if hass.data.get(key):
-        return
-    hass.data[key] = True
-    websocket_api.async_register_command(hass, _ws_simulate)
+    async_register_websocket_once(hass, "simulate", _ws_simulate)
 
 
 @websocket_api.websocket_command(

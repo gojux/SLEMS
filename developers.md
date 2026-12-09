@@ -205,7 +205,7 @@ custom_components/slems/
   switch.py          vacation, import peak shaving
   number.py          numeric runtime settings (averaging window, allocation, peak shaving)
   binary_sensor.py   battery charge secured
-  util.py            unit conversion of HA states, clamping to number entities
+  util.py            unit conversion of HA states, clamping to number entities, device of a subentry, websocket commands registered once
   entity_match.py    suggests the entities of a battery, consumer, smart meter or PV device per role (config flow)
   energy_dashboard.py  grid, PV and device sensors of HA's energy dashboard (config flow suggestions)
   phases.py          phase of a battery or consumer learned from the smart meter's phases
@@ -415,7 +415,7 @@ limit, not cut to the surplus) and adds it to the projection
 (`_with_peak_charge`). With it the threshold horizon ends with the first
 block of peaks (`peak_shaving.first_block`) and `economic_limit` adds
 `cycle_cost` (import price × both losses + wear) per kWh of peak energy.
-`peak_backtest.py` (pure): per recorded month (`month_powers` from
+`peak_backtest.py` (pure): per recorded month (`powers_by_month` from
 `grid_quarters`) the lowest limit from the minimum power up in 0.1 kW steps
 that the discharge power covers in every interval and whose energy above it
 fits into the usable energy each day; saving = power price of the recorded

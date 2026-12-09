@@ -347,7 +347,7 @@ def month_powers(quarters: GridQuarters, now: float, interval_s: int) -> dict[da
     """Mean import power (kW) of the finished, recorded intervals of the local month of ``now``."""
     local = dt_util.as_local(dt_util.utc_from_timestamp(now))
     first = int(local.replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
-    return _recorded_powers(quarters, first, int(now - now % interval_s), interval_s)
+    return recorded_powers(quarters, first, int(now - now % interval_s), interval_s)
 
 
 def month_extra_cost(price: PowerPrice, quarters: GridQuarters, month: date) -> float:
@@ -355,13 +355,15 @@ def month_extra_cost(price: PowerPrice, quarters: GridQuarters, month: date) -> 
     all its recorded intervals (its last one ends when the next month starts)."""
     first = dt_util.start_of_local_day(month.replace(day=1))
     following = dt_util.start_of_local_day((month.replace(day=28) + timedelta(days=4)).replace(day=1))
-    powers = _recorded_powers(quarters, int(first.timestamp()), int(following.timestamp()), price.interval_s)
+    powers = recorded_powers(quarters, int(first.timestamp()), int(following.timestamp()), price.interval_s)
     billed = price.billed_kw({start: power for start, power in powers.items() if price.counts(start)})
     return max(0.0, price.cost(billed) - price.minimum_cost)
 
 
-def _recorded_powers(quarters: GridQuarters, first: int, end: int, interval_s: int) -> dict[datetime, float]:
-    """Mean import power (kW) of the recorded intervals from ``first`` until ``end`` (unix time)."""
+def recorded_powers(quarters: GridQuarters, first: int, end: int, interval_s: int) -> dict[datetime, float]:
+    """Mean import power (kW) of the recorded intervals from ``first`` until ``end``
+    (unix time, ``first`` at the start of an interval); an interval counts with
+    all its quarter hours recorded."""
     powers: dict[datetime, float] = {}
     for start in range(first, end, interval_s):
         slots = range(start, start + interval_s, SLOT_S)

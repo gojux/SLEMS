@@ -31,7 +31,6 @@ from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.const import UnitOfPower, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
@@ -43,7 +42,7 @@ from .number import SETTING_NUMBERS
 from .simulation import SETTINGS as SIMULATED_SETTINGS
 from .switch import SETTING_SWITCHES
 from .tariff import Role, Side, Tariff
-from .util import entity_ids
+from .util import async_register_websocket_once, entity_ids, subentry_device_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -972,12 +971,6 @@ async def async_context(hass: HomeAssistant, entry: Any, goal: str | None = None
     """The context of the loaded entry (the tariff comparison may take seconds)."""
     from .tariff_comparison import async_tariff_comparison, configured_tariffs
 
-    devices = dr.async_get(hass)
-
-    def device_id(subentry_id: str) -> str | None:
-        device = devices.async_get_device_by_identifier((DOMAIN, subentry_id), entry.entry_id)
-        return device.id if device else None
-
     coordinator = entry.runtime_data
     tariffs = configured_tariffs(entry)
     current_id, current = next(
@@ -1016,7 +1009,7 @@ async def async_context(hass: HomeAssistant, entry: Any, goal: str | None = None
         tariff=tariff_facts(current),
         batteries=[
             BatteryFacts(
-                device_id=device_id(battery.subentry_id),
+                device_id=subentry_device_id(hass, entry, battery.subentry_id),
                 name=battery.name,
                 learn_capacity=battery.learn_capacity,
                 capacity_learned=battery.capacity_learner.capacity_wh is not None,
@@ -1035,11 +1028,7 @@ async def async_context(hass: HomeAssistant, entry: Any, goal: str | None = None
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     """Register ``slems/assistant`` once per Home Assistant run."""
-    key = f"{DOMAIN}_assistant_registered"
-    if hass.data.get(key):
-        return
-    hass.data[key] = True
-    websocket_api.async_register_command(hass, _ws_assistant)
+    async_register_websocket_once(hass, "assistant", _ws_assistant)
 
 
 @websocket_api.websocket_command(

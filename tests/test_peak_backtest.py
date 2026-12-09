@@ -7,7 +7,7 @@ import pytest
 from homeassistant.util import dt as dt_util
 
 from custom_components.slems.grid_quarters import SLOT_S, GridQuarters
-from custom_components.slems.peak_backtest import estimate, month_powers
+from custom_components.slems.peak_backtest import estimate, powers_by_month
 from custom_components.slems.power_peak import power_price
 from custom_components.slems.price_backtest import BacktestBattery
 from custom_components.slems.tariff import Group, Role, Side, Tariff, TariffItem, Unit
@@ -37,17 +37,28 @@ def battery(discharge_w: float = 5000, usable_wh: float = 5000) -> BacktestBatte
     )
 
 
-def test_month_powers_from_recorded_quarter_hours() -> None:
+def test_powers_by_month_from_recorded_quarter_hours() -> None:
     grid = GridQuarters()
+    assert powers_by_month(grid, SLOT_S) == {}
     start = int(at(3, 18).timestamp())
     for slot in range(start, start + 4 * SLOT_S, SLOT_S):
         grid.covered[slot] = SLOT_S
         grid.imported[slot] = 1000.0
-    months = month_powers(grid, SLOT_S)
+    months = powers_by_month(grid, SLOT_S)
     assert list(months) == [datetime(2026, 10, 1).date()]
     assert months[datetime(2026, 10, 1).date()][dt_util.as_utc(at(3, 18))] == pytest.approx(4.0)
     # Hours: the four quarters together.
-    assert month_powers(grid, 3600)[datetime(2026, 10, 1).date()][dt_util.as_utc(at(3, 18))] == pytest.approx(4.0)
+    assert powers_by_month(grid, 3600)[datetime(2026, 10, 1).date()][dt_util.as_utc(at(3, 18))] == pytest.approx(4.0)
+    # An hour with a quarter missing does not count; the months are kept apart.
+    later = int(at(3, 20).timestamp())
+    following = int(datetime(2026, 11, 2, 8, tzinfo=dt_util.get_default_time_zone()).timestamp())
+    for slot in (*range(later, later + 3 * SLOT_S, SLOT_S), *range(following, following + 4 * SLOT_S, SLOT_S)):
+        grid.covered[slot] = SLOT_S
+        grid.imported[slot] = 500.0
+    hours = powers_by_month(grid, 3600)
+    assert list(hours) == [datetime(2026, 10, 1).date(), datetime(2026, 11, 1).date()]
+    assert list(hours[datetime(2026, 10, 1).date()]) == [dt_util.as_utc(at(3, 18))]
+    assert list(hours[datetime(2026, 11, 1).date()].values()) == [pytest.approx(2.0)]
 
 
 def test_lowest_limit_the_batteries_could_hold() -> None:

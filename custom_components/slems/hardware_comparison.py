@@ -42,6 +42,7 @@ from .price_backtest import BacktestBattery, play
 from .simulation import base_battery, battery_values, simulated_group, simulated_settings
 from .tariff import Side, Tariff
 from .tariff_comparison import CACHE_S, MONTHS, async_backtest_history, compare, configured_tariffs, month_start
+from .util import async_register_websocket_once
 
 if TYPE_CHECKING:
     from .coordinator import SlemsConfigEntry
@@ -178,11 +179,7 @@ async def async_hardware_comparison(
 @callback
 def async_register_websocket(hass: HomeAssistant) -> None:
     """Register ``slems/hardware_comparison`` once per Home Assistant run."""
-    key = f"{DOMAIN}_hardware_comparison_registered"
-    if hass.data.get(key):
-        return
-    hass.data[key] = True
-    websocket_api.async_register_command(hass, _ws_hardware_comparison)
+    async_register_websocket_once(hass, "hardware_comparison", _ws_hardware_comparison)
 
 
 @websocket_api.websocket_command(

@@ -21,8 +21,8 @@ from datetime import date, datetime
 
 from homeassistant.util import dt as dt_util
 
-from .grid_quarters import SLOT_S, GridQuarters
-from .power_peak import PowerPrice
+from .grid_quarters import GridQuarters
+from .power_peak import PowerPrice, recorded_powers
 from .price_backtest import BacktestBattery
 
 STEP_KW = 0.1
@@ -39,18 +39,14 @@ class PeakEstimate:
     saving: float
 
 
-def month_powers(quarters: GridQuarters, interval_s: int) -> dict[date, dict[datetime, float]]:
+def powers_by_month(quarters: GridQuarters, interval_s: int) -> dict[date, dict[datetime, float]]:
     """Mean import power (kW) of the recorded intervals, per first day of their local month."""
     months: dict[date, dict[datetime, float]] = {}
-    starts = sorted(slot for slot in quarters.covered if slot % interval_s == 0)
-    for start in starts:
-        slots = range(start, start + interval_s, SLOT_S)
-        if not all(quarters.complete(slot) for slot in slots):
-            continue
-        moment = dt_util.utc_from_timestamp(start)
-        first = dt_util.as_local(moment).date().replace(day=1)
-        wh = sum(quarters.imported.get(slot, 0.0) for slot in slots)
-        months.setdefault(first, {})[moment] = wh / 1000 * 3600 / interval_s
+    if not quarters.covered:
+        return months
+    first, last = min(quarters.covered), max(quarters.covered)
+    for moment, power in recorded_powers(quarters, first - first % interval_s, last + 1, interval_s).items():
+        months.setdefault(dt_util.as_local(moment).date().replace(day=1), {})[moment] = power
     return months
 
 
