@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from custom_components.slems.sensor import rounded_state, whole_minute, without_small_dip
+from custom_components.slems.sensor import SystemSensor, rounded_state, whole_minute, without_small_dip
 
 
 def test_rounded_to_the_display_precision() -> None:
@@ -37,3 +37,8 @@ def test_a_planned_moment_has_no_seconds() -> None:
     assert whole_minute(datetime(2026, 12, 7, 15, 12, 43, 181731, tzinfo=zone)) == datetime(2026, 12, 7, 15, 12, tzinfo=zone)
     assert whole_minute(datetime(2026, 12, 7, 15, 12, 46, 222308, tzinfo=zone)) == datetime(2026, 12, 7, 15, 12, tzinfo=zone)
     assert whole_minute(None) is None
+
+
+def test_the_running_interval_of_the_peak_power_is_not_recorded() -> None:
+    # Updated every 10 s for the overview: each change was a new row of attributes.
+    assert {"interval_start", "interval_mean_kw", "allowed_w"} <= SystemSensor._unrecorded_attributes

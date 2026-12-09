@@ -997,6 +997,10 @@ class SystemSensor(SlemsSystemEntity, SensorEntity):
             "modbus",
             "grid_target_samples",
             "learning_progress",
+            # The running interval of the peak power, every POWER_PEAK_ATTRIBUTES_S.
+            "interval_start",
+            "interval_mean_kw",
+            "allowed_w",
         }
     )
 
