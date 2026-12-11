@@ -225,7 +225,7 @@ def test_goal_costs_follows_the_tariff() -> None:
     result = by_key(context(goal="costs", tariff=dynamic))
     assert result[("price_control", None)].value is True
     assert result[("grid_charge", None)].value is True
-    assert result[("grid_charge_max_soc", None)].value == 90.0
+    assert result[("grid_charge_max_soc", None)].value == 100.0
     assert result[("grid_charge_max_soc", None)].field == "grid_charge_max_soc_pct"
     assert result[("battery_export", None)].value is True
     assert result[("peak_shaving", None)].value is True

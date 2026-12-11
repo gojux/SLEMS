@@ -260,7 +260,8 @@ only what is still missing for the expensive hours is charged from the grid
 charge and discharge losses, the [wear costs](batteries.md#battery-wear-costs) and the
 minimum gain; of equal plans the later charge wins, as home storage ages
 mostly with time at a high state of charge. Limits: **Highest state of charge
-from the grid** (default 90 %), the charge power of the batteries, **Highest
+from the grid** (default 100 %; lower to keep the batteries at a high state
+of charge less often, at the cost of some saving on days without much PV), the charge power of the batteries, **Highest
 grid import while charging from the grid**, the import limit of peak shaving and the space the
 feed-in cap needs when PV takes over. Your own PV surplus is taken first. The plan includes the price hold; the strategy shows **Grid charging** with the energy, the
 start and the expected saving, the day chart the planned charging.

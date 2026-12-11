@@ -652,7 +652,7 @@ class ControlSettings:
     # Charge the batteries from the grid when it pays (see grid_charge; only
     # with price aware control), up to this state of charge.
     grid_charge: bool = False
-    grid_charge_max_soc_pct: float = 90.0
+    grid_charge_max_soc_pct: float = 100.0
     # Highest grid import any charging from the grid may cause (W, 0: no limit),
     # e.g. the main fuse; in addition to the import limit of peak shaving.
     grid_import_max_w: float = 0.0

@@ -587,7 +587,8 @@ def _goal_values(ctx: Context) -> list[tuple[str, bool | float]]:
         if tariff.needs_market:
             values.append(("price_control", True))
         if tariff.import_market:
-            values += [("grid_charge", True), ("grid_charge_max_soc", 90.0)]
+            # The plan charges only what pays; a limit below full only costs saving.
+            values += [("grid_charge", True), ("grid_charge_max_soc", 100.0)]
         if tariff.export_market and may_export:
             values.append(("battery_export", True))
         if tariff.export_zero_negative:

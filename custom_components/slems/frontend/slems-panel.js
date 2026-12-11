@@ -810,7 +810,7 @@ const STRINGS = {
       grid_charge:
         "Only with price aware control. Charges the batteries from the grid in cheap hours when the energy replaces more expensive import later, after the charge and discharge losses, the wear costs and the minimum gain; as late as possible before it is needed. Not when PV fills the batteries anyway.",
       grid_charge_max_soc:
-        "Grid charging charges the batteries up to this state of charge at most. How much pays, SLEMS plans anyway from prices and forecasts; the limit also leaves room for unexpectedly much PV and keeps the batteries full for long less often. With the feed-in cap the room it needs for the next peak stays free as well.",
+        "Grid charging charges the batteries up to this state of charge at most. How much pays, SLEMS plans anyway from prices and forecasts, so 100 % limits nothing. A lower value keeps the batteries at a high state of charge less often, and costs some saving on days without much PV. With the feed-in cap the room it needs for the next peak stays free in any case.",
       grid_import_max:
         "Charging from the grid never takes the grid import above this (house plus charging, sum of all phases), e.g. for the agreed connection power; 0 = no limit. Does not protect a single phase or the main fuse. Import peak shaving limits it as well.",
       battery_export:
@@ -1806,7 +1806,7 @@ const STRINGS = {
       grid_charge:
         "Nur mit preisbewusster Steuerung. Lädt die Batterien in günstigen Stunden aus dem Netz, wenn die Energie später teureren Bezug ersetzt, nach Lade- und Entladeverlusten, Verschleißkosten und Mindestgewinn; so spät wie möglich vor dem Bedarf. Nicht, wenn die PV die Batterien ohnehin füllt.",
       grid_charge_max_soc:
-        "Netzladen lädt die Batterien höchstens bis zu diesem Ladezustand. Wie viel sich lohnt, plant SLEMS ohnehin aus Preisen und Prognosen; die Grenze lässt zusätzlich Platz für unerwartet viel PV und hält die Batterien seltener lange voll. Mit Einspeisebegrenzung bleibt außerdem der Platz frei, den sie für die nächste Spitze braucht.",
+        "Netzladen lädt die Batterien höchstens bis zu diesem Ladezustand. Wie viel sich lohnt, plant SLEMS ohnehin aus Preisen und Prognosen, 100 % begrenzt also nichts. Ein niedrigerer Wert hält die Batterien seltener bei hohem Ladezustand und kostet an Tagen ohne viel PV etwas Ersparnis. Mit Einspeisebegrenzung bleibt der Platz, den sie für die nächste Spitze braucht, in jedem Fall frei.",
       grid_import_max:
         "Netzladen hebt den Netzbezug (Haus plus Laden, Summe aller Phasen) nie über diesen Wert, z. B. für die vereinbarte Anschlussleistung; 0 = keine Grenze. Schützt keine einzelne Phase und nicht die Hauptsicherung. Bezugsspitzen abfangen begrenzt zusätzlich.",
       battery_export:
