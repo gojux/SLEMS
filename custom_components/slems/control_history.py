@@ -1,0 +1,641 @@
+"""A record per day of how the controls worked, for the history tab.
+
+Daily values only, kept in a store of their own and read by the dashboard
+over the websocket: no entity, nothing in the recorder.
+
+``ControlHistory.observe`` adds up one control cycle: the time per strategy,
+the range of the state of charge and when the batteries were full, the energy
+the batteries took above the feed-in cap and what still went over it, the grid
+import of the morning until the PV took over, the energy of every consumer
+and how much of it came from the grid. Events are added as they happen: the
+measured saving of a run of the price aware control (see price_savings) on
+the day it ended, the result of a consumer's daily target.
+
+Once a day is over and its statistics exist it is *closed* (``close``, values
+computed in history_report): the recorded grid energy and its costs, and the
+same day of the *usual* plant: the same batteries that take every surplus and
+cover every deficit, without any other control of SLEMS (``play_usual``).
+
+``report`` judges the days for the tab. The saving in energy costs is the sum
+of what the controls did (price runs, energy kept from curtailment, minus the
+costs of holding energy for peaks), not the difference between the model and
+the measurement of whole days: the model's inaccuracy would add up on
+ordinary days. The days without any action show that inaccuracy
+(``uncertainty_eur``). The power price is compared per month, from the
+highest intervals of each closed day of both plants.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any
+
+from homeassistant.util import dt as dt_util
+
+from .power_peak import PowerPrice
+from .price_backtest import BacktestBattery
+
+KEEP_DAYS = 400
+# A longer pause between two observations is not counted as time or energy.
+MAX_GAP_S = 60.0
+# A pause this long is noted on the day (restart, SLEMS reloaded).
+PAUSE_S = 300.0
+# Seconds between two savings while values change.
+SAVE_EVERY_S = 900.0
+# Days are closed as long as their 5 minute statistics exist (10 days by default).
+CLOSE_BACK_DAYS = 9
+# The forecast of a day is taken in its first hour (later it covers only the rest).
+FORECAST_UNTIL_HOUR = 1
+
+# Strategies that differ from the usual plant.
+INTERVENING = frozenset(
+    {
+        "peak_shaving", "peak_charge", "price_hold", "grid_charge", "battery_export",
+        "price_room", "grid_friendly", "feed_in_cap", "night_discharge",
+    }
+)
+# A day with less time in them counts as without action.
+ACTED_S = 60.0
+
+# Judging a day (``report``).
+# Peak shaving: the highest interval may exceed the limit by this (kW, rounding).
+PEAK_OVER_KW = 0.02
+# From this share of the limit on, or with the batteries this close to their
+# minimum state of charge (%), the day was tight.
+PEAK_TIGHT_SHARE = 0.97
+PEAK_TIGHT_SOC_PCT = 2.0
+# Held at least this (Wh) and needed less than this share of it: too much.
+PEAK_MUCH_MIN_WH = 500.0
+PEAK_MUCH_SHARE = 0.3
+# Feed-in cap: energy over the limit below this (Wh) does not count.
+CAP_MIN_WH = 50.0
+# Grid friendly charging is judged with at least this time in its strategy (s).
+GRID_FRIENDLY_MIN_S = 300.0
+# Morning reserve: more import than this (Wh) until the PV took over: too
+# small; more than this share of the capacity left (at least the Wh): too large.
+MORNING_IMPORT_WH = 200.0
+MORNING_LEFT_SHARE = 0.1
+MORNING_LEFT_MIN_WH = 500.0
+# PV forecast: a larger error of the day (%) is marked.
+FORECAST_OK_PCT = 25.0
+# Days used for the inaccuracy of the model.
+UNCERTAINTY_DAYS = 60
+
+
+def _clock(moment: datetime) -> str:
+    return dt_util.as_local(moment).strftime("%H:%M")
+
+
+def _rounded(value: Any) -> Any:
+    if isinstance(value, float):
+        return round(value, 2)
+    if isinstance(value, Mapping):
+        return {key: _rounded(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_rounded(item) for item in value]
+    return value
+
+
+class ControlHistory:
+    """Days (ISO date -> values) and the time of the last observation."""
+
+    def __init__(self) -> None:
+        self.days: dict[str, dict[str, Any]] = {}
+        self._last: float | None = None
+        self._saved_slot: int | None = None
+
+    def observe(
+        self,
+        moment: datetime,
+        *,
+        strategy: str | None,
+        enabled: Iterable[str],
+        soc_pct: float | None,
+        capacity_wh: float | None = None,
+        min_soc_pct: float | None = None,
+        full_soc_pct: float | None = None,
+        full: bool = False,
+        battery_w: float = 0.0,
+        grid_w: float | None = None,
+        cap_limit_w: float | None = None,
+        cap_excess_w: float = 0.0,
+        morning_planned: datetime | None = None,
+        consumers: Mapping[str, tuple[str, float]] | None = None,
+    ) -> bool:
+        """The values of one control cycle at local ``moment``.
+
+        ``strategy``: the one of the allocation, None while SLEMS does not
+        control (operating mode); ``enabled``: the controls switched on;
+        ``battery_w``: + charge / − discharge of all batteries; ``grid_w``:
+        + import / − export; ``cap_limit_w``: the feed-in cap, None when off;
+        ``cap_excess_w``: surplus above it nothing takes; ``morning_planned``:
+        the planned PV takeover of this morning while its gap is measured;
+        ``consumers``: subentry id -> (name, power in W). Returns whether the
+        record is due for saving.
+        """
+        now = moment.timestamp()
+        gap = None if self._last is None else max(0.0, now - self._last)
+        seconds = 0.0 if gap is None else min(gap, MAX_GAP_S)
+        self._last = now
+        local = dt_util.as_local(moment)
+        day = self.days.setdefault(local.date().isoformat(), {})
+        hours = seconds / 3600
+        day["observed_s"] = day.get("observed_s", 0.0) + seconds
+        if gap is not None and gap >= PAUSE_S:
+            day["pauses"] = day.get("pauses", 0) + 1
+        day["enabled"] = sorted(set(day.get("enabled", ())) | set(enabled))
+        if strategy is not None:
+            day["controlled_s"] = day.get("controlled_s", 0.0) + seconds
+            strategies = day.setdefault("strategies", {})
+            strategies[strategy] = strategies.get(strategy, 0.0) + seconds
+        if soc_pct is not None:
+            day["soc_min"] = min(day.get("soc_min", soc_pct), soc_pct)
+            day["soc_max"] = max(day.get("soc_max", soc_pct), soc_pct)
+            if capacity_wh:
+                stored = soc_pct / 100 * capacity_wh
+                if "start_wh" not in day:
+                    day["start_wh"] = stored
+                    day["start_s"] = local.hour * 3600 + local.minute * 60 + local.second
+                day["end_wh"] = stored
+                day["capacity_wh"] = capacity_wh
+            if min_soc_pct is not None:
+                day["min_soc_pct"] = min_soc_pct
+            if full_soc_pct is not None:
+                day["full_soc_pct"] = full_soc_pct
+            if full and "full_at" not in day:
+                day["full_at"] = _clock(moment)
+        if cap_limit_w is not None:
+            day["cap_limit_w"] = cap_limit_w
+            if strategy == "feed_in_cap" and battery_w > 0:
+                day["cap_absorbed_wh"] = day.get("cap_absorbed_wh", 0.0) + battery_w * hours
+            if grid_w is not None and -grid_w > cap_limit_w:
+                day["cap_over_wh"] = day.get("cap_over_wh", 0.0) + (-grid_w - cap_limit_w) * hours
+            if cap_excess_w > 0:
+                day["cap_excess_wh"] = day.get("cap_excess_wh", 0.0) + cap_excess_w * hours
+        if morning_planned is not None and moment >= morning_planned:
+            morning = day.setdefault("morning", {"planned": _clock(morning_planned), "import_wh": 0.0})
+            morning["import_wh"] += max(0.0, grid_w or 0.0) * hours
+            morning["until"] = _clock(moment)
+            if soc_pct is not None:
+                morning["soc_pct"] = soc_pct
+        powers = {key: (name, max(0.0, power)) for key, (name, power) in (consumers or {}).items()}
+        total_w = sum(power for _name, power in powers.values())
+        if total_w > 0 and hours > 0:
+            # The grid import is shared out by power; the rest is PV or battery.
+            grid_share = min(1.0, max(0.0, grid_w or 0.0) / total_w)
+            records = day.setdefault("consumers", {})
+            for key, (name, power) in powers.items():
+                if power <= 0:
+                    continue
+                record = records.setdefault(key, {"name": name, "wh": 0.0, "grid_wh": 0.0})
+                record["name"] = name
+                record["wh"] += power * hours
+                record["grid_wh"] += power * grid_share * hours
+        slot = int(now // SAVE_EVERY_S)
+        if slot == self._saved_slot:
+            return False
+        self._saved_slot = slot
+        self.prune(local.date())
+        return True
+
+    def set_forecast(self, moment: datetime, load_wh: float | None) -> None:
+        """The forecast consumption of the day, kept once in its first hour."""
+        local = dt_util.as_local(moment)
+        if load_wh is None or local.hour >= FORECAST_UNTIL_HOUR:
+            return
+        self.days.setdefault(local.date().isoformat(), {}).setdefault("forecast_load_wh", load_wh)
+
+    def add_price_run(
+        self, start: datetime, end: datetime, saving_eur: float, acts: Sequence[str]
+    ) -> None:
+        """A finished run of the price aware control, on the day it ended."""
+        day = self.days.setdefault(dt_util.as_local(end).date().isoformat(), {})
+        day.setdefault("price_runs", []).append(
+            {
+                "start": dt_util.as_local(start).isoformat(),
+                "end": dt_util.as_local(end).isoformat(),
+                "saving_eur": saving_eur,
+                "acts": sorted(acts),
+            }
+        )
+
+    def add_target(self, moment: datetime, subentry_id: str, name: str, result: str, controlled: bool) -> None:
+        """The result ("met" / "missed") of a consumer's daily target whose period ended at ``moment``."""
+        day = self.days.setdefault(dt_util.as_local(moment).date().isoformat(), {})
+        day.setdefault("targets", {})[subentry_id] = {"name": name, "result": result, "controlled": controlled}
+
+    def needs_closing(self, today: date) -> list[date]:
+        """The days before ``today`` not closed yet, oldest first."""
+        oldest = (today - timedelta(days=CLOSE_BACK_DAYS)).isoformat()
+        return [
+            date.fromisoformat(day)
+            for day in sorted(self.days)
+            if oldest <= day < today.isoformat() and "closed" not in self.days[day]
+        ]
+
+    def usual_start_wh(self, day: date) -> float | None:
+        """Stored energy of the usual plant at the start of ``day``: where it
+        ended the day before, else the measured one."""
+        before = self.days.get((day - timedelta(days=1)).isoformat(), {}).get("closed", {})
+        if before.get("usual_end_wh") is not None:
+            return before["usual_end_wh"]
+        return self.days.get(day.isoformat(), {}).get("start_wh")
+
+    def close(self, day: date, values: Mapping[str, Any]) -> None:
+        if (record := self.days.get(day.isoformat())) is not None:
+            record["closed"] = dict(values)
+
+    def prune(self, today: date) -> None:
+        oldest = (today - timedelta(days=KEEP_DAYS)).isoformat()
+        for day in [day for day in self.days if day < oldest]:
+            del self.days[day]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"days": _rounded(self.days), "last": self._last}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any] | None) -> ControlHistory:
+        history = cls()
+        for day, values in ((data or {}).get("days") or {}).items():
+            try:
+                date.fromisoformat(day)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(values, Mapping):
+                history.days[day] = dict(values)
+        last = (data or {}).get("last")
+        history._last = float(last) if isinstance(last, (int, float)) else None
+        return history
+
+
+@dataclass(frozen=True)
+class UsualRun:
+    """A stretch of the usual plant: W per step, Wh curtailed and stored at the end."""
+
+    import_w: list[float]
+    export_w: list[float]
+    curtailed_wh: float
+    end_wh: float
+    full: bool
+
+
+def play_usual(
+    steps: Sequence[tuple[float, float]],
+    step_h: float,
+    battery: BacktestBattery,
+    start_wh: float,
+    export_limit_w: float | None = None,
+) -> UsualRun:
+    """The usual plant over ``steps`` of (house consumption, PV) in W, each
+    ``step_h`` hours long: the batteries take every surplus and cover every
+    deficit (state of charge window, power, efficiency); export above
+    ``export_limit_w`` is curtailed."""
+    eff = battery.efficiency or 1.0
+    stored = start_wh
+    imports: list[float] = []
+    exports: list[float] = []
+    curtailed = 0.0
+    full = False
+    for load_w, pv_w in steps:
+        net = load_w - pv_w
+        if net <= 0:
+            take = min(-net, battery.max_charge_w, max(0.0, battery.full_wh - stored) / eff / step_h)
+            stored += take * eff * step_h
+            export = -net - take
+            if export_limit_w is not None and export > export_limit_w:
+                curtailed += (export - export_limit_w) * step_h
+                export = export_limit_w
+            imports.append(0.0)
+            exports.append(export)
+        else:
+            deliver = min(net, battery.max_discharge_w, max(0.0, stored - battery.min_wh) * eff / step_h)
+            stored -= deliver / eff * step_h
+            imports.append(net - deliver)
+            exports.append(0.0)
+        full = full or stored >= battery.full_wh - 1.0
+    return UsualRun(imports, exports, curtailed, stored, full)
+
+
+def interval_powers(
+    starts: Sequence[datetime], import_w: Sequence[float], step_s: int, interval_s: int
+) -> dict[datetime, float]:
+    """Mean import (kW) of the intervals all of whose steps are there."""
+    sums: dict[int, tuple[float, int]] = {}
+    for start, power in zip(starts, import_w, strict=True):
+        slot = int(start.timestamp() // interval_s) * interval_s
+        total, count = sums.get(slot, (0.0, 0))
+        sums[slot] = (total + power, count + 1)
+    needed = max(1, interval_s // step_s)
+    return {
+        dt_util.utc_from_timestamp(slot): total / count / 1000
+        for slot, (total, count) in sums.items()
+        if count >= needed
+    }
+
+
+def highest(price: PowerPrice, powers: Mapping[datetime, float]) -> list[float]:
+    """The highest interval powers (kW) that count for the power price, as
+    many as it bills."""
+    values = sorted((power for start, power in powers.items() if price.counts(start)), reverse=True)
+    return values[: max(1, price.base.peak_count)]
+
+
+def acted(record: Mapping[str, Any]) -> bool:
+    """Whether a control changed the day against the usual plant."""
+    strategies = record.get("strategies") or {}
+    return sum(seconds for name, seconds in strategies.items() if name in INTERVENING) >= ACTED_S
+
+
+def _peak(record: Mapping[str, Any], row: Mapping[str, Any] | None, before: Mapping[str, Any] | None) -> dict | None:
+    if row is None or row.get("highest_quarter_kw") is None:
+        return None
+    limit_kw = row["limit_w_max"] / 1000
+    highest_kw = row["highest_quarter_kw"]
+    capacity = record.get("capacity_wh")
+    min_soc = record.get("min_soc_pct")
+    held = (
+        max(0.0, row["threshold_pct_max"] - min_soc) / 100 * capacity
+        if capacity and min_soc is not None
+        else None
+    )
+    rose = before is not None and row["month_peak_kw"] > before["month_peak_kw"] + 0.005
+    if highest_kw > limit_kw + PEAK_OVER_KW:
+        verdict = "raised" if rose else "over"
+    elif highest_kw >= limit_kw * PEAK_TIGHT_SHARE or (
+        min_soc is not None and row["delivered_wh"] > 0 and row["soc_pct_min"] <= min_soc + PEAK_TIGHT_SOC_PCT
+    ):
+        verdict = "tight"
+    elif (
+        held is not None
+        and row.get("above_wh") is not None
+        and held >= PEAK_MUCH_MIN_WH
+        and row["above_wh"] < held * PEAK_MUCH_SHARE
+    ):
+        verdict = "much"
+    else:
+        verdict = "good"
+    return {
+        "verdict": verdict,
+        "highest_kw": highest_kw,
+        "at": row.get("highest_quarter_start"),
+        "limit_kw": round(limit_kw, 2),
+        "month_peak_kw": row["month_peak_kw"],
+        "held_wh": None if held is None else round(held),
+        "needed_wh": row.get("above_wh"),
+        "expected_wh": row.get("expected_wh"),
+        "charged_wh": row["charged_wh"],
+        "delivered_wh": row["delivered_wh"],
+        "soc_min_pct": row["soc_pct_min"],
+        "hold_cost_eur": (record.get("closed") or {}).get("hold_cost_eur"),
+    }
+
+
+def _price(record: Mapping[str, Any]) -> dict | None:
+    runs = record.get("price_runs") or []
+    if not runs:
+        return None
+    saving = sum(run["saving_eur"] for run in runs)
+    return {
+        "verdict": "good" if saving > 0.005 else "loss" if saving < -0.005 else "even",
+        "saving_eur": round(saving, 2),
+        "runs": [{**run, "saving_eur": round(run["saving_eur"], 2)} for run in runs],
+    }
+
+
+def _cap(record: Mapping[str, Any]) -> dict | None:
+    closed = record.get("closed") or {}
+    absorbed = record.get("cap_absorbed_wh", 0.0)
+    over = record.get("cap_over_wh", 0.0) + record.get("cap_excess_wh", 0.0)
+    usual = closed.get("usual_curtailed_wh") or 0.0
+    if "feed_in_cap" not in record.get("enabled", ()) or max(absorbed, over, usual) < CAP_MIN_WH:
+        return None
+    return {
+        "verdict": "good" if over < CAP_MIN_WH else "over",
+        "absorbed_wh": round(absorbed),
+        "over_wh": round(over),
+        "usual_curtailed_wh": round(usual),
+        "saving_eur": closed.get("cap_saving_eur"),
+    }
+
+
+def _grid_friendly(record: Mapping[str, Any]) -> dict | None:
+    if (record.get("strategies") or {}).get("grid_friendly", 0.0) < GRID_FRIENDLY_MIN_S:
+        return None
+    closed = record.get("closed") or {}
+    full_at = record.get("full_at")
+    missing = None
+    if record.get("capacity_wh") and record.get("full_soc_pct") is not None and "soc_max" in record:
+        missing = max(0.0, record["full_soc_pct"] - record["soc_max"]) / 100 * record["capacity_wh"]
+    if full_at is not None:
+        verdict = "good"
+    elif not closed:
+        verdict = "open"
+    elif closed.get("usual_full") is False:
+        # The usual plant would not have got full either.
+        verdict = "same"
+    else:
+        verdict = "missed"
+    return {"verdict": verdict, "full_at": full_at, "missing_wh": None if missing is None else round(missing)}
+
+
+def _morning(record: Mapping[str, Any]) -> dict | None:
+    morning = record.get("morning")
+    if morning is None or "night_discharge" not in record.get("enabled", ()):
+        return None
+    left = None
+    capacity = record.get("capacity_wh")
+    if capacity and record.get("min_soc_pct") is not None and morning.get("soc_pct") is not None:
+        left = max(0.0, morning["soc_pct"] - record["min_soc_pct"]) / 100 * capacity
+    if morning["import_wh"] > MORNING_IMPORT_WH:
+        verdict = "small"
+    elif left is not None and left > max(MORNING_LEFT_MIN_WH, MORNING_LEFT_SHARE * capacity):
+        verdict = "large"
+    else:
+        verdict = "good"
+    return {
+        "verdict": verdict,
+        "planned": morning.get("planned"),
+        "until": morning.get("until"),
+        "import_wh": round(morning["import_wh"]),
+        "left_wh": None if left is None else round(left),
+    }
+
+
+def _targets(record: Mapping[str, Any]) -> dict | None:
+    targets = record.get("targets") or {}
+    if not targets:
+        return None
+    consumers = record.get("consumers") or {}
+    items = []
+    for key, target in targets.items():
+        energy = consumers.get(key) or {}
+        wh = energy.get("wh", 0.0)
+        items.append(
+            {
+                "name": target["name"],
+                "result": target["result"],
+                "controlled": target.get("controlled", True),
+                "wh": round(wh),
+                "surplus_pct": round(100 * (1 - energy.get("grid_wh", 0.0) / wh)) if wh > 0 else None,
+            }
+        )
+    met = sum(1 for item in items if item["result"] == "met")
+    return {"verdict": "good" if met == len(items) else "missed", "met": met, "total": len(items), "items": items}
+
+
+def _forecast(record: Mapping[str, Any]) -> dict | None:
+    closed = record.get("closed") or {}
+    pv, pv_forecast = closed.get("pv_wh"), closed.get("pv_forecast_wh")
+    load, load_forecast = closed.get("load_wh"), record.get("forecast_load_wh")
+    pv_pct = round((pv / pv_forecast - 1) * 100) if pv is not None and pv_forecast else None
+    load_pct = round((load / load_forecast - 1) * 100) if load is not None and load_forecast else None
+    if pv_pct is None and load_pct is None:
+        return None
+    return {
+        "verdict": "good" if abs(pv_pct if pv_pct is not None else 0) <= FORECAST_OK_PCT else "off",
+        "pv_pct": pv_pct,
+        "pv_wh": None if pv is None else round(pv),
+        "pv_forecast_wh": None if pv_forecast is None else round(pv_forecast),
+        "load_pct": load_pct,
+        "load_wh": None if load is None else round(load),
+        "load_forecast_wh": None if load_forecast is None else round(load_forecast),
+    }
+
+
+def judge_day(
+    day: str,
+    record: Mapping[str, Any],
+    peak_row: Mapping[str, Any] | None,
+    peak_before: Mapping[str, Any] | None,
+    today: date,
+) -> dict[str, Any]:
+    """The row of ``day`` for the tab; a part is None where its control was
+    off or had nothing to do."""
+    closed = record.get("closed") or {}
+    row: dict[str, Any] = {
+        "day": day,
+        "running": day == today.isoformat(),
+        "observed_h": round(record.get("observed_s", 0.0) / 3600, 1),
+        "pauses": record.get("pauses", 0),
+        "cost_eur": closed.get("cost_eur"),
+        "no_battery_cost_eur": closed.get("no_battery_cost_eur"),
+        "peak": _peak(record, peak_row, peak_before),
+        "price": _price(record),
+        "cap": _cap(record),
+        "grid_friendly": _grid_friendly(record),
+        "morning": _morning(record),
+        "targets": _targets(record),
+        "forecast": _forecast(record),
+    }
+    parts = [
+        row["price"]["saving_eur"] if row["price"] else None,
+        row["cap"]["saving_eur"] if row["cap"] else None,
+        -row["peak"]["hold_cost_eur"] if row["peak"] and row["peak"]["hold_cost_eur"] is not None else None,
+    ]
+    known = [part for part in parts if part is not None]
+    row["saving_eur"] = round(sum(known), 2) if known or closed else None
+    return row
+
+
+def _run_hours(run: Mapping[str, Any]) -> float:
+    start, end = dt_util.parse_datetime(run["start"]), dt_util.parse_datetime(run["end"])
+    return max(0.0, (end - start).total_seconds() / 3600) if start and end else 0.0
+
+
+def uncertainty_per_hour(days: Mapping[str, Mapping[str, Any]], today: date) -> tuple[float | None, int]:
+    """Mean difference (€ per hour) between the usual plant of the model and
+    the measurement on the closed days without action, and their number."""
+    oldest = (today - timedelta(days=UNCERTAINTY_DAYS)).isoformat()
+    differences = [
+        abs(record["closed"]["model_diff_eur"])
+        for day, record in days.items()
+        if day >= oldest
+        and (record.get("closed") or {}).get("model_diff_eur") is not None
+        and not acted(record)
+    ]
+    if not differences:
+        return None, 0
+    return sum(differences) / len(differences) / 24, len(differences)
+
+
+def _power_price(
+    days: Mapping[str, Mapping[str, Any]], month: str, price: PowerPrice | None
+) -> dict[str, Any] | None:
+    if price is None:
+        return None
+    usual: list[float] = []
+    actual: list[float] = []
+    count = 0
+    for day, record in days.items():
+        closed = record.get("closed") or {}
+        if day.startswith(month) and closed.get("usual_peaks_kw") and closed.get("peaks_kw"):
+            usual += closed["usual_peaks_kw"]
+            actual += closed["peaks_kw"]
+            count += 1
+    if not count:
+        return None
+    usual_kw = price.billed_kw(dict(enumerate(usual)))  # type: ignore[arg-type]
+    actual_kw = price.billed_kw(dict(enumerate(actual)))  # type: ignore[arg-type]
+    return {
+        "month": month,
+        "days": count,
+        "usual_kw": round(usual_kw, 2),
+        "actual_kw": round(actual_kw, 2),
+        "saving_eur": round(price.cost(usual_kw) - price.cost(actual_kw), 2),
+    }
+
+
+def report(
+    history: ControlHistory,
+    peak_rows: Sequence[Mapping[str, Any]],
+    today: date,
+    first: date,
+    price: PowerPrice | None = None,
+) -> dict[str, Any]:
+    """The days from ``first`` until ``today`` (newest first) with their
+    judgement, the totals of the period and the power price of the month of
+    ``today``. ``peak_rows``: ``PeakHistory.summary``."""
+    peaks = {row["day"]: row for row in peak_rows}
+    keys = sorted(
+        {day for day in (*history.days, *peaks) if first.isoformat() <= day <= today.isoformat()},
+        reverse=True,
+    )
+    rows = []
+    for day in keys:
+        before = peaks.get((date.fromisoformat(day) - timedelta(days=1)).isoformat())
+        # The month's peak starts anew with the month.
+        if before is not None and before["day"][:7] != day[:7]:
+            before = None
+        rows.append(judge_day(day, history.days.get(day, {}), peaks.get(day), before, today))
+    closed = [row for row in rows if row["cost_eur"] is not None]
+
+    def total(values: Iterable[float | None]) -> float:
+        return round(sum(value for value in values if value is not None), 2)
+
+    saving = total(row["saving_eur"] for row in closed)
+    cost = total(row["cost_eur"] for row in closed)
+    per_hour, model_days = uncertainty_per_hour(history.days, today)
+    run_hours = sum(
+        _run_hours(run) for row in closed for run in (row["price"]["runs"] if row["price"] else [])
+    )
+    no_battery = [row["no_battery_cost_eur"] for row in closed]
+    return {
+        "first": first.isoformat(),
+        "today": today.isoformat(),
+        "days": rows,
+        "totals": {
+            "days": len(closed),
+            "cost_eur": cost,
+            "usual_cost_eur": round(cost + saving, 2),
+            "saving_eur": saving,
+            "price_eur": total(row["price"]["saving_eur"] for row in closed if row["price"]),
+            "cap_eur": total(row["cap"]["saving_eur"] for row in closed if row["cap"]),
+            "hold_eur": total(row["peak"]["hold_cost_eur"] for row in closed if row["peak"]),
+            "no_battery_cost_eur": total(no_battery) if all(v is not None for v in no_battery) and closed else None,
+            "uncertainty_eur": None if per_hour is None else round(per_hour * run_hours, 2),
+            "model_days": model_days,
+        },
+        "power_price": _power_price(history.days, today.isoformat()[:7], price),
+    }

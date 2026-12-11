@@ -7,6 +7,7 @@
 - [Overview](#overview)
 - [Batteries tab](#batteries-tab)
 - [Consumers tab](#consumers-tab)
+- [History tab](#history-tab)
 - [Simulation](#simulation)
 - [Settings tab](#settings-tab)
   - [Assistant](#assistant)
@@ -123,6 +124,54 @@ planned power, the phase, the learned response times for switching on and off
 (own sensor and at the meter; switching on includes a start delay of the device,
 e.g. a compressor), the whole state and plan of the daily target and the battery
 support.
+
+## History tab
+
+How the controls fitted on the last days and what they saved. The comparison
+is the *uncontrolled plant*: the same plant with the same batteries, which take
+every surplus and cover every import, without price aware control, peak
+shaving, feed-in cap, grid friendly charging and morning reserve. Choose the
+period at the top: 7, 14 or 30 days or the current month.
+
+**Saving against the uncontrolled plant** shows the energy costs of the finished
+days with SLEMS and uncontrolled and the difference. The saving is the sum of
+what the controls did:
+
+- **Price aware control**: the measured saving of every run in which it acted
+  (energy held, charged from the grid, fed in from the batteries),
+- **Feed-in cap**: the energy the uncontrolled plant would have lost above the
+  limit, at the feed-in credit,
+- **Holding for peaks**: the losses and the wear of the energy charged from the
+  grid for peak shaving, as costs.
+
+**Model inaccuracy** says how far this can be off: on days without any action
+the battery model should give the recorded costs; its mean deviation on those
+days, for the hours of the runs. With a power price, **Power price … to date**
+compares the highest intervals of the finished days of both plants; that is
+what peak shaving saved in the month so far.
+
+**Saving per day** shows the days as bars, a day that cost more than uncontrolled
+in orange. **Controls per day** has a line per day with a judgement per
+control; a dash means the control was off or had nothing to do:
+
+| Column | Judgement |
+|---|---|
+| **Peak shaving** | *held*: the highest quarter hour stayed below the limit; *tight*: close to the limit or the batteries nearly at their minimum; *held too much*: far more energy held than needed; *above the limit* / *peak rose*: the limit was exceeded, with the month's peak rising |
+| **Price aware control** | the measured saving of the runs that ended on that day; a loss in orange (mostly a forecast that was off) |
+| **Feed-in cap** | the saving, with the energy the batteries took above the limit; *above the limit* if energy still went over it |
+| **Grid friendly charging** | *full* with the time, or *not full* with the missing energy; grey if the uncontrolled plant would not have got full either |
+| **Morning reserve** | *fitted*, *too small* (import until the PV took over) or *too large* (energy left in the batteries) |
+| **Daily targets** | reached targets of the consumers, with the share of their energy that did not come from the grid |
+| **PV forecast** | the day's production against the forecast of the morning |
+
+Select a day to read its details below the table: times, energies and the runs
+of the price aware control. A day with an interruption (e.g. a restart of Home
+Assistant) says how many hours were observed.
+
+The values of a day appear in the night after it. The record starts with the
+version that brought the tab; earlier days only show peak shaving. It holds
+daily values only and is kept by SLEMS itself: it adds no entity and nothing to
+the recorder database of Home Assistant.
 
 ## Simulation
 

@@ -594,6 +594,48 @@ tariff against `play(..., prices=None)` from the start energy. The monthly
 total is kept in the coordinator store (`price_savings`), sensor
 `price_saving`.
 
+### History of the controls
+
+`control_history.ControlHistory` keeps a record per local day (400 days, store
+`control_history`, saved every quarter hour while it changes). Daily values
+only, read by the dashboard over `slems/history`: no entity, nothing in the
+recorder. Per control cycle (`SlemsCoordinator._observe_control_history`): time
+per strategy, range of the state of charge, the first time all batteries were
+full, energy the batteries took in the strategy `feed_in_cap`, export above
+the cap and `cap_excess_w`, grid import from the planned PV takeover until the
+morning gap is measured (`MorningGapLearner.planned`), energy per consumer and
+its share from the grid (the import shared out by power). Events: a measured
+price run on the day it ended (with the strategies that acted, `PriceRun.acts`),
+the result of a daily target, the consumption forecast in the first hour.
+
+`history_report.async_close_days` closes finished days at :40 once their
+statistics exist (up to 9 days back, the reach of the 5 minute statistics):
+
+- recorded import / export per hour and their costs with the current tariff
+  (as `measured_saving`), the same without batteries,
+- `play_usual` per hour from the measured state of charge at midnight: the
+  *usual plant* (batteries take every surplus and cover every deficit, as
+  `price_backtest.play(prices=None)`). Its costs minus the recorded ones, with
+  the energy it has left at the import price, is `model_diff_eur`: on a day
+  without action (`acted`, less than a minute in `INTERVENING` strategies) the
+  error of the model,
+- `play_usual` per 5 minutes, continuing where it ended the day before (the
+  measured state of charge would hand it the energy SLEMS charged for peaks):
+  full or not, energy curtailed above the feed-in cap, and with a power price
+  its highest intervals (`usual_peaks_kw`) next to the recorded ones,
+- `hold_cost_eur`: the energy charged for peaks (`peak_history`) times the
+  round trip losses at the day's mean import price plus the wear.
+
+`control_history.report` judges the days (thresholds as constants in the
+module, first values to be checked against some weeks of records). The saving
+in energy costs is the sum of the parts (price runs + energy kept from
+curtailment at the feed-in credit − holding costs), never model minus
+measurement of whole days: the hourly model with an ideal battery would add
+its error on every ordinary day. `uncertainty_eur` is the mean `model_diff_eur`
+per hour of the days without action times the hours of the price runs. The
+power price compares `PowerPrice.billed_kw` of the highest intervals of the
+closed days of the month of both plants.
+
 ### Costs for the energy dashboard
 
 Four sensors of the system device, disabled by default
@@ -1737,6 +1779,11 @@ field of the consumer subentry, default on). The panel is removed on unload and 
   one column (≤ 900 px).
 - Forecast accuracy: accuracy and the expected deviation of tomorrow only
   from `MIN_ACCURACY_DAYS` (7) compared days, before that *collecting data*.
+- History tab (`_renderHistory`): `slems/history` once per visit and period
+  (kept in the browser); totals as tiles, the saving per day as bars, a table
+  with a chip per control (`_historyCell`, classes in `HISTORY_CLASSES`) and
+  the chosen day in sentences (`_historyDetail`). The judgements come from
+  the backend (see History of the controls); the tab only words them.
 - Strings: English and German inside the file (`STRINGS`), picked from the HA
   language.
 - Switches marked with `data-confirm-off` (battery *Enabled*) are kept on and
@@ -3092,3 +3139,4 @@ repository (otherwise its *brands* check fails).
 | 2026-12-09 | The threshold of peak shaving with charging from the grid counts the running hour with its part of tomorrow as well (`within_a_day`, `hours_until_refill(horizon=…)` of one day). The hours until the refill began with what is left of the running hour, and the same hour of the next day was cut off as a repetition: the energy above the limit of that hour shrank to nothing while it passed and was back in full with the next hour. On 2026-12-09 the energy to keep fell from 1950 to 750 Wh between 12:02 and 12:36, the hour of the worst day's peak, and the computed threshold by 10 points; only the hold of 6 hours (`ThresholdHold`) kept the batteries from discharging that into the house every noon. Both parts of the hour count together now, the second with the PV forecast of tomorrow. |
 | 2026-12-09 | The projection stops discharging at the threshold of peak shaving within the hour (`soc_projection._discharge`). It decided by the state of charge at the start of each part: above the threshold the whole deficit of the hour came out of the batteries, down to the minimum. On 2026-12-09 at 19:00, at 34 % with a threshold of 32.4 %, the forecast fell to 22.5 % within the hour and stayed there for the next day, while the control stopped at 32.4 %. Now the batteries cover the whole deficit down to the threshold and for the rest of the time only what lies above the import limit. |
 | 2026-12-11 | The cushion of the peak shaving threshold is two thirds of a measuring interval at the full discharge power (`CUSHION_SHARE`), before a whole one. Checked against 17 days of the house consumption of one house (2026-11-24 to 2026-12-10) for limits of 3.5 to 6 kW: what the threshold kept from the worst of the 10 days before was enough on every day even without a cushion; from the worst of only 5 days one day (2026-11-29) needed up to 0.93 kWh more, where the cushion of a quarter hour at 7.5 kW was 1.9 kWh (13 points of the threshold) and is 1.25 kWh now. A cushion from the days before themselves (their largest quarter hour above the limit, or their highest 5 minute mean for a quarter hour) would not have been enough on that day. 17 days do not carry a size, so the record per day (`PeakHistory.judge`, `PeakProfile.day_energies`) now holds for each day that is over the energy above the limit and the most on one of the days before it in the statistics, at the same limit: the surprise the cushion is for, to derive its size from some weeks of them. |
+| 2026-12-11 | History tab: a record per day of how every control worked (`control_history`) and what SLEMS saved against the *usual plant*, the same batteries in plain self-consumption. Without batteries was rejected as the comparison (it would credit SLEMS with what any battery does) and is only shown next to it. The saving in energy costs is the sum of the measured parts (price runs, energy kept from curtailment, minus the costs of holding for peaks), not the model of whole days minus the measurement: the hourly model with an ideal battery is off on every day, and that error would add up to more than the controls save. The days without action give its size, shown as the inaccuracy. The usual plant for the power price and the feed-in cap runs per 5 minutes and carries its own state of charge from day to day; started from the measured one it would own the energy SLEMS charged from the grid for peaks. Daily values in a store of their own, read over the websocket: no entity, so nothing is written to the recorder. The thresholds of the judgements are first values. |

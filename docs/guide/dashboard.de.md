@@ -7,6 +7,7 @@
 - [Übersicht](#übersicht)
 - [Reiter Batterien](#reiter-batterien)
 - [Reiter Verbraucher](#reiter-verbraucher)
+- [Reiter Historie](#reiter-historie)
 - [Simulation](#simulation)
 - [Reiter Einstellungen](#reiter-einstellungen)
   - [Assistent](#assistent)
@@ -133,6 +134,60 @@ zeigen die geplante Leistung, die Phase, die gelernten Reaktionszeiten beim Ein-
 und Ausschalten (eigener Sensor und am Zähler; das Einschalten enthält eine
 Anlaufverzögerung des Geräts, z. B. eines Kompressors), den ganzen Stand und
 Plan des Tagesziels und die Batterie-Unterstützung.
+
+## Reiter Historie
+
+Wie die Regelungen an den letzten Tagen gepasst haben und was sie gespart
+haben. Der Vergleich ist die *ungeregelte Anlage*: dieselbe Anlage mit denselben
+Batterien, die jeden Überschuss laden und jeden Bezug decken, ohne
+preisbewusste Steuerung, Spitzenabfang, Einspeisebegrenzung, netzdienliches
+Laden und Morgenreserve. Den Zeitraum wählst du oben aus: 7, 14 oder 30 Tage
+oder der laufende Monat.
+
+**Ersparnis gegenüber der ungeregelten Anlage** zeigt die Energiekosten der
+abgeschlossenen Tage mit SLEMS und ungeregelt und die Differenz. Die Ersparnis
+ist die Summe dessen, was die Regelungen getan haben:
+
+- **Preisbewusste Steuerung**: die gemessene Ersparnis jedes Laufs, in dem sie
+  eingegriffen hat (Energie gehalten, aus dem Netz geladen, aus den Batterien
+  eingespeist),
+- **Einspeisebegrenzung**: die Energie, die die ungeregelte Anlage über der
+  Grenze verloren hätte, zur Einspeisevergütung,
+- **Vorhalten für Spitzen**: die Verluste und der Verschleiß der Energie, die
+  für den Spitzenabfang aus dem Netz geladen wurde, als Kosten.
+
+**Unschärfe des Modells** sagt, wie weit das danebenliegen kann: An Tagen ohne
+Eingriff müsste das Batteriemodell die aufgezeichneten Kosten ergeben; seine
+mittlere Abweichung an diesen Tagen, für die Stunden der Läufe. Mit einem
+Leistungspreis vergleicht **Leistungspreis … bisher** die höchsten Intervalle
+der abgeschlossenen Tage beider Anlagen; das hat der Spitzenabfang im Monat
+bisher gespart.
+
+**Ersparnis je Tag** zeigt die Tage als Balken, einen Tag, der teurer war als
+ungeregelt, in Orange. **Regelungen je Tag** hat eine Zeile je Tag mit einem
+Urteil je Regelung; ein Strich heißt, die Regelung war aus oder hatte nichts zu
+tun:
+
+| Spalte | Urteil |
+|---|---|
+| **Spitzenabfang** | *gehalten*: die höchste Viertelstunde blieb unter der Grenze; *knapp*: nah an der Grenze oder die Batterien fast am Minimum; *zu viel vorgehalten*: viel mehr Energie vorgehalten als gebraucht; *über der Grenze* / *Spitze gestiegen*: die Grenze wurde überschritten, mit gestiegener Monatsspitze |
+| **Preisbewusste Steuerung** | die gemessene Ersparnis der Läufe, die an dem Tag endeten; ein Verlust in Orange (meist eine Prognose, die danebenlag) |
+| **Einspeisebegrenzung** | die Ersparnis, mit der Energie, die die Batterien über der Grenze aufgenommen haben; *über der Grenze*, wenn trotzdem Energie darüber ging |
+| **Netzdienliches Laden** | *voll* mit der Uhrzeit oder *nicht voll* mit der fehlenden Energie; grau, wenn auch die ungeregelte Anlage nicht voll geworden wäre |
+| **Morgenreserve** | *gepasst*, *zu klein* (Bezug, bis die PV übernommen hat) oder *zu groß* (Energie in den Batterien übrig) |
+| **Tagesziele** | erreichte Ziele der Verbraucher, mit dem Anteil ihrer Energie, der nicht aus dem Netz kam |
+| **Prognose PV** | der Ertrag des Tages gegenüber der Prognose vom Morgen |
+
+Wähle einen Tag aus, um unter der Tabelle seine Einzelheiten zu lesen: Zeiten,
+Energien und die Läufe der preisbewussten Steuerung. Ein Tag mit einer
+Unterbrechung (z. B. einem Neustart von Home Assistant) nennt die beobachteten
+Stunden.
+
+Die Werte eines Tages erscheinen in der Nacht danach. Die Aufzeichnung beginnt
+mit der Version, die den Reiter gebracht hat; frühere Tage zeigen nur den
+Spitzenabfang. Sie enthält nur Tageswerte und wird von SLEMS selbst gespeichert:
+Sie legt keine Entität an und schreibt nichts in die Recorder-Datenbank von
+Home Assistant.
 
 ## Simulation
 

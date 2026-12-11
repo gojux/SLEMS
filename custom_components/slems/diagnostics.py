@@ -26,6 +26,8 @@ from .coordinator import BatteryRuntime, SlemsConfigEntry, SlemsCoordinator
 
 TO_REDACT = {CONF_HOST, CONF_GRID_MODBUS_HOST, "mac_address"}
 TRIAL_TO_REDACT = {*TO_REDACT, "device"}
+# Days of the record of the controls that are included (daily values).
+CONTROL_HISTORY_DAYS = 35
 
 
 def _device_info(info: dict) -> dict:
@@ -263,6 +265,11 @@ def _system(coordinator: SlemsCoordinator) -> dict:
         "peak_shaving": _peak_shaving(coordinator),
         # Peak shaving per day (raw values of the last weeks, see peak_history).
         "peak_history": coordinator.peak_history.summary(quarters),
+        # How the controls worked per day (daily values of the last weeks, see control_history).
+        "control_history": {
+            day: values
+            for day, values in sorted(coordinator.control_history.as_dict()["days"].items())[-CONTROL_HISTORY_DAYS:]
+        },
         # Mean hot water energy (Wh) per hour of the day of the heat pumps (see hot_water_history).
         "hot_water_profile": {
             subentry_id: {str(hour): round(wh) for hour, wh in sorted(profile.items())}

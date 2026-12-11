@@ -240,6 +240,8 @@ SLEMS fügt der Seitenleiste von Home Assistant den Eintrag **SLEMS** hinzu:
   Messwerten des Tages, mit einem Tarif auch die Preise.
 - **Batterien** und **Verbraucher**: eine Karte je Gerät mit Zustand, Plan und
   Tagesziel.
+- **Historie**: wie die Regelungen an den letzten Tagen gepasst haben und was
+  sie gegenüber derselben Anlage ohne sie gespart haben.
 - **Simulation**: andere Einstellungen ausprobieren und mit den aktuellen
   vergleichen, ohne etwas zu ändern; auch, was andere Batterien oder mehr PV
   im aufgezeichneten Jahr geändert hätten.

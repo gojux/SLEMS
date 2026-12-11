@@ -234,6 +234,8 @@ SLEMS adds the entry **SLEMS** to the Home Assistant sidebar:
   plan and measurements, with a tariff also the prices.
 - **Batteries** and **Consumers**: one card per device with its state, plan
   and daily target.
+- **History**: how the controls fitted on the last days and what they saved
+  against the same plant without them.
 - **Simulation**: try other settings and compare them with the current ones,
   without changing anything; also what other batteries or more PV would have
   changed in the recorded year.

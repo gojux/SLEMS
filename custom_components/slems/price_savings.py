@@ -33,6 +33,8 @@ class PriceRun:
     start_wh: float
     end: datetime | None = None
     acted: bool = False
+    # The strategies of the price aware control that acted in it.
+    acts: set[str] = field(default_factory=set)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -40,6 +42,7 @@ class PriceRun:
             "start_wh": round(self.start_wh),
             "end": self.end.isoformat() if self.end else None,
             "acted": self.acted,
+            "acts": sorted(self.acts),
         }
 
     @classmethod
@@ -49,6 +52,7 @@ class PriceRun:
             start_wh=float(data["start_wh"]),
             end=dt_util.parse_datetime(data["end"]) if data.get("end") else None,
             acted=bool(data.get("acted")),
+            acts={str(act) for act in data.get("acts") or ()},
         )
 
 
@@ -61,8 +65,11 @@ class PriceSavings:
     run: PriceRun | None = None
     pending: list[PriceRun] = field(default_factory=list)
 
-    def observe(self, now: datetime, plan_active: bool, stored_wh: float | None, acted: bool) -> bool:
-        """Follow the current run; True when a run ended (to be saved)."""
+    def observe(
+        self, now: datetime, plan_active: bool, stored_wh: float | None, acted: bool, strategy: str | None = None
+    ) -> bool:
+        """Follow the current run; True when a run ended (to be saved).
+        ``strategy``: the one that acts, kept with the run."""
         hour = _hour(now)
         ended = False
         if self.run is not None and (not plan_active or hour >= self.run.start + MAX_RUN):
@@ -71,6 +78,8 @@ class PriceSavings:
             self.run = PriceRun(start=hour, start_wh=stored_wh)
         if self.run is not None and acted:
             self.run.acted = True
+            if strategy is not None:
+                self.run.acts.add(strategy)
         return ended
 
     def _finish(self, hour: datetime) -> bool:

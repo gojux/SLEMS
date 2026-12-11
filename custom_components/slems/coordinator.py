@@ -290,6 +290,8 @@ from .grid_charge import (
 from .energy_history import async_grid_energy, async_hourly_changes
 from .price_backtest import BacktestBattery, measured_saving
 from .peak_history import PeakHistory, QuarterTrace
+from .control_history import FORECAST_UNTIL_HOUR, ControlHistory
+from .history_report import async_close_days
 from .price_savings import PriceSavings
 from .price_hold import PriceHold, cheapest_start, plan_price_hold
 from .tariff import Role, Side, Tariff, Unit
@@ -340,7 +342,7 @@ _LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 1
 # The stores of an entry, each a file "slems.<entry id>.<name>" (see async_remove_stores).
-STORE_NAMES = ("efficiency", "grid_quarters", "pv_forecast_log", "market_prices")
+STORE_NAMES = ("efficiency", "grid_quarters", "pv_forecast_log", "market_prices", "control_history")
 # Strategies where the minimum power of the batteries applies; the others set
 # their power themselves (feed-in cap, grid charging, price hold, battery
 # export, night discharge, peak shaving).
@@ -1128,6 +1130,11 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self._pv_forecast_log_store: Store[dict] = Store(
             hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.pv_forecast_log"
         )
+        # How the controls worked, a record per day (see control_history), own store.
+        self.control_history = ControlHistory()
+        self._control_history_store: Store[dict] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.control_history"
+        )
         # Monotonic time since the export is above the feed-in cap.
         self.cap_exceeded_since: float | None = None
         self.grid_targets = GridTargetLearner()
@@ -1234,6 +1241,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.grid_quarters = GridQuarters.from_dict(await self._quarters_store.async_load())
         self.pv_accuracy.restore(stored.get(PV_ACCURACY_STORE_KEY))
         self.pv_forecast_log = PvForecastLog.from_dict(await self._pv_forecast_log_store.async_load())
+        self.control_history = ControlHistory.from_dict(await self._control_history_store.async_load())
         self.morning_gap = MorningGapLearner.from_dict(stored.get(MORNING_GAP_STORE_KEY))
         self.battery_priority_day = BatteryPriorityDay.from_dict(stored.get(BATTERY_PRIORITY_STORE_KEY))
         self.price_savings = PriceSavings.from_dict(stored.get(PRICE_SAVINGS_STORE_KEY))
@@ -1717,6 +1725,14 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             await self.async_evaluate_price_runs()
         except Exception:  # noqa: BLE001
             _LOGGER.exception("Evaluating the price aware control failed")
+        try:
+            if await async_close_days(self):
+                self._save_control_history()
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Closing the days of the history failed")
+
+    def _save_control_history(self) -> None:
+        self._control_history_store.async_delay_save(self.control_history.as_dict, BALANCING_SAVE_DELAY_S)
 
     async def async_evaluate_price_runs(self) -> None:
         """Add the measured saving of the finished runs whose statistics exist."""
@@ -1767,6 +1783,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 hourly_import_prices(tariff, self.market_prices, start, end, Side.EXPORT),
             )
             self.price_savings.add(run, saving)
+            self.control_history.add_price_run(start, end, saving, sorted(run.acts))
+            self._save_control_history()
             _LOGGER.debug("Price aware control %s – %s: saved %.2f €", start, end, saving)
         self._schedule_save(BALANCING_SAVE_DELAY_S)
         self.async_update_listeners()
@@ -3834,8 +3852,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             battery.soc_pct / 100 * battery.capacity_wh if battery is not None else None,
             settings.operating_mode is OperatingMode.ACTIVE
             and allocation.strategy in (Strategy.PRICE_HOLD, Strategy.GRID_CHARGE, Strategy.BATTERY_EXPORT),
+            allocation.strategy.value,
         ):
             self._schedule_save(BALANCING_SAVE_DELAY_S)
+        self._observe_control_history(snapshot, settings, battery, allocation, wall_now)
         snapshot.distribution = self._distributor.distribute(
             allocation.battery_power_w,
             units,
@@ -5545,6 +5565,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             or consumer.subentry_id in self.controller.resting,
             unplugged=state.unplugged,
         )
+        if result is not None:
+            self.control_history.add_target(
+                local_now, consumer.subentry_id, consumer.name, result, progress.last_controlled
+            )
         if settings.type is TargetType.SOC and state.vehicle_soc_pct is not None:
             progress.track_soc(settings, state.vehicle_soc_pct)
         temperature = target_temperature(settings, state.temperature_c, state.temperatures_c)
@@ -5893,6 +5917,51 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             if power > 0:
                 runs.append((power, energy, drawn))
         return runs
+
+    def _observe_control_history(
+        self,
+        snapshot: SystemSnapshot,
+        settings: ControlSettings,
+        battery: BatteryGroup | None,
+        allocation: Allocation,
+        wall_now: datetime,
+    ) -> None:
+        """Add this control cycle to the record of the day (see control_history)."""
+        history = self.control_history
+        enabled = [
+            name
+            for name, on in (
+                ("peak_shaving", settings.peak_shaving),
+                ("price_control", settings.price_control),
+                ("feed_in_cap", settings.feed_in_cap),
+                ("grid_friendly", settings.grid_friendly_charging),
+                ("night_discharge", settings.night_discharge),
+            )
+            if on
+        ]
+        if snapshot.consumption_forecast is not None and dt_util.as_local(wall_now).hour < FORECAST_UNTIL_HOUR:
+            history.set_forecast(wall_now, snapshot.consumption_forecast.energy_on_day(wall_now.date()))
+        if history.observe(
+            wall_now,
+            strategy=allocation.strategy.value if settings.operating_mode is OperatingMode.ACTIVE else None,
+            enabled=enabled,
+            soc_pct=battery.soc_pct if battery is not None else None,
+            capacity_wh=battery.capacity_wh if battery is not None else None,
+            min_soc_pct=battery.min_soc_pct if battery is not None else None,
+            full_soc_pct=battery.full_soc_pct if battery is not None else None,
+            full=battery is not None and battery.is_full,
+            battery_w=allocation.battery_power_w,
+            grid_w=snapshot.grid_power_w,
+            cap_limit_w=settings.feed_in_cap_limit_w if settings.feed_in_cap else None,
+            cap_excess_w=allocation.cap_excess_w,
+            morning_planned=self.morning_gap.planned,
+            consumers={
+                subentry_id: (snapshot.consumer_configs[subentry_id].name, state.power_w)
+                for subentry_id, state in snapshot.consumers.items()
+                if state.power_w and subentry_id in snapshot.consumer_configs
+            },
+        ):
+            self._save_control_history()
 
     def _judge_peak_day(self, wall_now: datetime, limit_w: float) -> bool:
         """Judges yesterday in the record of peak shaving once its statistics
@@ -7227,6 +7296,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         await self.market_prices.async_stop()
         await self._quarters_store.async_save(self._quarters_to_store())
         await self._pv_forecast_log_store.async_save(self.pv_forecast_log.as_dict())
+        await self._control_history_store.async_save(self.control_history.as_dict())
         await self._store.async_save(self._data_to_store())
         if self.settings.operating_mode is OperatingMode.ACTIVE:
             await self.controller.async_release(self.batteries)

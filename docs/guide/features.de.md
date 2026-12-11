@@ -171,6 +171,10 @@ umstellen (siehe [Gelernte Werte](control.de.md#gelernte-werte)).
 
 - Dashboard (Seitenleiste): Energiefluss, Kennzahlen, Tagesdiagramm mit
   Prognose und Plan, Batterien, Verbraucher, Einstellungen.
+- Historie im Dashboard: wie jede Regelung je Tag gepasst hat (Spitzenabfang,
+  preisbewusste Steuerung, Einspeisebegrenzung, netzdienliches Laden,
+  Morgenreserve, Tagesziele, PV-Prognose) und was sie gegenüber derselben
+  Anlage ohne sie gespart haben, bei den Energiekosten und beim Leistungspreis.
 - Simulation im Dashboard: Tagesplan mit anderen Einstellungen (netzdienliches
   Laden, Nachtentladung, Einspeisebegrenzung, Grenzen der Batterien, Prognosen
   ±%) im Vergleich zum aktuellen (heute oder morgen), mit Preisdiagramm; was

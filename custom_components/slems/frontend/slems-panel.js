@@ -45,6 +45,91 @@ const TRIAL_STATES = ["waiting", "running", "unclear", "failed"];
 
 const STRINGS = {
   en: {
+    history: "History",
+    hist: {
+      intro:
+        "How the controls fitted on the last days and what they saved against the uncontrolled plant: the same plant whose batteries take every surplus and cover every import, without the other controls of SLEMS.",
+      periods: { 7: "7 days", 14: "14 days", 30: "30 days", month: "This month" },
+      savingTitle: "Saving against the uncontrolled plant",
+      daysNote: "Finished days: {days}, from {first}",
+      usualCost: "Energy costs uncontrolled",
+      cost: "Energy costs with SLEMS",
+      saving: "Saving energy",
+      uncertainty: "Model inaccuracy ± {amount}",
+      uncertaintyUnknown: "Model inaccuracy not known yet",
+      powerPrice: "Power price {month} to date",
+      powerPriceSub: "Peak {actual} instead of {usual} kW",
+      partPrice: "Price aware control",
+      partCap: "Feed-in cap",
+      partHold: "Holding for peaks",
+      noBattery: "For comparison without batteries: {amount}",
+      chartTitle: "Saving per day",
+      chartHint: "Energy only (import minus feed-in credit). Orange: more expensive than uncontrolled.",
+      chartLabel: "Bar chart of the saving per day",
+      tableTitle: "Controls per day",
+      tableHint: "Select a day to see its details.",
+      cols: {
+        day: "Day",
+        saving: "Saving",
+        peak: "Peak shaving",
+        price: "Price aware control",
+        cap: "Feed-in cap",
+        grid_friendly: "Grid friendly charging",
+        morning: "Morning reserve",
+        targets: "Daily targets",
+        forecast: "PV forecast",
+      },
+      running: "running",
+      observed: "{hours} h observed",
+      verdicts: {
+        peak: { good: "held", tight: "tight", much: "held too much", raised: "peak rose", over: "above the limit" },
+        cap: { good: "absorbed", over: "above the limit" },
+        grid_friendly: { good: "full {time}", open: "open", same: "not full", missed: "not full" },
+        morning: { good: "fitted", small: "too small", large: "too large" },
+      },
+      ofTotal: "{met} of {total}",
+      peakSub: "{highest} of {limit} kW",
+      runsSub: "Runs: {count}",
+      kwhAbsorbed: "{kwh} kWh absorbed",
+      kwhOver: "{kwh} kWh above the limit",
+      kwhMissing: "{kwh} kWh missing",
+      sameSub: "uncontrolled neither",
+      kwhImport: "{kwh} kWh import",
+      kwhLeft: "{kwh} kWh left",
+      surplus: "{pct} % from surplus",
+      total: "Total",
+      detailTitle: "{day} in detail",
+      detailPeak: "Limit {limit} kW. Highest quarter hour {highest} kW at {at}; lowest state of charge {soc} %.",
+      detailPeakHeld: "Held {held} kWh, needed {needed} kWh; the days before let expect {expected} kWh.",
+      detailPeakCharged: "Charged from the grid for peaks: {charged} kWh, costs {cost}.",
+      detailRun: "{start} – {end}: {acts}, {saving}",
+      acts: { price_hold: "energy held", grid_charge: "charged from the grid", battery_export: "fed in from the batteries" },
+      detailCap:
+        "{absorbed} kWh above the limit went into the batteries, {over} kWh went over it. The uncontrolled plant would have lost {usual} kWh.",
+      detailFull: "Batteries full at {time}.",
+      detailNotFull: "Batteries not full, {missing} kWh missing; the uncontrolled plant would have got full.",
+      detailNotFullSame: "Batteries not full, {missing} kWh missing; the uncontrolled plant would not have got full either.",
+      detailOpen: "Not judged yet.",
+      detailMorning:
+        "PV takeover planned for {planned}, measured until {until}: {import} kWh from the grid, {left} kWh left in the batteries.",
+      targetMet: "target reached",
+      targetMissed: "target missed",
+      targetUncontrolled: "not controlled by SLEMS all the time",
+      detailTarget: "{name}: {result}, {kwh} kWh",
+      detailPv: "PV {actual} kWh instead of {forecast} kWh forecast.",
+      detailLoad: "Consumption {actual} kWh instead of {forecast} kWh forecast.",
+      detailCosts: "Energy costs {cost}; without batteries {noBattery}.",
+      detailObserved: "{hours} of 24 hours observed, interruptions (e.g. a restart): {pauses}.",
+      notes: "Notes",
+      costs: "Costs",
+      empty: "No days recorded yet. The record starts with this version; a day is evaluated in the night after it.",
+      noTariff: "Costs and savings need a tariff: add yours with **Add tariff** on the page of the SLEMS integration.",
+      explain: [
+        "The saving is the sum of what the controls did: the measured saving of every run of the price aware control, the energy the feed-in cap kept from being curtailed, minus the losses of the energy held for peaks. Days without any action show how far the battery model is off; that is the inaccuracy.",
+        "Power price: from the highest intervals of the finished days of both plants; only days recorded here count.",
+        "The values of a day appear in the night after it. Days before this record started only show peak shaving.",
+      ],
+    },
     overview: "Overview",
     batteries: "Batteries",
     consumers: "Consumers",
@@ -955,6 +1040,91 @@ const STRINGS = {
     },
   },
   de: {
+    history: "Historie",
+    hist: {
+      intro:
+        "Wie die Regelungen an den letzten Tagen gepasst haben und was sie gegenüber der ungeregelten Anlage gespart haben: dieselbe Anlage, deren Batterien jeden Überschuss laden und jeden Bezug decken, ohne die übrigen Regelungen von SLEMS.",
+      periods: { 7: "7 Tage", 14: "14 Tage", 30: "30 Tage", month: "Dieser Monat" },
+      savingTitle: "Ersparnis gegenüber der ungeregelten Anlage",
+      daysNote: "Abgeschlossene Tage: {days}, seit {first}",
+      usualCost: "Energiekosten ungeregelt",
+      cost: "Energiekosten mit SLEMS",
+      saving: "Ersparnis Energie",
+      uncertainty: "Unschärfe des Modells ± {amount}",
+      uncertaintyUnknown: "Unschärfe des Modells noch nicht bekannt",
+      powerPrice: "Leistungspreis {month} bisher",
+      powerPriceSub: "Spitze {actual} statt {usual} kW",
+      partPrice: "Preisbewusste Steuerung",
+      partCap: "Einspeisebegrenzung",
+      partHold: "Vorhalten für Spitzen",
+      noBattery: "Zum Vergleich ohne Batterien: {amount}",
+      chartTitle: "Ersparnis je Tag",
+      chartHint: "Nur Energie (Bezug minus Einspeisevergütung). Orange: teurer als ungeregelt.",
+      chartLabel: "Balkendiagramm der Ersparnis je Tag",
+      tableTitle: "Regelungen je Tag",
+      tableHint: "Wähle einen Tag aus, um die Einzelheiten zu sehen.",
+      cols: {
+        day: "Tag",
+        saving: "Ersparnis",
+        peak: "Spitzenabfang",
+        price: "Preisbewusste Steuerung",
+        cap: "Einspeisebegrenzung",
+        grid_friendly: "Netzdienliches Laden",
+        morning: "Morgenreserve",
+        targets: "Tagesziele",
+        forecast: "Prognose PV",
+      },
+      running: "läuft",
+      observed: "{hours} h beobachtet",
+      verdicts: {
+        peak: { good: "gehalten", tight: "knapp", much: "zu viel vorgehalten", raised: "Spitze gestiegen", over: "über der Grenze" },
+        cap: { good: "aufgenommen", over: "über der Grenze" },
+        grid_friendly: { good: "voll {time}", open: "offen", same: "nicht voll", missed: "nicht voll" },
+        morning: { good: "gepasst", small: "zu klein", large: "zu groß" },
+      },
+      ofTotal: "{met} von {total}",
+      peakSub: "{highest} von {limit} kW",
+      runsSub: "Läufe: {count}",
+      kwhAbsorbed: "{kwh} kWh aufgenommen",
+      kwhOver: "{kwh} kWh über der Grenze",
+      kwhMissing: "{kwh} kWh fehlen",
+      sameSub: "ungeregelt auch nicht",
+      kwhImport: "{kwh} kWh Bezug",
+      kwhLeft: "{kwh} kWh übrig",
+      surplus: "{pct} % aus Überschuss",
+      total: "Summe",
+      detailTitle: "{day} im Einzelnen",
+      detailPeak: "Grenze {limit} kW. Höchste Viertelstunde {highest} kW um {at}; niedrigster Ladezustand {soc} %.",
+      detailPeakHeld: "Vorgehalten {held} kWh, gebraucht {needed} kWh; die Tage davor ließen {expected} kWh erwarten.",
+      detailPeakCharged: "Für Spitzen aus dem Netz geladen: {charged} kWh, Kosten {cost}.",
+      detailRun: "{start} – {end}: {acts}, {saving}",
+      acts: { price_hold: "Energie gehalten", grid_charge: "aus dem Netz geladen", battery_export: "aus den Batterien eingespeist" },
+      detailCap:
+        "{absorbed} kWh über der Grenze gingen in die Batterien, {over} kWh darüber hinaus. Die ungeregelte Anlage hätte {usual} kWh verloren.",
+      detailFull: "Batterien voll um {time}.",
+      detailNotFull: "Batterien nicht voll, {missing} kWh fehlen; die ungeregelte Anlage wäre voll geworden.",
+      detailNotFullSame: "Batterien nicht voll, {missing} kWh fehlen; die ungeregelte Anlage wäre auch nicht voll geworden.",
+      detailOpen: "Noch nicht beurteilt.",
+      detailMorning:
+        "Übernahme durch die PV für {planned} geplant, gemessen bis {until}: {import} kWh aus dem Netz, {left} kWh in den Batterien übrig.",
+      targetMet: "Ziel erreicht",
+      targetMissed: "Ziel verfehlt",
+      targetUncontrolled: "nicht durchgehend von SLEMS gesteuert",
+      detailTarget: "{name}: {result}, {kwh} kWh",
+      detailPv: "PV {actual} kWh statt {forecast} kWh vorhergesagt.",
+      detailLoad: "Verbrauch {actual} kWh statt {forecast} kWh vorhergesagt.",
+      detailCosts: "Energiekosten {cost}; ohne Batterien {noBattery}.",
+      detailObserved: "{hours} von 24 Stunden beobachtet, Unterbrechungen (z. B. ein Neustart): {pauses}.",
+      notes: "Hinweise",
+      costs: "Kosten",
+      empty: "Noch keine Tage aufgezeichnet. Die Aufzeichnung beginnt mit dieser Version; ein Tag wird in der Nacht danach ausgewertet.",
+      noTariff: "Kosten und Ersparnis brauchen einen Tarif: Lege deinen mit **Tarif hinzufügen** auf der Seite der SLEMS-Integration an.",
+      explain: [
+        "Die Ersparnis ist die Summe dessen, was die Regelungen getan haben: die gemessene Ersparnis jedes Laufs der preisbewussten Steuerung, die Energie, die die Einspeisebegrenzung vor dem Abregeln bewahrt hat, abzüglich der Verluste der für Spitzen vorgehaltenen Energie. Tage ohne Eingriff zeigen, wie weit das Batteriemodell danebenliegt; das ist die Unschärfe.",
+        "Leistungspreis: aus den höchsten Intervallen der abgeschlossenen Tage beider Anlagen; nur hier aufgezeichnete Tage zählen.",
+        "Die Werte eines Tages erscheinen in der Nacht danach. Tage vor Beginn dieser Aufzeichnung zeigen nur den Spitzenabfang.",
+      ],
+    },
     overview: "Übersicht",
     batteries: "Batterien",
     consumers: "Verbraucher",
@@ -2151,6 +2321,21 @@ const HW_PRICE_SETTINGS = [
 const TARIFF_SUM_KEY = "slems-tariff-sum";
 // localStorage key of the view of the simulation tab: "day" (day plan) or "months" (recorded months).
 const SIM_VIEW_KEY = "slems-sim-view";
+// localStorage key of the period of the history tab: "7", "14", "30" or "month".
+const HISTORY_PERIOD_KEY = "slems-history-period";
+const HISTORY_PERIODS = ["7", "14", "30", "month"];
+// History tab: the columns of the controls and the class of each judgement
+// ("h-ok", "h-mid", "h-bad"; others are neutral).
+const HISTORY_PARTS = ["peak", "price", "cap", "grid_friendly", "morning", "targets", "forecast"];
+const HISTORY_CLASSES = {
+  peak: { good: "ok", tight: "mid", much: "mid", raised: "bad", over: "bad" },
+  price: { good: "ok", loss: "mid" },
+  cap: { good: "ok", over: "mid" },
+  grid_friendly: { good: "ok", missed: "bad" },
+  morning: { good: "ok", small: "bad", large: "mid" },
+  targets: { good: "ok", missed: "mid" },
+  forecast: { good: "ok", off: "mid" },
+};
 // localStorage key: "devices" shows the energy flow by device (see _flowNodes).
 const FLOW_VIEW_KEY = "slems-flow-view";
 // localStorage key of the section shown in the settings tab.
@@ -2247,6 +2432,14 @@ class SlemsPanel extends HTMLElement {
     this._hwView = "simulated";
     // Tariff comparison (slems/tariff_comparison), loaded once per visit of the tab.
     this._tariffs = { result: null, requested: false };
+    // History tab (slems/history): loaded once per visit and period; ``day``: the day shown in detail.
+    this._history = { period: "14", result: null, requested: false, day: null };
+    try {
+      const period = localStorage.getItem(HISTORY_PERIOD_KEY);
+      if (HISTORY_PERIODS.includes(period)) this._history.period = period;
+    } catch (err) {
+      // Not readable: the default period.
+    }
     // Comparison tariffs hidden in the table (kept in the browser).
     this._hiddenTariffs = new Set();
     this._tariffSum = false;
@@ -3600,6 +3793,8 @@ class SlemsPanel extends HTMLElement {
           clearTimeout(this._hw.timer);
           this._hw = { key: null, result: null, last: null, serial: this._hw.serial + 1, timer: null };
         }
+        // Every visit loads the current record.
+        if (tab === "history" && this._tab !== "history") this._history.requested = false;
         this._tab = tab;
         this._sections = {};
         this._render();
@@ -3660,7 +3855,7 @@ class SlemsPanel extends HTMLElement {
     menu.hass = this._hass;
     menu.narrow = this._narrow;
     const t = this._t;
-    const tabs = ["overview", "batteries", "consumers", "simulation", "settings"];
+    const tabs = ["overview", "batteries", "consumers", "history", "simulation", "settings"];
     this._setSection(
       "tabs",
       tabs
@@ -3696,6 +3891,7 @@ class SlemsPanel extends HTMLElement {
     else if (this._tab === "batteries") this._renderBatteries();
     else if (this._tab === "consumers") this._renderConsumers();
     else if (this._tab === "simulation") this._renderSimulation();
+    else if (this._tab === "history") this._renderHistory();
     else this._renderSettings();
   }
 
@@ -3726,6 +3922,7 @@ class SlemsPanel extends HTMLElement {
           <section class="card sim-side"><div id="simintro"></div><div id="simcontrols"></div></section>
         </div>`;
     }
+    if (this._tab === "history") return `<div id="history" class="history"></div>`;
     if (this._tab === "settings") {
       // The search field is drawn once: typing never redraws it.
       // In the columns of the navigation: search and assistant above the section.
@@ -5818,6 +6015,399 @@ class SlemsPanel extends HTMLElement {
     );
   }
 
+  // --- history -------------------------------------------------------------------
+
+  // How the controls worked per day and what they saved (see control_history.py).
+
+  async _loadHistory() {
+    const period = this._history.period;
+    let result;
+    try {
+      result = await this._hass.callWS({ type: `${DOMAIN}/history`, period });
+    } catch (err) {
+      console.error("SLEMS: history failed", err);
+      result = { days: [], totals: null, power_price: null, has_tariff: true };
+    }
+    // Another period was chosen meanwhile.
+    if (period !== this._history.period) return;
+    this._history.result = result;
+    this._sections.history = undefined;
+    this._queueRender();
+  }
+
+  /** Formatters of the history tab for the user's language and currency. */
+  _historyFormat() {
+    const language = this._hass?.locale?.language || "en";
+    const money = new Intl.NumberFormat(language, { style: "currency", currency: this._currency() });
+    const one = new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const two = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const sign = (value) => (value > 0 ? "+" : value < 0 ? "−" : "±");
+    return {
+      money: (value) => money.format(value),
+      signed: (value) => sign(Math.round(value * 100)) + money.format(Math.abs(value)),
+      kwh: (wh) => one.format((wh || 0) / 1000),
+      kw: (value) => two.format(value),
+      percent: (value) => `${sign(value)}${Math.abs(value)} %`,
+      day: (iso, options) => new Date(`${iso}T12:00:00`).toLocaleDateString(language, options),
+      clock: (iso) => new Date(iso).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }),
+    };
+  }
+
+  /** Chip and second line of one control of a day in the table of the history tab. */
+  _historyCell(part, value, f) {
+    const h = this._t.hist;
+    if (!value) return `<span class="muted">–</span>`;
+    const css = HISTORY_CLASSES[part][value.verdict];
+    const chip = (label) => `<span class="h-chip${css ? ` h-${css}` : ""}">${escapeHtml(label)}</span>`;
+    const sub = (text) => (text ? `<span class="sub">${escapeHtml(text)}</span>` : "");
+    const verdict = h.verdicts[part]?.[value.verdict] || "";
+    if (part === "peak") {
+      return (
+        chip(verdict) +
+        sub(h.peakSub.replace("{highest}", f.kw(value.highest_kw)).replace("{limit}", f.kw(value.limit_kw)))
+      );
+    }
+    if (part === "price") return chip(f.signed(value.saving_eur)) + sub(h.runsSub.replace("{count}", value.runs.length));
+    if (part === "cap") {
+      return (
+        chip(value.saving_eur != null ? f.signed(value.saving_eur) : verdict) +
+        sub(
+          value.verdict === "over"
+            ? h.kwhOver.replace("{kwh}", f.kwh(value.over_wh))
+            : h.kwhAbsorbed.replace("{kwh}", f.kwh(value.absorbed_wh))
+        )
+      );
+    }
+    if (part === "grid_friendly") {
+      return (
+        chip(verdict.replace("{time}", value.full_at || "")) +
+        sub(
+          value.verdict === "same"
+            ? h.sameSub
+            : value.verdict === "missed" && value.missing_wh != null
+              ? h.kwhMissing.replace("{kwh}", f.kwh(value.missing_wh))
+              : ""
+        )
+      );
+    }
+    if (part === "morning") {
+      return (
+        chip(verdict) +
+        sub(
+          value.verdict === "large"
+            ? h.kwhLeft.replace("{kwh}", f.kwh(value.left_wh))
+            : h.kwhImport.replace("{kwh}", f.kwh(value.import_wh))
+        )
+      );
+    }
+    if (part === "targets") {
+      const missed = value.items.filter((item) => item.result !== "met").map((item) => item.name);
+      const energy = value.items.reduce((sum, item) => sum + (item.surplus_pct != null ? item.wh : 0), 0);
+      const surplus = value.items.reduce((sum, item) => sum + (item.surplus_pct != null ? item.wh * item.surplus_pct : 0), 0);
+      return (
+        chip(h.ofTotal.replace("{met}", value.met).replace("{total}", value.total)) +
+        sub(missed.length ? missed.join(", ") : energy > 0 ? h.surplus.replace("{pct}", Math.round(surplus / energy)) : "")
+      );
+    }
+    return value.pv_pct != null ? chip(f.percent(value.pv_pct)) : `<span class="muted">–</span>`;
+  }
+
+  /** The bars of the saving per day (oldest left). */
+  _historyChart(rows, f) {
+    const h = this._t.hist;
+    const days = rows.filter((row) => row.saving_eur != null).reverse();
+    if (!days.length) return "";
+    const step = 80;
+    // Few days keep the width of two weeks, so their bars do not grow huge.
+    const width = Math.max(days.length, 14) * step;
+    const highest = Math.max(0.01, ...days.map((row) => row.saving_eur));
+    const lowest = Math.min(0, ...days.map((row) => row.saving_eur));
+    const top = 24;
+    const plot = 110;
+    const scale = plot / (highest - lowest);
+    const zero = top + highest * scale;
+    const every = Math.ceil(days.length / 16);
+    const bars = days
+      .map((row, index) => {
+        const x = index * step + 16;
+        const size = Math.max(1, Math.abs(row.saving_eur) * scale);
+        const y = row.saving_eur >= 0 ? zero - size : zero;
+        const label =
+          index % every === 0
+            ? `<text x="${x + 24}" y="${top + plot + 34}" text-anchor="middle">${escapeHtml(
+                f.day(row.day, { day: "2-digit", month: "2-digit" })
+              )}</text>`
+            : "";
+        const value =
+          days.length <= 16
+            ? `<text class="value" x="${x + 24}" y="${row.saving_eur >= 0 ? y - 6 : zero - 6}" text-anchor="middle">${escapeHtml(
+                f.kw(row.saving_eur)
+              )}</text>`
+            : "";
+        return `<rect class="${row.saving_eur >= 0 ? "plus" : "minus"}${row.running ? " running" : ""}" x="${x}" y="${y}" width="48" height="${size}" rx="2"><title>${escapeHtml(
+          `${f.day(row.day, { weekday: "short", day: "2-digit", month: "2-digit" })}: ${f.signed(row.saving_eur)}`
+        )}</title></rect>${value}${label}`;
+      })
+      .join("");
+    return `<section class="card"><h2>${escapeHtml(h.chartTitle)}</h2>
+      <div class="table-wrap"><svg class="history-chart" viewBox="0 0 ${width} ${top + plot + 44}" style="min-width:${Math.round(width * 0.8)}px" role="img" aria-label="${escapeHtml(h.chartLabel)}">
+        <line x1="0" y1="${zero}" x2="${width}" y2="${zero}"></line>${bars}</svg></div>
+      <p class="hint">${escapeHtml(h.chartHint)}</p></section>`;
+  }
+
+  /** The chosen day of the history tab in sentences. */
+  _historyDetail(row, f) {
+    const h = this._t.hist;
+    const blocks = [];
+    const block = (title, cell, lines) =>
+      blocks.push(
+        `<div><h3>${escapeHtml(title)} ${cell}</h3>${lines
+          .filter(Boolean)
+          .map((line) => `<span class="sub">${escapeHtml(line)}</span>`)
+          .join("")}</div>`
+      );
+    const chipOnly = (part) => this._historyCell(part, row[part], f).replace(/<span class="sub">.*<\/span>$/, "");
+    const fill = (text, values) => Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, value), text);
+    const { peak, price, cap, grid_friendly: gridFriendly, morning, targets, forecast } = row;
+    if (peak) {
+      block(h.cols.peak, chipOnly("peak"), [
+        fill(h.detailPeak, {
+          limit: f.kw(peak.limit_kw),
+          highest: f.kw(peak.highest_kw),
+          at: peak.at || "–",
+          soc: Math.round(peak.soc_min_pct),
+        }),
+        peak.held_wh != null && peak.needed_wh != null
+          ? fill(h.detailPeakHeld, {
+              held: f.kwh(peak.held_wh),
+              needed: f.kwh(peak.needed_wh),
+              expected: f.kwh(peak.expected_wh),
+            })
+          : "",
+        peak.charged_wh > 0
+          ? fill(h.detailPeakCharged, {
+              charged: f.kwh(peak.charged_wh),
+              cost: peak.hold_cost_eur != null ? f.money(peak.hold_cost_eur) : "–",
+            })
+          : "",
+      ]);
+    }
+    if (price) {
+      block(
+        h.cols.price,
+        chipOnly("price"),
+        price.runs.map((run) =>
+          fill(h.detailRun, {
+            start: f.clock(run.start),
+            end: f.clock(run.end),
+            acts: run.acts.map((act) => h.acts[act] || act).join(", ") || "–",
+            saving: f.signed(run.saving_eur),
+          })
+        )
+      );
+    }
+    if (cap) {
+      block(h.cols.cap, chipOnly("cap"), [
+        fill(h.detailCap, { absorbed: f.kwh(cap.absorbed_wh), over: f.kwh(cap.over_wh), usual: f.kwh(cap.usual_curtailed_wh) }),
+      ]);
+    }
+    if (gridFriendly) {
+      const missing = f.kwh(gridFriendly.missing_wh);
+      block(h.cols.grid_friendly, chipOnly("grid_friendly"), [
+        {
+          good: h.detailFull.replace("{time}", gridFriendly.full_at),
+          missed: h.detailNotFull.replace("{missing}", missing),
+          same: h.detailNotFullSame.replace("{missing}", missing),
+          open: h.detailOpen,
+        }[gridFriendly.verdict],
+      ]);
+    }
+    if (morning) {
+      block(h.cols.morning, chipOnly("morning"), [
+        fill(h.detailMorning, {
+          planned: morning.planned || "–",
+          until: morning.until || "–",
+          import: f.kwh(morning.import_wh),
+          left: morning.left_wh != null ? f.kwh(morning.left_wh) : "–",
+        }),
+      ]);
+    }
+    if (targets) {
+      block(
+        h.cols.targets,
+        chipOnly("targets"),
+        targets.items.map((item) =>
+          [
+            fill(h.detailTarget, {
+              name: item.name,
+              result: item.result === "met" ? h.targetMet : h.targetMissed,
+              kwh: f.kwh(item.wh),
+            }),
+            item.surplus_pct != null ? h.surplus.replace("{pct}", item.surplus_pct) : "",
+            item.controlled ? "" : h.targetUncontrolled,
+          ]
+            .filter(Boolean)
+            .join(", ")
+        )
+      );
+    }
+    if (forecast) {
+      block(h.cols.forecast, chipOnly("forecast"), [
+        forecast.pv_pct != null
+          ? fill(h.detailPv, { actual: f.kwh(forecast.pv_wh), forecast: f.kwh(forecast.pv_forecast_wh) })
+          : "",
+        forecast.load_pct != null
+          ? fill(h.detailLoad, { actual: f.kwh(forecast.load_wh), forecast: f.kwh(forecast.load_forecast_wh) })
+          : "",
+      ]);
+    }
+    if (row.cost_eur != null) {
+      block(h.costs, "", [
+        fill(h.detailCosts, {
+          cost: f.money(row.cost_eur),
+          noBattery: row.no_battery_cost_eur != null ? f.money(row.no_battery_cost_eur) : "–",
+        }),
+      ]);
+    }
+    if (row.observed_h > 0 && (row.pauses > 0 || (!row.running && row.observed_h < 23.5))) {
+      block(h.notes, "", [fill(h.detailObserved, { hours: f.kwh(row.observed_h * 1000), pauses: row.pauses })]);
+    }
+    const title = h.detailTitle.replace("{day}", f.day(row.day, { weekday: "long", day: "2-digit", month: "2-digit" }));
+    return `<section class="card"><h2>${escapeHtml(title)}</h2><div class="history-detail">${
+      blocks.join("") || `<p class="empty">${escapeHtml(h.detailOpen)}</p>`
+    }</div></section>`;
+  }
+
+  _renderHistory() {
+    const state = this._history;
+    if (!state.requested && this._hass) {
+      state.requested = true;
+      this._loadHistory();
+    }
+    const h = this._t.hist;
+    const f = this._historyFormat();
+    const head = `<div class="history-head"><p class="hint">${escapeHtml(h.intro)}</p>
+      <div class="segmented" role="group">${HISTORY_PERIODS.map(
+        (key) =>
+          `<button data-action="history-period" data-key="${key}" class="${state.period === key ? "active" : ""}" aria-pressed="${
+            state.period === key
+          }">${escapeHtml(h.periods[key])}</button>`
+      ).join("")}</div></div>`;
+    const result = state.result;
+    const rows = result?.days || [];
+    if (!result || !rows.length) {
+      this._setSection("history", `${head}<section class="card"><p class="empty">${result ? escapeHtml(h.empty) : "…"}</p></section>`);
+      return;
+    }
+    const totals = result.totals;
+    const power = result.power_price;
+    const tile = (label, main, sub = "", accent = false) =>
+      `<div class="tile"><span class="label">${escapeHtml(label)}</span><span class="history-tile-main${
+        accent ? " accent" : ""
+      }">${escapeHtml(main)}</span>${sub ? `<span class="hint">${escapeHtml(sub)}</span>` : ""}</div>`;
+    const tiles = [];
+    if (totals?.days) {
+      tiles.push(
+        tile(h.usualCost, f.money(totals.usual_cost_eur)),
+        tile(h.cost, f.money(totals.cost_eur)),
+        tile(
+          h.saving,
+          f.money(totals.saving_eur),
+          totals.uncertainty_eur != null ? h.uncertainty.replace("{amount}", f.money(totals.uncertainty_eur)) : h.uncertaintyUnknown,
+          true
+        )
+      );
+    }
+    if (power) {
+      tiles.push(
+        tile(
+          h.powerPrice.replace("{month}", f.day(`${power.month}-01`, { month: "long" })),
+          f.money(power.saving_eur),
+          h.powerPriceSub.replace("{actual}", f.kw(power.actual_kw)).replace("{usual}", f.kw(power.usual_kw)),
+          true
+        )
+      );
+    }
+    const parts = totals?.days
+      ? [
+          totals.price_eur ? `${escapeHtml(h.partPrice)} <b>${escapeHtml(f.signed(totals.price_eur))}</b>` : "",
+          totals.cap_eur ? `${escapeHtml(h.partCap)} <b>${escapeHtml(f.signed(totals.cap_eur))}</b>` : "",
+          totals.hold_eur ? `${escapeHtml(h.partHold)} <b>${escapeHtml(f.signed(-totals.hold_eur))}</b>` : "",
+          totals.no_battery_cost_eur != null
+            ? `<span class="hint">${escapeHtml(h.noBattery.replace("{amount}", f.money(totals.no_battery_cost_eur)))}</span>`
+            : "",
+        ].filter(Boolean)
+      : [];
+    const summary = tiles.length
+      ? `<section class="card"><h2>${escapeHtml(h.savingTitle)}</h2>
+          ${
+            totals?.days
+              ? `<p class="hint">${escapeHtml(
+                  h.daysNote
+                    .replace("{days}", totals.days)
+                    .replace("{first}", f.day(result.first, { day: "2-digit", month: "2-digit" }))
+                )}</p>`
+              : ""
+          }
+          <div class="tiles">${tiles.join("")}</div>
+          ${parts.length ? `<div class="history-parts">${parts.map((part) => `<span>${part}</span>`).join("")}</div>` : ""}</section>`
+      : result.has_tariff === false
+        ? `<section class="card"><p class="empty">${hintHtml(h.noTariff)}</p></section>`
+        : "";
+
+    const selected = rows.find((row) => row.day === state.day) || rows.find((row) => !row.running) || rows[0];
+    const body = rows
+      .map((row) => {
+        const label = f.day(row.day, { weekday: "short", day: "2-digit", month: "2-digit" });
+        const note = row.running
+          ? h.running
+          : row.pauses > 0 || (row.observed_h > 0 && row.observed_h < 23.5)
+            ? h.observed.replace("{hours}", f.kwh(row.observed_h * 1000))
+            : "";
+        const saving =
+          row.saving_eur != null
+            ? `<span class="${row.saving_eur < -0.004 ? "loss" : ""}">${escapeHtml(f.money(row.saving_eur))}</span>`
+            : `<span class="muted">–</span>`;
+        return `<tr class="${row === selected ? "selected" : ""}"><th scope="row"><button class="link" data-action="history-day" data-key="${
+          row.day
+        }" aria-pressed="${row === selected}">${escapeHtml(label)}</button>${
+          note ? `<span class="sub">${escapeHtml(note)}</span>` : ""
+        }</th><td>${saving}</td>${HISTORY_PARTS.map((part) => `<td>${this._historyCell(part, row[part], f)}</td>`).join("")}</tr>`;
+      })
+      .join("");
+    const judged = (part) => rows.filter((row) => row[part] && !["open"].includes(row[part].verdict));
+    const count = (part) => {
+      const list = judged(part);
+      return list.length
+        ? h.ofTotal.replace("{met}", list.filter((row) => HISTORY_CLASSES[part][row[part].verdict] === "ok").length).replace("{total}", list.length)
+        : "";
+    };
+    const errors = rows.filter((row) => row.forecast?.pv_pct != null).map((row) => Math.abs(row.forecast.pv_pct));
+    const targetRows = rows.filter((row) => row.targets);
+    const sums = {
+      peak: count("peak"),
+      price: totals?.price_eur ? f.signed(totals.price_eur) : "",
+      cap: totals?.cap_eur ? f.signed(totals.cap_eur) : count("cap"),
+      grid_friendly: count("grid_friendly"),
+      morning: count("morning"),
+      targets: targetRows.length
+        ? h.ofTotal
+            .replace("{met}", targetRows.reduce((sum, row) => sum + row.targets.met, 0))
+            .replace("{total}", targetRows.reduce((sum, row) => sum + row.targets.total, 0))
+        : "",
+      forecast: errors.length ? `± ${Math.round(errors.reduce((sum, value) => sum + value, 0) / errors.length)} %` : "",
+    };
+    const table = `<section class="card"><h2>${escapeHtml(h.tableTitle)}</h2><p class="hint">${escapeHtml(h.tableHint)}</p>
+      <div class="table-wrap"><table class="history-table"><thead><tr><th scope="col">${escapeHtml(h.cols.day)}</th><th scope="col">${escapeHtml(
+        h.cols.saving
+      )}</th>${HISTORY_PARTS.map((part) => `<th scope="col">${escapeHtml(h.cols[part])}</th>`).join("")}</tr></thead>
+      <tbody>${body}<tr class="sum"><th scope="row">${escapeHtml(h.total)}</th><td>${
+        totals?.days ? escapeHtml(f.money(totals.saving_eur)) : ""
+      }</td>${HISTORY_PARTS.map((part) => `<td>${escapeHtml(sums[part])}</td>`).join("")}</tr></tbody></table></div>
+      ${h.explain.map((note) => `<p class="hint">${escapeHtml(note)}</p>`).join("")}</section>`;
+    this._setSection("history", head + summary + this._historyChart(rows, f) + table + this._historyDetail(selected, f));
+  }
+
   /** Input for a simulation value; entity keys take name, unit and limits from the real setting. */
   _simField(path, { entity, label, unit, min, max, step, disabled = false } = {}) {
     const t = this._t;
@@ -7320,6 +7910,23 @@ class SlemsPanel extends HTMLElement {
       this._render();
       return;
     }
+    const historyPeriod = event.target.closest("[data-action='history-period']");
+    if (historyPeriod) {
+      this._history = { ...this._history, period: historyPeriod.dataset.key, requested: false };
+      try {
+        localStorage.setItem(HISTORY_PERIOD_KEY, this._history.period);
+      } catch (err) {
+        // Not stored: the choice lasts until the page is reloaded.
+      }
+      this._render();
+      return;
+    }
+    const historyDay = event.target.closest("[data-action='history-day']");
+    if (historyDay) {
+      this._history.day = historyDay.dataset.key;
+      this._render();
+      return;
+    }
     const simView = event.target.closest("[data-action='sim-view']");
     if (simView) {
       this._simView = simView.dataset.view === "months" ? "months" : "day";
@@ -7612,6 +8219,38 @@ const STYLE = `
   .sim-group:first-child h3 { margin-top: 8px; }
   .sim-actions { display: flex; justify-content: flex-end; margin-top: 8px; }
   .sim-metrics td.changed { font-weight: 600; }
+  .history { display: flex; flex-direction: column; gap: 16px; }
+  .history-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+  .history-head .hint { flex: 1 1 320px; margin: 0; }
+  .history-parts { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 12px; font-size: 13px; }
+  .history-tile-main { font-size: 20px; }
+  .history-tile-main.accent { color: var(--slems-accent); font-weight: 500; }
+  .history-chart { display: block; width: 100%; }
+  .history-chart text { font-size: 12px; fill: var(--secondary-text-color); }
+  .history-chart text.value { fill: var(--primary-text-color); }
+  .history-chart .plus { fill: var(--primary-color); }
+  .history-chart .minus { fill: var(--warning-color, #c2570a); }
+  .history-chart .running { opacity: 0.45; }
+  .history-chart line { stroke: var(--divider-color); }
+  .history-table th, .history-table td { text-align: left; vertical-align: top; white-space: normal; padding: 8px; }
+  .history-table thead th { vertical-align: bottom; }
+  /* Narrow screens scroll the table sideways instead of breaking its chips. */
+  .history-table { min-width: 960px; }
+  .h-chip { white-space: nowrap; }
+  .history-table tbody th { font-weight: 400; color: var(--primary-text-color); }
+  .history-table tbody th button.link { padding: 0; font-weight: 500; text-align: left; }
+  .history-table tr.selected > * { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
+  .history-table tr.sum > * { font-weight: 600; border-bottom: none; }
+  .history-table .sub, .history-detail .sub { display: block; font-size: 12px; color: var(--secondary-text-color); margin-top: 2px; }
+  .history-table .loss { color: var(--warning-color, #c2570a); }
+  .h-chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 500;
+    color: var(--primary-text-color); background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent); }
+  .h-chip.h-ok { background: color-mix(in srgb, var(--success-color, #43a047) 22%, transparent); }
+  .h-chip.h-mid { background: color-mix(in srgb, var(--warning-color, #ffa600) 30%, transparent); }
+  .h-chip.h-bad { background: var(--error-color, #c62828); color: #fff; }
+  .history-detail { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px 24px; }
+  .history-detail h3 { margin: 0 0 4px; font-size: 14px; font-weight: 500; }
+  .history-detail .sub { font-size: 13px; }
   .tariff-table th { white-space: normal; vertical-align: bottom; }
   .tariff-table tr.sum td { font-weight: 600; border-top: 1px solid var(--divider-color); }
   .tariff-table td .sub { display: block; font-size: 12px; color: var(--secondary-text-color); }

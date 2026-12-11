@@ -1,0 +1,139 @@
+"""Closing the days of the history and the report of the websocket."""
+
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from homeassistant.util import dt as dt_util
+
+from custom_components.slems import history_report
+from custom_components.slems.const import CONF_GRID_POWER_ENTITY
+from custom_components.slems.control_history import ControlHistory
+from custom_components.slems.energy_history import GridEnergy
+from custom_components.slems.grid_quarters import GridQuarters
+from custom_components.slems.power_peak import PowerPrice
+from custom_components.slems.price_backtest import BacktestBattery
+from custom_components.slems.tariff import Group, Side, TariffItem, Unit
+
+BATTERY = BacktestBattery(
+    capacity_wh=10000.0, min_wh=1000.0, full_wh=10000.0, max_charge_w=2500.0, max_discharge_w=2500.0,
+    efficiency=0.9, wear_ct=0.0, grid_charge=False, grid_max_wh=9000.0,
+)
+DAY = date(2026, 12, 2)
+
+
+@pytest.fixture(autouse=True)
+def vienna() -> None:
+    dt_util.set_default_time_zone(dt_util.get_time_zone("Europe/Vienna"))
+
+
+def at(day: int, hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 12, day, hour, minute, tzinfo=dt_util.get_default_time_zone())
+
+
+def _pv(moment: datetime) -> float:
+    return 4000.0 if 11 <= moment.hour < 14 else 0.0
+
+
+@pytest.fixture
+def coordinator(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """A plant with 1 kW of consumption all day and 4 kW of PV from 11 to 14."""
+    history = ControlHistory()
+    history.days["2026-12-02"] = {
+        "start_wh": 1000.0, "start_s": 10, "end_wh": 1000.0, "enabled": ["feed_in_cap"], "cap_limit_w": 400.0,
+    }
+    price = PowerPrice(
+        (TariffItem(name="Power", unit=Unit.KW_MONTH, price=5.0, side=Side.IMPORT, group=Group.GRID),),
+        vat_pct=20.0, percent_pct=0.0,
+    )
+
+    async def means(_hass, _ids, start, end, period="hour"):
+        step = timedelta(minutes=5) if period == "5minute" else timedelta(hours=1)
+        starts = []
+        moment = start
+        while moment < end:
+            starts.append(moment)
+            moment += step
+        return {
+            "sensor.house": {dt_util.as_utc(s): 1000.0 for s in starts},
+            "sensor.pv": {dt_util.as_utc(s): _pv(s) for s in starts},
+        }
+
+    async def grid_energy(_hass, start, end, **_kwargs):
+        # As the usual plant from empty batteries: they cover six hours and a bit after the PV.
+        imported = {at(2, hour): 1000.0 for hour in (*range(11), 21, 22, 23)} | {at(2, 20): 925.0}
+        exported = {at(2, hour): 500.0 for hour in (11, 12, 13)}
+        return GridEnergy(imported, exported, {}, counters=True)
+
+    def prices(_tariff, _market, start, end, side=Side.IMPORT):
+        return {at(2, hour): 30.0 if side is Side.IMPORT else 8.0 for hour in range(24)}
+
+    monkeypatch.setattr(history_report, "async_statistic_means", means)
+    monkeypatch.setattr(history_report, "async_grid_energy", grid_energy)
+    monkeypatch.setattr(history_report, "hourly_import_prices", prices)
+    monkeypatch.setattr(history_report, "configured_tariffs", lambda _entry: {"t": object()})
+    monkeypatch.setattr(history_report, "power_price", lambda tariff, _day: price if tariff else None)
+    monkeypatch.setattr(history_report, "recorded_powers", lambda *_args: {at(2, 18): 0.8, at(2, 19): 0.7})
+    return SimpleNamespace(
+        hass=None,
+        config_entry=SimpleNamespace(options={CONF_GRID_POWER_ENTITY: "sensor.grid"}, data={}),
+        control_history=history,
+        peak_history=SimpleNamespace(days={"2026-12-02": {"charged_wh": 1000.0}}, summary=lambda _quarters: []),
+        pv_accuracy=SimpleNamespace(days={"2026-12-02": {"forecast_wh": 10000.0, "actual_wh": 11800.0}}),
+        grid_quarters=GridQuarters(),
+        market_prices=None,
+        history_sources=lambda: SimpleNamespace(house=("sensor.none", "sensor.house"), pv=("sensor.pv",)),
+        backtest_battery=lambda: BATTERY,
+    )
+
+
+async def test_a_day_is_closed_with_costs_and_the_usual_plant(
+    coordinator: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(dt_util, "now", lambda: at(3, 0, 40))
+    # The statistics of the last hour are not there yet.
+    assert not await history_report.async_close_days(coordinator)
+    monkeypatch.setattr(dt_util, "now", lambda: at(3, 1, 40))
+    assert await history_report.async_close_days(coordinator)
+    closed = coordinator.control_history.days["2026-12-02"]["closed"]
+    assert closed["hours"] == 24
+    assert (closed["load_wh"], closed["import_wh"], closed["export_wh"]) == (24000.0, 14925.0, 1500.0)
+    # The PV energy as the forecast accuracy recorded it.
+    assert (closed["pv_wh"], closed["pv_forecast_wh"]) == (11800.0, 10000.0)
+    assert closed["cost_eur"] == pytest.approx(14.925 * 0.30 - 1.5 * 0.08)
+    assert closed["no_battery_cost_eur"] == pytest.approx(21 * 0.30 - 9 * 0.08)
+    # The recorded day is the usual plant: the model agrees.
+    assert closed["model_diff_eur"] == pytest.approx(0.0, abs=1e-6)
+    assert closed["usual_full"] is False and closed["usual_end_wh"] == pytest.approx(1000.0, abs=1.0)
+    # 500 W of export against a cap of 400 W for three hours, at 8 ct.
+    assert closed["usual_curtailed_wh"] == pytest.approx(300.0)
+    assert closed["cap_saving_eur"] == pytest.approx(0.024)
+    assert closed["usual_peaks_kw"] == [pytest.approx(1.0)] and closed["peaks_kw"] == [0.8]
+    # 1 kWh charged for peaks: 19 % lost at 30 ct.
+    assert closed["hold_cost_eur"] == pytest.approx(0.057)
+    assert not await history_report.async_close_days(coordinator)
+
+
+async def test_an_incomplete_day_waits_and_is_closed_with_what_there_is_later(
+    coordinator: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def means(_hass, _ids, start, _end, period="hour"):
+        return {"sensor.house": {dt_util.as_utc(start + timedelta(hours=h)): 1000.0 for h in range(6)}}
+
+    monkeypatch.setattr(history_report, "async_statistic_means", means)
+    monkeypatch.setattr(dt_util, "now", lambda: at(3, 1, 40))
+    assert not await history_report.async_close_days(coordinator)
+    monkeypatch.setattr(dt_util, "now", lambda: at(4, 1, 40))
+    assert await history_report.async_close_days(coordinator)
+    closed = coordinator.control_history.days["2026-12-02"]["closed"]
+    assert closed["hours"] == 6 and "model_diff_eur" not in closed and "usual_end_wh" not in closed
+
+
+def test_the_report_covers_the_period(coordinator: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dt_util, "now", lambda: at(20, 12))
+    result = history_report.history_report(coordinator, "30")
+    assert (result["period"], result["first"], result["today"]) == ("30", "2026-11-21", "2026-12-20")
+    assert [row["day"] for row in result["days"]] == ["2026-12-02"]
+    assert history_report.history_report(coordinator, "7")["days"] == []
+    assert history_report.history_report(coordinator, "month")["first"] == "2026-12-01"

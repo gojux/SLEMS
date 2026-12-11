@@ -52,6 +52,7 @@ from .price_chart import async_register_websocket as async_register_price_websoc
 from .tariff_comparison import async_register_websocket as async_register_tariff_websocket
 from .hardware_comparison import async_register_websocket as async_register_hardware_websocket
 from .assistant import async_register_websocket as async_register_assistant_websocket
+from .history_report import async_register_websocket as async_register_history_websocket
 from .tariff_updates import async_check_tariff_updates
 
 _LOGGER = logging.getLogger(__name__)
@@ -141,6 +142,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SlemsConfigEntry) -> boo
     async_register_hardware_websocket(hass)
     async_register_price_websocket(hass)
     async_register_assistant_websocket(hass)
+    async_register_history_websocket(hass)
     # The switch and select restored consent and source when their platforms were set up.
     coordinator.market_prices.start()
     # Newer prices of the templates of a tariff: after the start and every morning.

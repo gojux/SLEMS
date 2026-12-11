@@ -162,6 +162,10 @@ switched back to a fixed one (see [Learned values](control.md#learned-values)).
 
 - Dashboard (sidebar panel): energy flow, key figures, daily forecast and
   plan chart, batteries, consumers, settings.
+- History in the dashboard: how every control fitted per day (peak shaving,
+  price aware control, feed-in cap, grid friendly charging, morning reserve,
+  daily targets, PV forecast) and what they saved against the same plant
+  without them, in energy costs and in the power price.
 - Simulation in the dashboard: day plan with other settings (grid friendly
   charging, night discharge, feed-in cap, battery limits, forecasts ±%)
   compared with the current one (today or tomorrow), with the price chart;

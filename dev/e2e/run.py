@@ -858,10 +858,17 @@ def dashboard(token: str) -> None:
         comparison = socket_api.call({"type": "slems/tariff_comparison"})
         for day in ("today", "tomorrow"):
             socket_api.call({"type": "slems/price_chart", "day": day})
+        history = {period: socket_api.call({"type": "slems/history", "period": period}) for period in ("7", "month")}
     finally:
         socket_api.close()
     if not comparison.get("tariffs"):
         raise Failure("tariff comparison without tariffs")
+    # The control cycles of today are in the record of the history tab.
+    for period, result in history.items():
+        today = [row for row in result["days"] if row["running"]]
+        if len(today) != 1 or not today[0]["observed_h"] >= 0:
+            raise Failure(f"history ({period}) without today: {result['days']}")
+    print(f"  history: {len(history['7']['days'])} day(s), tariff: {history['7']['has_tariff']}")
     print(f"  simulation: {len(simulation) if isinstance(simulation, (dict, list)) else simulation} parts, "
           f"tariff comparison: {len(comparison['tariffs'])} tariffs")
     states = request("GET", "/api/states", token=token)
