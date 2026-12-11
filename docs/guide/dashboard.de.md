@@ -352,7 +352,10 @@ Grundregeln, dem Tarif und den Beobachtungen der aufgezeichneten Monate, oder
 mit einem Ziel (**Eigenverbrauch**, **Kosten sparen**, **Netzdienlich**,
 **Batterie zuerst**, **Batterie schonen**), das eigene Werte dazu setzt. Jeder
 Vorschlag nennt seine Quelle (Grundregel, Tarif, Ziel, Beobachtung). Ein Häkchen
-neben einer Einstellung heißt, dass sie zum Vorschlag passt; sonst setzt
+neben einer Einstellung heißt, dass sie zum Vorschlag passt; eine Zahl nahe am
+Wert eines Ziels zählt auch (innerhalb von 5 Prozentpunkten, andere Werte
+innerhalb eines Zehntels), sodass ein Wert, den du bewusst etwas anders
+eingestellt hast, keinen Vorschlag auslöst. Sonst setzt
 **Übernehmen** den Wert und **Im Simulator zeigen** probiert ihn aus, ohne etwas
 zu ändern; **Alle Vorschläge im Simulator zeigen** probiert sie gemeinsam aus.
 Hinweise nennen, woran keine Einstellung etwas ändert, z. B. zu kleine Batterien

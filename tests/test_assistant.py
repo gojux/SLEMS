@@ -2,11 +2,14 @@
 
 from datetime import date
 
+import pytest
+
 from custom_components.slems.assistant import (
     BatteryFacts,
     Context,
     Observations,
     TariffFacts,
+    goal_tolerance,
     notes,
     observations_from_comparison,
     suggestions,
@@ -553,3 +556,24 @@ def test_automatic_values_of_a_function_switched_off_are_not_suggested() -> None
     result = by_key(context(settings=off, observations=seen))
     assert result[("feed_in_cap", None)].value is True
     assert ("feed_in_cap_auto_buffer", None) in result
+
+
+def test_a_number_close_to_the_value_of_a_goal_counts_as_suggested() -> None:
+    # Percentages: 5 points; other values: a tenth.
+    assert goal_tolerance("grid_charge_max_soc", 90.0) == 5.0
+    assert goal_tolerance("night_reserve_coverage", 110.0) == 5.0
+    assert goal_tolerance("price_min_gain", 5.0) == pytest.approx(0.5)
+    # Switches have none.
+    assert goal_tolerance("night_discharge", False) == 0.0
+    # Not below the device's minimum state of charge.
+    assert goal_tolerance("min_soc", 20.0, 18.0) == 2.0
+    assert goal_tolerance("min_soc", 20.0, 12.0) == 5.0
+    result = by_key(context(goal="battery_care"))
+    assert result[("grid_charge_max_soc", None)].tolerance == 5.0
+    assert result[("price_min_gain", None)].tolerance == pytest.approx(0.5)
+    assert result[("night_discharge", None)].tolerance == 0.0
+    # What a rule or an observation derives has none.
+    assert all(
+        suggestion.tolerance == 0.0
+        for suggestion in by_key(context()).values()
+    )

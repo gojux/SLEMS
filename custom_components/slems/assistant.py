@@ -29,7 +29,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
-from homeassistant.const import UnitOfPower, UnitOfTemperature
+from homeassistant.const import PERCENTAGE, UnitOfPower, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -120,8 +120,13 @@ PV_SETTINGS = frozenset(
 )
 # Goals the user can choose.
 GOALS = ("self_consumption", "costs", "grid", "battery_first", "battery_care")
+# A number set this close to the value of a goal counts as set as suggested
+# (see goal_tolerance): percentage points, and the share of other values.
+TOLERANCE_PCT_POINTS = 5.0
+TOLERANCE_SHARE = 0.1
 # Field of ControlSettings per number key.
 NUMBER_ATTRIBUTES = {description.key: description.attribute for description in SETTING_NUMBERS}
+NUMBER_UNITS = {description.key: description.native_unit_of_measurement for description in SETTING_NUMBERS}
 
 
 @dataclass(frozen=True)
@@ -143,6 +148,8 @@ class Suggestion:
     device_id: str | None = None
     # Field of ControlSettings the simulation knows (the panel offers it there).
     field: str | None = None
+    # A number this close to ``value`` counts as set as suggested (see goal_tolerance).
+    tolerance: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -653,13 +660,41 @@ def _goal_battery_values(ctx: Context, battery: BatteryFacts) -> list[tuple[str,
     return []
 
 
+def goal_tolerance(key: str, value: bool | float, floor: float | None = None) -> float:
+    """How far a number may be from the value of a goal and still count as set
+    as suggested.
+
+    The values of a goal are a direction, not a measurement: without this the
+    assistant asked to correct every value set a little differently on
+    purpose. What a rule derives from the plant or from an observation (the
+    device's minimum state of charge, a feed-in limit, a buffer that was too
+    small) has none. ``floor``: the lowest value that still counts (the
+    device's minimum below the suggested minimum state of charge).
+    """
+    if isinstance(value, bool):
+        return 0.0
+    percent = key.endswith("_soc") or NUMBER_UNITS.get(key) == PERCENTAGE
+    tolerance = TOLERANCE_PCT_POINTS if percent else abs(value) * TOLERANCE_SHARE
+    if floor is not None:
+        tolerance = min(tolerance, max(0.0, value - floor))
+    return tolerance
+
+
 def _goal_rules(ctx: Context) -> list[Suggestion]:
     if ctx.goal not in GOALS:
         return []
     source = Source("goal", "goal", {"goal": ctx.goal})
-    result = [Suggestion(key, value, [source]) for key, value in _goal_values(ctx)]
+    result = [
+        Suggestion(key, value, [source], tolerance=goal_tolerance(key, value)) for key, value in _goal_values(ctx)
+    ]
     result.extend(
-        Suggestion(key, value, [source], device_id=battery.device_id)
+        Suggestion(
+            key,
+            value,
+            [source],
+            device_id=battery.device_id,
+            tolerance=goal_tolerance(key, value, battery.device_min_soc_pct if key == "min_soc" else None),
+        )
         for battery in ctx.batteries
         for key, value in _goal_battery_values(ctx, battery)
     )

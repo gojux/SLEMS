@@ -175,6 +175,7 @@ const STRINGS = {
     assistantSimulateAll: "Show all suggestions in the simulation ({n})",
     assistantOpen: "{n} suggestions or notes in this section",
     assistantMatches: "Matches the suggestion",
+    assistantNear: "Close to the suggestion ({value})",
     assistantMonth: "last month",
     assistantMonths: "last {n} months",
     assistantLimits: "Limits of the plant",
@@ -1170,6 +1171,7 @@ const STRINGS = {
     assistantSimulateAll: "Alle Vorschläge im Simulator zeigen ({n})",
     assistantOpen: "{n} Vorschläge oder Hinweise in diesem Bereich",
     assistantMatches: "Passt zum Vorschlag",
+    assistantNear: "Nahe am Vorschlag ({value})",
     assistantMonth: "letzter Monat",
     assistantMonths: "letzte {n} Monate",
     assistantLimits: "Grenzen der Anlage",
@@ -7549,9 +7551,14 @@ class SlemsPanel extends HTMLElement {
     if (stateObj.entity_id.startsWith("switch.")) return (stateObj.state === "on") === suggestion.value;
     if (typeof suggestion.value === "number") {
       const value = parseFloat(stateObj.state);
-      return Number.isFinite(value) && Math.abs(value - suggestion.value) < 1e-6;
+      // Close to the value of a goal counts as set as suggested (tolerance from assistant.py).
+      return Number.isFinite(value) && Math.abs(value - suggestion.value) <= (suggestion.tolerance || 0) + 1e-6;
     }
     return String(stateObj.state) === String(suggestion.value);
+  }
+
+  _suggestionExact(stateObj, suggestion) {
+    return typeof suggestion.value !== "number" || Math.abs(parseFloat(stateObj.state) - suggestion.value) < 1e-6;
   }
 
   /** Settings field -> value of the suggestions the simulation knows that differ from the setting. */
@@ -7608,11 +7615,17 @@ class SlemsPanel extends HTMLElement {
       const text = warnings.map((source) => this._sourceText(source)).join(" · ");
       return `<span class="setting-suggest warn"><ha-icon icon="mdi:alert-outline"></ha-icon>${escapeHtml(text)}</span>`;
     }
+    const language = this._hass?.locale?.language || "en";
     if (this._suggestionMatches(stateObj, suggestion)) {
-      const tip = `${t.assistantMatches}: ${sources}`;
+      const near = this._suggestionExact(stateObj, suggestion)
+        ? t.assistantMatches
+        : t.assistantNear.replace(
+            "{value}",
+            `${new Intl.NumberFormat(language, { maximumFractionDigits: 2 }).format(suggestion.value)} ${stateObj.attributes.unit_of_measurement || ""}`.trim(),
+          );
+      const tip = `${near}: ${sources}`;
       return `<span class="setting-suggest ok" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}"><ha-icon icon="mdi:check"></ha-icon></span>`;
     }
-    const language = this._hass?.locale?.language || "en";
     const value =
       typeof suggestion.value === "boolean"
         ? suggestion.value

@@ -323,7 +323,9 @@ rules, the tariff and what was observed in the recorded months, or with a goal
 (**Self-consumption**, **Save costs**, **Grid friendly**, **Battery first**,
 **Battery care**) that sets its own values on top. Each suggestion names its
 source (basic rule, tariff, goal, observation). A check mark beside a setting
-means it matches the suggestion; otherwise **Apply** sets the value and **Show
+means it matches the suggestion; a number close to the value of a goal counts
+as well (within 5 percentage points, other values within a tenth), so a value
+you set a little differently on purpose brings no suggestion. Otherwise **Apply** sets the value and **Show
 in the simulation** tries it without changing anything; **Show all suggestions
 in the simulation** tries them together. Notes name what no setting changes, e.g.
 batteries too small for the PV surplus (**Limits of the plant**, with the
