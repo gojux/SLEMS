@@ -593,7 +593,11 @@ does not use it yet.
   charge power of the batteries, and the surplus that daily targets of
   consumers are expected to take that day must fit besides it. With price
   aware control it leaves the energy the price plan still needs for
-  expensive hours (e.g. the next evening after a dull day). Requires the
+  expensive hours (e.g. the next evening after a dull day), also before PV
+  takes over: what the plan counts on for an expensive morning is not fed in
+  and charged from the grid again later in the night. With a feed-in credit
+  that follows the market price the settings assistant suggests turning the
+  night discharge off: it feeds in evenly, whatever the hour pays. Requires the
   consumption forecast.
 - **Surplus averaging window** (0–300 s, default 5 s, 0 = off) – what the
   house and the PV do without the batteries is averaged; the less favourable

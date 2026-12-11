@@ -12,7 +12,11 @@ from the surplus must fit besides the refill.
 
 With the price aware control the target is at least the stored energy the
 price plan keeps when PV takes over (``keep``, e.g. for expensive hours after
-a dull day); the feed-in cap goes first. With the feed-in cap the target is
+a dull day); the feed-in cap goes first. Before that only the energy the
+price plan does not need any more is discharged (``keep`` now): the plan does
+not know the night discharge, and energy it counts on for expensive hours
+in the morning would be fed in and charged from the grid again later in the
+night. With the feed-in cap the target is
 lowered so that the batteries have the free space the cap needs when PV
 takes over (``max_target``).
 
@@ -154,7 +158,10 @@ def plan_night_discharge(
 
     stored = soc_pct / 100 * capacity_wh
     hours = (crossover - now).total_seconds() / 3600
-    power = max(0.0, stored - target) * discharge_efficiency / hours if hours > 0 else 0.0
+    # What the price plan still uses before PV takes over stays as well.
+    kept_now = keep(now) if keep is not None else None
+    spare = stored - (target if kept_now is None else max(target, min(full, kept_now)))
+    power = max(0.0, spare) * discharge_efficiency / hours if hours > 0 else 0.0
     return NightDischargePlan(
         target_wh=target,
         target_soc_pct=target / capacity_wh * 100 if capacity_wh else 0.0,

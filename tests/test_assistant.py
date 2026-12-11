@@ -231,6 +231,20 @@ def test_goal_costs_follows_the_tariff() -> None:
     assert result[("peak_shaving", None)].value is True
 
 
+def test_no_night_discharge_with_price_control_and_a_credit_by_market_price() -> None:
+    dynamic = TariffFacts(has_tariff=True, needs_market=True, export_market=True)
+    # The goal grid friendly wants the night discharge; the tariff goes first.
+    result = by_key(context(goal="grid", tariff=dynamic, settings=ControlSettings(price_control=True)))
+    assert result[("night_discharge", None)].value is False
+    assert [s.code for s in result[("night_discharge", None)].sources] == ["export_market_night"]
+    # Without the price aware control nothing picks the hours: the goal decides.
+    assert by_key(context(goal="grid", tariff=dynamic))[("night_discharge", None)].value is True
+    # A fixed credit: no rule.
+    fixed = TariffFacts(has_tariff=True, needs_market=True, import_market=True)
+    result = by_key(context(goal="grid", tariff=fixed, settings=ControlSettings(price_control=True)))
+    assert result[("night_discharge", None)].value is True
+
+
 def test_no_feed_in_from_the_batteries_without_export() -> None:
     dynamic = TariffFacts(has_tariff=True, needs_market=True, import_market=True, export_market=True)
     no_export = ControlSettings(discharge_max_grid_export_w=0)

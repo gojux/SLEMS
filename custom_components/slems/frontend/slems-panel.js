@@ -226,6 +226,8 @@ const STRINGS = {
       country: "Country: {country}",
       import_fixed: "Tariff: fixed import price",
       export_fixed: "Tariff: feed-in credit not by market price",
+      export_market_night:
+        "Tariff: feed-in credit by market price, which the night discharge does not look at; the price aware control picks the hours",
       power_price: "Tariff: power price",
       negative_zero: "Tariff: no credit at negative prices",
       price_backtest: "Observed ({months}): saves about {saving}/month",
@@ -1222,6 +1224,8 @@ const STRINGS = {
       country: "Land: {country}",
       import_fixed: "Tarif: fester Bezugspreis",
       export_fixed: "Tarif: Einspeisung nicht nach Börsenpreis",
+      export_market_night:
+        "Tarif: Einspeisung nach Börsenpreis, den die Nachtentladung nicht beachtet; die preisbewusste Steuerung wählt die Stunden",
       power_price: "Tarif: Leistungspreis",
       negative_zero: "Tarif: keine Vergütung bei negativen Preisen",
       price_backtest: "Beobachtung ({months}): spart ca. {saving}/Monat",

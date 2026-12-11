@@ -557,6 +557,10 @@ def _tariff_rules(ctx: Context) -> list[Suggestion]:
         result.append(Suggestion("grid_charge", False, [Source("tariff", "import_fixed")]))
     if not tariff.export_market:
         result.append(Suggestion("battery_export", False, [Source("tariff", "export_fixed")]))
+    elif ctx.settings.price_control or ctx.goal == "costs":
+        # The night discharge feeds in evenly, whatever the hour pays; the
+        # price aware control picks the hours.
+        result.append(Suggestion("night_discharge", False, [Source("tariff", "export_market_night")]))
     if tariff.power_priced:
         result.append(Suggestion("peak_shaving_mode", "economic", [Source("tariff", "power_price")]))
     # A preference, not a limit: the goal battery first wants the batteries full early.

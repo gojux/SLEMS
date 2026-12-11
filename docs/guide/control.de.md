@@ -631,7 +631,12 @@ Regelung verwendet sie noch nicht.
   Verbrauchern an dem Tag voraussichtlich nehmen, muss daneben Platz haben.
   Mit preisbewusster Steuerung lässt sie die Energie in den Batterien, die
   der Preisplan noch für teure Stunden braucht (z. B. den nächsten Abend
-  nach einem trüben Tag). Benötigt die Verbrauchsprognose.
+  nach einem trüben Tag), auch bevor die PV übernimmt: Womit der Plan für
+  einen teuren Morgen rechnet, wird nicht eingespeist und später in der Nacht
+  wieder aus dem Netz geladen. Folgt die Einspeisevergütung dem Börsenpreis,
+  schlägt der Einstellungsassistent vor, die Nachtentladung auszuschalten:
+  Sie speist gleichmäßig ein, egal was die Stunde bringt. Benötigt die
+  Verbrauchsprognose.
 - **Mittelungsfenster Überschuss** (0–300 s, Standard 5 s, 0 = aus): Gemittelt
   wird, was Haus und PV ohne die Batterien tun; es gilt der ungünstigere Wert
   aus Mittelwert und aktuellem Wert, damit die Regelung bei schwankender PV

@@ -145,6 +145,26 @@ def test_target_not_below_what_the_price_plan_keeps() -> None:
     assert plan(soc=80, pv_per_hour=2400, keep=lambda _moment: 1000.0).target_wh == pytest.approx(2400)
 
 
+def test_only_what_the_price_plan_does_not_need_before_pv_takes_over() -> None:
+    """The plan keeps energy for expensive hours in the morning, used up when
+    PV takes over: the target stays, but that energy is not fed in before."""
+    crossover = _day(1).replace(hour=8)
+    free = plan(soc=80, pv_per_hour=2400)
+    assert free.power_w > 0
+
+    def kept(wh: float):
+        return lambda moment: None if moment >= crossover else wh
+
+    # 8 kWh stored, the plan still uses 6 kWh of them: 2 kWh instead of 5.6 kWh to feed in.
+    limited = plan(soc=80, pv_per_hour=2400, keep=kept(6000.0))
+    assert limited.target_wh == free.target_wh
+    assert limited.power_w == pytest.approx(free.power_w * 2000 / 5600)
+    # The plan uses all of it: nothing beyond the house.
+    assert plan(soc=80, pv_per_hour=2400, keep=kept(9000.0)).power_w == 0
+    # It needs less than the target anyway: as without it.
+    assert plan(soc=80, pv_per_hour=2400, keep=kept(1000.0)).power_w == pytest.approx(free.power_w)
+
+
 def test_refill_of_a_battery_with_own_pv_only_from_its_modules() -> None:
     from custom_components.slems.soc_projection import OwnPvBattery, own_charge_limit
 
