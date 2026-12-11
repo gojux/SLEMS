@@ -185,6 +185,7 @@ def runtime(battery_id: str, soc_pct: float) -> tuple[SimpleNamespace, SimpleNam
         efficiency=SimpleNamespace(one_way=1.0),
         power_limits=SimpleNamespace(charge_w=2500.0, discharge_w=2500.0, min_charge_w=0.0),
         loss_curve=SimpleNamespace(model=lambda default: default),
+        delivery=SimpleNamespace(bms_stop_soc=None),
     )
     return battery, SimpleNamespace(soc_pct=soc_pct)
 

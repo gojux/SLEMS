@@ -7165,6 +7165,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     below_min_soc=telemetry.soc_pct < battery.limits.min_soc_pct,
                     base_pct=target.base_pct if (target := targets.get(battery.subentry_id)) else None,
                     target_pct=target.target_pct if target else None,
+                    bms_stopped=battery.delivery.bms_stop_soc is not None,
                     leaving_fraction=(
                         None
                         if battery.plannable

@@ -645,7 +645,11 @@ ihren Sockel und ihr Ziel erreicht haben (siehe
 maximalen Ladezustand einmal überschreiten, danach gilt die Grenze wieder.
 Wird sie mangels PV nicht voll, bleibt sie an den nächsten Tagen zuerst dran.
 Beim Entladen läuft sie zuletzt, solange die anderen die Leistung liefern
-können; so startet sie am nächsten Tag höher.
+können; so startet sie am nächsten Tag höher. Die anderen zählen dabei nur mit
+dem, was sie abgeben dürfen: nicht eine Batterie an oder unter ihrem Anteil an
+der Schwelle des Spitzenabfangs und nicht eine, die ihr BMS gestoppt hat. Sonst
+würden sie für sie leer laufen, und die Leistung für eine Spitze läge in einer
+einzigen Batterie.
 Ist sie voll, ruht sie 90 Sekunden, damit das Zell-Delta am oberen Ladeende
 gemessen wird. Ihre Karte zeigt solange **Vollladung fällig**; nach 14 Tagen
 ohne Vollladung nennt die Übersicht die Batterie.
@@ -682,7 +686,12 @@ Jede steuerbare Batterie hat diese Einstellungen (Dashboard: **Einstellungen**):
   liefert sie auch damit nichts, sperrt SLEMS ihr Entladen. Beides (Grund
   `bms` bei **Erlaubte Entladeleistung**) gilt, bis sie geladen wurde oder
   ihr Ladezustand um 2 % gestiegen ist; die anderen Batterien und das Netz
-  übernehmen.
+  übernehmen. Eine so begrenzte Batterie bekommt nur, was die anderen nicht
+  liefern können. Sie wird schon 5 Sekunden nach einem Befehl beurteilt, ihre
+  verweigerten Abfragen zählen auch mit anderen dazwischen, und erst drei
+  liefernde Abfragen in Folge beginnen die Zählung neu: eine leere Batterie
+  meldet mitunter für ein, zwei Sekunden Leistung, die am Netzzähler nie
+  ankommt.
 
   Oben beendet das BMS die Ladung, sobald eine Zelle voll ist; bei ungleich
   geladenen Zellen kann das deutlich unter 100 % sein (manche Firmware behält

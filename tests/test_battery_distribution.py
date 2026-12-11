@@ -356,3 +356,53 @@ def test_a_battery_at_its_target_only_helps_out_above_the_peak_threshold() -> No
     assert power == {"a": pytest.approx(-1500), "b": 0, "c": 0}
     # Charging is not affected.
     assert sum(spared(600, units).values()) == pytest.approx(600)
+
+
+def test_full_charge_battery_is_not_spared_for_batteries_at_their_target() -> None:
+    """The evening of 2026-12-11: the battery due for its full charge at 48 %,
+    the two others at their targets of 24 %. They covered the house alone and
+    ran empty, the energy for a peak was left in one battery."""
+    from dataclasses import replace
+
+    def staged(battery_id: str, soc: float) -> BatteryUnit:
+        return replace(unit(battery_id, soc), base_pct=20.0, target_pct=24.0)
+
+    def powers(total: float, units: list[BatteryUnit], spare_reserve: bool = True) -> dict[str, float]:
+        distributor = BatteryDistributor()
+        result = None
+        for t in range(0, 300, 5):
+            result = distributor.distribute(
+                total, units, SETTINGS, float(t), full_charge="a", spare_reserve=spare_reserve
+            )
+        return result.power_w
+
+    units = [staged("a", 48), staged("b", 24), staged("c", 23.5)]
+    assert powers(-1500, units) == {"a": pytest.approx(-1500), "b": 0, "c": 0}
+    # More than it delivers: the others help with the rest.
+    power = powers(-3200, units)
+    assert power["a"] == pytest.approx(-2500)
+    assert power["b"] + power["c"] == pytest.approx(-700)
+    # One of the others above its target: that one alone, the one due is spared.
+    power = powers(-1500, [staged("a", 48), staged("b", 40), staged("c", 23.5)])
+    assert power == {"a": 0, "b": pytest.approx(-1500), "c": 0}
+    # No energy kept for peaks: spared as before.
+    power = powers(-1500, units, spare_reserve=False)
+    assert power["a"] == 0 and power["b"] + power["c"] == pytest.approx(-1500)
+
+
+def test_full_charge_battery_is_not_spared_for_batteries_the_bms_stopped() -> None:
+    """Empty batteries limited after a first BMS stop do not deliver: counted
+    on, they got the power, and the battery due for its full charge only
+    jumped in for seconds whenever the total rose above what they may give."""
+    from dataclasses import replace
+
+    def stopped(battery_id: str, limit_w: float) -> BatteryUnit:
+        return replace(unit(battery_id, 12.9), max_discharge_w=limit_w, bms_stopped=True)
+
+    units = [unit("a", 48), stopped("b", 835), stopped("c", 1074)]
+    for total in (-1500, -1900, -2300):
+        result = settle(BatteryDistributor(), total, units, full_charge="a")
+        assert result.power_w["a"] == pytest.approx(total)
+    # One of the others delivers: the one due is spared.
+    result = settle(BatteryDistributor(), -1500, [unit("a", 48), unit("b", 30), stopped("c", 1074)], full_charge="a")
+    assert result.power_w["a"] == 0 and result.power_w["b"] == pytest.approx(-1500)

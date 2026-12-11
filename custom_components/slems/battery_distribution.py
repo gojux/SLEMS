@@ -44,13 +44,19 @@ A battery due for its regular full charge (see full_charge) gets the charge
 power first once the others reached their minimum, base and target; the
 others share the rest as above. When discharging it is spared while the
 others can deliver the power, so what it got towards its full charge stays.
+The others count for that only with what they may give: not a battery at or
+below its target while energy is kept for peaks (see below), and not one its
+BMS stopped. Otherwise the others would run empty for it, and with them the
+power for a peak.
 
 Energy kept for peaks: while the batteries cover the house with what they
 hold above the threshold of peak shaving (``spare_reserve``), a battery at
 or below its own target (its part of that threshold, see charge_targets)
 delivers only what the batteries above theirs cannot: sharing for the lower
 loss would take it further below, and then it has less for a peak. Among
-the batteries above their target the split is as above.
+the batteries above their target the split is as above. A battery its BMS
+stopped (see delivery_monitor) is treated the same way at any time: what it
+still delivers is not certain, so it gets only what the others cannot deliver.
 """
 
 from __future__ import annotations
@@ -108,6 +114,9 @@ class BatteryUnit:
     # target; None: by the state of charge only.
     base_pct: float | None = None
     target_pct: float | None = None
+    # Its BMS stopped the discharge at this state of charge (see
+    # delivery_monitor): what it still delivers is not certain.
+    bms_stopped: bool = False
 
     @property
     def leaving(self) -> bool:
@@ -236,7 +245,13 @@ class BatteryDistributor:
             return result
         if unit is not None and total_w < 0:
             # Discharged last: the energy charged towards its full charge stays.
-            others = [u for u in units if u is not unit and u.can(False) and not u.leaving]
+            # Not at the cost of what the others keep for peaks, and not
+            # counting on a battery its BMS stopped.
+            others = [
+                u
+                for u in units
+                if u is not unit and u.can(False) and not u.leaving and not _held_back(u, spare_reserve)
+            ]
             if others and sum(u.max_discharge_w for u in others) >= -total_w:
                 result = self._discharge(
                     total_w, [u for u in units if u is not unit], settings, now, elapsed, spare_reserve
@@ -257,11 +272,12 @@ class BatteryDistributor:
         spare_reserve: bool,
     ) -> Distribution:
         """Discharge; with ``spare_reserve`` the batteries above their target
-        first, those at or below it only with what is left."""
+        first, those at or below it only with what is left. So does a battery
+        its BMS stopped, with or without ``spare_reserve``."""
         able = [u for u in units if u.can(False) and not u.leaving]
-        kept = [u for u in able if _at_target(u)]
-        above = [u for u in able if not _at_target(u)]
-        if not spare_reserve or not kept or not above:
+        kept = [u for u in able if _held_back(u, spare_reserve)]
+        above = [u for u in able if not _held_back(u, spare_reserve)]
+        if not kept or not above:
             return self._distribute(total_w, units, settings, now, elapsed)
         kept_ids = {u.battery_id for u in kept}
         capacity = sum(u.max_discharge_w for u in above)
@@ -518,6 +534,12 @@ def _shift_to_fast(
 def _at_target(unit: BatteryUnit) -> bool:
     """At or below its target: what it holds is kept for peaks (see charge_targets)."""
     return unit.target_pct is not None and unit.soc_pct <= unit.target_pct
+
+
+def _held_back(unit: BatteryUnit, spare_reserve: bool) -> bool:
+    """Discharged only with what the other batteries cannot deliver: stopped by
+    its BMS, or at its target while energy is kept for peaks."""
+    return unit.bms_stopped or (spare_reserve and _at_target(unit))
 
 
 def _stage(unit: BatteryUnit) -> tuple[int, float]:

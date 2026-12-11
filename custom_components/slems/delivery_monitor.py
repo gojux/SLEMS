@@ -28,7 +28,13 @@ operating mode active:
   ``BMS_RETRY_MIN_W``); a stop at that power, or a command too small to
   lower, blocks it. Both last until it charged or its SoC rose by
   ``BMS_STOP_RELEASE_PCT`` above the SoC at the first stop. Without them the
-  battery would stay planned with power it does not deliver. A stop is kept
+  battery would stay planned with power it does not deliver. A battery
+  limited that way is judged ``BMS_RETRY_GRACE_S`` after a command already
+  (a start takes about 3 s), its refused polls count also with others in
+  between, and only ``FAIL_THRESHOLD`` delivering polls in a row start the
+  count again: with commands of a few seconds (another battery taking over
+  and handing back) it was never judged, and an empty battery may report
+  for a second or two power that never reaches the grid meter. A stop is kept
   over a restart within ``BMS_STOP_KEEP_S`` (an update), so the empty
   batteries are not tried one after the other again.
 * After ``FAIL_THRESHOLD`` consecutive failures the first time a wake attempt
@@ -63,6 +69,8 @@ BMS_STOP_RELEASE_PCT = 2.0
 BMS_STOP_KEEP_S = 3600.0
 BMS_RETRY_RATIO = 0.5
 BMS_RETRY_MIN_W = 300.0
+# A battery limited after a first BMS stop is judged this long after a command (s).
+BMS_RETRY_GRACE_S = 5.0
 COMM_FAILURE_SPACING_S = 5.0
 
 
@@ -91,6 +99,8 @@ class DeliveryMonitor:
         self.bms_limit_w: float | None = None
         self._bms_limited_at = 0.0
         self._stop_count = 0
+        # Delivering polls in a row of a battery limited after a first stop.
+        self._retry_delivered = 0
         # SoC (%) at which the BMS ended the charge at the top; None while not
         # full by the BMS. Refused and accepted charging polls in a row before.
         self.bms_full_soc: float | None = None
@@ -115,6 +125,7 @@ class DeliveryMonitor:
         self.reason = None
         self._wake_used = False
         self._stop_count = 0
+        self._retry_delivered = 0
 
     @property
     def bms_full(self) -> bool:
@@ -180,6 +191,8 @@ class DeliveryMonitor:
         _LOGGER.info("Battery %s: discharging allowed again after the BMS stop", self._name)
         self.bms_stop_soc = None
         self.bms_limit_w = None
+        self._stop_count = 0
+        self._retry_delivered = 0
         return True
 
     def observe(
@@ -195,10 +208,17 @@ class DeliveryMonitor:
         if self.excluded(now) or delivered_w is None:
             return Action.NONE
         charging = commanded_w > 0
-        if abs(commanded_w) < MIN_JUDGED_W or now - direction_since < ENGAGE_GRACE_S:
+        # Limited after a first BMS stop and trying again.
+        retrying = not charging and bool(self.bms_limit_w)
+        grace = BMS_RETRY_GRACE_S if retrying else ENGAGE_GRACE_S
+        if abs(commanded_w) < MIN_JUDGED_W or now - direction_since < grace:
             return Action.NONE
         delivered = delivered_w if charging else -delivered_w
         if delivered >= DELIVERY_RATIO * abs(commanded_w):
+            if retrying:
+                self._retry_delivered += 1
+                if self._retry_delivered < FAIL_THRESHOLD:
+                    return Action.NONE
             self.clear()
             if charging:
                 self._accepted_top += 1
@@ -229,6 +249,7 @@ class DeliveryMonitor:
             # battery must not stay planned with power it does not deliver.
             self.fail_count = 0
             self.reason = None
+            self._retry_delivered = 0
             if self.bms_limit_w and now - self._bms_limited_at < ENGAGE_GRACE_S:
                 return Action.NONE  # the lower power is just taking effect
             self._stop_count += 1

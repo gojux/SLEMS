@@ -61,10 +61,11 @@ def test_bms_discharge_stop_retries_lower_then_blocks_without_failure() -> None:
     assert monitor.bms_limit_w == 1250 and monitor.bms_stop_soc == 12.4
     assert monitor.fail_count == 0 and not monitor.excluded(100)
     # The lower power gets time to take effect.
-    for t in range(55, 55 + int(ENGAGE_GRACE_S), 5):
+    for t in range(55, 50 + int(ENGAGE_GRACE_S), 5):
         assert monitor.observe(t, -1250, 0, 0, 12.2) is Action.NONE
     # It delivers: the lower limit stays.
-    monitor.observe(90, -1250, 0, -1200, 12.2)
+    for i in range(FAIL_THRESHOLD):
+        monitor.observe(80 + 5 * i, -1250, 0, -1200, 12.2)
     assert monitor.bms_limit_w == 1250
     actions = [monitor.observe(95 + 5 * i, -1250, 0, 0, 12.0) for i in range(FAIL_THRESHOLD)]
     assert actions[-1] is Action.BMS_STOP
@@ -89,6 +90,42 @@ def test_bms_stop_needs_consecutive_polls() -> None:
     monitor.observe(45, -2500, 0, -2400, 12.4)  # delivers again
     monitor.observe(50, -2500, 0, 0, 12.4)
     assert monitor.bms_limit_w is None
+
+
+def test_bms_stop_blocks_a_limited_battery_despite_short_commands() -> None:
+    """The evening of 2026-12-11: two empty batteries limited after their first
+    stop got commands of a few seconds for a quarter of an hour, reported
+    power for a second or two now and then, and were never blocked."""
+    monitor = DeliveryMonitor("test")
+    for i in range(FAIL_THRESHOLD):
+        monitor.observe(40 + 5 * i, -1670, 0, 0, 12.9)
+    assert monitor.bms_limit_w == 835
+    # The lower power gets its time; then commands of 6 s each, 10 s apart.
+    start = 60 + ENGAGE_GRACE_S
+    assert monitor.observe(start + 4, -835, start, 0, 12.9) is Action.NONE  # still starting
+    assert monitor.observe(start + 6, -835, start, 0, 12.9) is Action.NONE
+    assert monitor.observe(start + 16, -835, start + 10, -700, 12.9) is Action.NONE  # reported, not delivered
+    assert monitor.observe(start + 26, -835, start + 20, 0, 12.9) is Action.NONE
+    assert monitor.bms_limit_w == 835
+    assert monitor.observe(start + 36, -835, start + 30, 0, 12.8) is Action.BMS_STOP
+    assert monitor.bms_limit_w == 0 and monitor.bms_stop_soc == 12.9
+    assert monitor.fail_count == 0 and not monitor.excluded(start + 40)
+
+
+def test_a_limited_battery_that_delivers_starts_the_count_again() -> None:
+    monitor = DeliveryMonitor("test")
+    for i in range(FAIL_THRESHOLD):
+        monitor.observe(40 + 5 * i, -1670, 0, 0, 12.9)
+    start = 60 + ENGAGE_GRACE_S
+    for i in range(FAIL_THRESHOLD - 1):
+        monitor.observe(start + 6 * i, -835, 0, 0, 12.9)
+    for i in range(FAIL_THRESHOLD):
+        monitor.observe(start + 20 + 6 * i, -835, 0, -800, 12.8)
+    for i in range(FAIL_THRESHOLD - 1):
+        assert monitor.observe(start + 40 + 6 * i, -835, 0, 0, 12.7) is Action.NONE
+    assert monitor.bms_limit_w == 835
+    assert monitor.observe(start + 60, -835, 0, 0, 12.7) is Action.BMS_STOP
+    assert monitor.bms_limit_w == 0
 
 
 def test_bms_stop_ends_after_charging_or_rising_soc() -> None:

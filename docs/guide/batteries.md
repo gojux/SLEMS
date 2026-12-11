@@ -611,7 +611,10 @@ other batteries once those reached their minimum, base and target (see
 exceed its maximum SoC once; afterwards the limit applies again. If it does
 not get full for lack of PV, it stays first the next days. When discharging
 it runs last, while the others can deliver the power, so it starts the next
-day higher.
+day higher. The others count for that only with what they may give: not a
+battery at or below its part of the threshold of peak shaving, and not one
+its BMS stopped. Otherwise they would run empty for it, and the power for a
+peak would be left in one battery.
 Once full it rests 90 seconds, so the cell delta at the top is measured. Its
 card shows **full charge due** meanwhile; after 14 days without a full charge
 the overview names the battery.
@@ -646,7 +649,11 @@ Every controllable battery has these settings (dashboard: **Settings**):
   stops later under a lower load; if it delivers nothing at that power
   either, SLEMS blocks its discharging. Both (reason `bms` at **Allowed
   discharge power**) last until it was charged or its SoC rose by 2 %; the
-  other batteries and the grid take over.
+  other batteries and the grid take over. A battery limited that way gets
+  only what the others cannot deliver. It is judged 5 seconds after a command
+  already, its refused polls count also with others in between, and only
+  three delivering polls in a row start the count again: an empty battery may
+  report power for a second or two that never reaches the grid meter.
 
   At the top the BMS ends the charge as soon as one cell is full; with unequal
   cells that can be well below 100 % (some firmware keeps the SoC then, e.g.
