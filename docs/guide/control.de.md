@@ -344,9 +344,9 @@ mit Leistungspreis der zweitschlechteste Tag (eine einzige verfehlte
 Viertelstunde kostet den ganzen Monat); die Schwelle hält dann die Energie
 sogar für den schlechtesten Tag (den einzelnen Tag mit der meisten Energie
 über der Grenze) und zusätzlich ein Polster für eine Spitze,
-die es in den letzten Tagen nicht gab: eine Viertelstunde (das Intervall, das
-der Tarif misst) mit der vollen Entladeleistung der Batterien, z. B. 1,9 kWh
-bei 7,5 kW. Im Modus **Wirtschaftlich** hält es jede Grenze, es ändert also
+die es in den letzten Tagen nicht gab: zwei Drittel des Intervalls, das der
+Tarif misst (10 Minuten einer Viertelstunde), mit der vollen Entladeleistung
+der Batterien, z. B. 1,25 kWh bei 7,5 kW. Im Modus **Wirtschaftlich** hält es jede Grenze, es ändert also
 nicht, welche Grenze gewinnt; bei **Automatische Grenze** geht es von der
 nutzbaren Energie ab. Die Energie muss bis zum Nachladen
 reichen: bis der prognostizierte PV-Überschuss die Batterien vom minimalen

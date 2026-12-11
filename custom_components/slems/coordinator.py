@@ -3821,6 +3821,13 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             )
         ):
             self._schedule_save(BALANCING_SAVE_DELAY_S)
+        if (
+            settings.peak_shaving
+            and month is not None
+            and peak_threshold_pct is not None
+            and self._judge_peak_day(wall_now, peak_limit_w)
+        ):
+            self._schedule_save(BALANCING_SAVE_DELAY_S)
         if self.price_savings.observe(
             wall_now,
             price_plan is not None,
@@ -5886,6 +5893,23 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             if power > 0:
                 runs.append((power, energy, drawn))
         return runs
+
+    def _judge_peak_day(self, wall_now: datetime, limit_w: float) -> bool:
+        """Judges yesterday in the record of peak shaving once its statistics
+        are complete (see peak_history); returns whether it did."""
+        local = dt_util.as_local(wall_now)
+        yesterday = local.date() - timedelta(days=1)
+        if local.hour < 1 or not self.peak_history.needs_judging(yesterday):
+            return False
+        profile = self.forecaster.peak_profile
+        if profile is None:
+            return False
+        energies = profile.day_energies(limit_w)
+        before = [energy for day, energy in energies.items() if day < yesterday]
+        if yesterday not in energies or not before:
+            return False
+        self.peak_history.judge(yesterday, energies[yesterday], max(before), limit_w, len(before))
+        return True
 
     def _threshold_with_due_runs(
         self, threshold_pct: float, battery: BatteryGroup, snapshot: SystemSnapshot

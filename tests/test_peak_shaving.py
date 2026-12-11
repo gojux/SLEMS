@@ -229,6 +229,18 @@ def test_within_a_day_ends_at_the_first_repeated_hour() -> None:
     assert within_a_day([(22, 1.0), (23, 1.0), (22, 1.0)]) == [(22, 1.0), (23, 1.0)]
 
 
+def test_the_energy_above_a_limit_of_each_day() -> None:
+    means = {
+        at(day, hour, minute): 7000.0 if day == 2 and hour in (8, 19) and minute < 30 else 800.0
+        for day in (1, 2)
+        for hour in range(24)
+        for minute in range(0, 60, 5)
+    }
+    energies = PeakProfile.from_means(means).day_energies(6000)
+    # Day 2: two half hours 1 kW above the limit.
+    assert energies == {at(1, 0).date(): 0.0, at(2, 0).date(): pytest.approx(1000.0)}
+
+
 def test_the_running_hour_counts_with_its_part_of_tomorrow() -> None:
     # 18:36: 0.4 of the hour are left, 0.6 of it lie in the day from now on.
     rest = [(hour % 24, 1.0) for hour in range(19, 19 + 23)]
@@ -321,8 +333,8 @@ def test_economic_limit_without_pv_surplus_holds_energy_back() -> None:
 
 
 def test_cushion_for_an_unexpected_peak() -> None:
-    # 7.5 kW for a quarter hour.
-    assert cushion_wh(7500, 900) == pytest.approx(1875)
+    # 7.5 kW for two thirds of a quarter hour.
+    assert cushion_wh(7500, 900) == pytest.approx(1250)
     # On top of the threshold: 1875 Wh in 10 kWh are 18.75 % more.
     hours = [(19, 1.0)]
     plain, _ = auto_threshold(profile_with_peak(), lambda *_: hours, 500, 10, 100, 10000, 1.0, 0.0, 20)

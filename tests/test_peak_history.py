@@ -135,3 +135,18 @@ def test_the_trace_keeps_what_was_decided_first_and_adds_up_powers() -> None:
     assert done["charged_wh"] == pytest.approx(30)
     assert done["soc_pct_min"] == done["soc_pct_max"] == 40.0
     assert cycle(at(3, 2, 30), 0.0, 0.0, {})["first"] == {"charge_w": 0}
+
+
+def test_a_day_is_judged_once_it_is_over() -> None:
+    history = PeakHistory()
+    observe(history, at(5, 12))
+    assert history.needs_judging(at(5, 0).date())
+    # No record, nothing to judge.
+    assert not history.needs_judging(at(4, 0).date())
+    history.judge(at(4, 0).date(), 100.0, 50.0, 4106.0, 9)
+    assert "2026-12-04" not in history.days
+    assert history.summary()[0]["above_wh"] is None
+    history.judge(at(5, 0).date(), 981.4, 2541.2, 4105.9, 9)
+    assert not history.needs_judging(at(5, 0).date())
+    day = PeakHistory.from_dict(history.as_dict()).summary()[0]
+    assert (day["above_wh"], day["expected_wh"], day["judged_limit_w"], day["judged_days"]) == (981, 2541, 4106, 9)

@@ -326,8 +326,9 @@ power. Without a power price the mean of the days counts, with one the second
 worst day (a single missed quarter hour costs the whole month); the threshold
 then keeps the energy even for the worst day (the single day with the most
 energy above the limit), and on top a cushion for a peak
-the last days did not have: one quarter hour (the interval the tariff measures)
-at the full discharge power of the batteries, e.g. 1.9 kWh with 7.5 kW. In
+the last days did not have: two thirds of the interval the tariff measures
+(10 minutes of a quarter hour) at the full discharge power of the batteries,
+e.g. 1.25 kWh with 7.5 kW. In
 **Economic** mode every limit keeps it, so it does not change which limit
 wins; with **Automatic limit** it is taken from the usable energy. The energy
 has to last until the refill: until the forecast PV surplus fills the

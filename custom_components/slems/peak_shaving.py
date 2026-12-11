@@ -44,9 +44,9 @@ limit, not each hour's worst value added up), while the energy used each day
 (the losses of charging it back) comes from the bad day. Without charging
 from the grid a limit must do with what the batteries have and get from the
 PV surplus (``available_pct``). On top the batteries keep a
-cushion for a peak no statistics expect (``cushion_wh``): one measuring
-interval at their full discharge power, with every limit, so it does not
-change which limit is cheapest. The limit is
+cushion for a peak no statistics expect (``cushion_wh``): ``CUSHION_SHARE``
+of a measuring interval at their full discharge power, with every limit, so
+it does not change which limit is cheapest. The limit is
 recalculated with every plan, so it rises by itself when more is used than
 expected.
 
@@ -87,6 +87,12 @@ PEAK_QUANTILE = 0.9
 KEEP_COST_SHARE = 0.02
 # Hours without an expected peak that end a block of peaks (see first_block).
 BLOCK_GAP_H = 2.0
+# Share of a measuring interval at the full discharge power kept as the
+# cushion (see cushion_wh). A whole interval was twice the largest surprise in
+# 17 days of a house (2026-11-24 to 2026-12-10, limits of 3.5 to 6 kW): the
+# day needed at most 0.93 kWh more than the worst of the 5 days before with
+# the reserve, the cushion of a quarter hour at 7.5 kW was 1.9 kWh.
+CUSHION_SHARE = 2 / 3
 # A threshold that fell stays this long (see ThresholdHold).
 THRESHOLD_HOLD = timedelta(hours=6)
 
@@ -181,6 +187,14 @@ class PeakProfile:
         else:
             highest_w = max((self.powers[hour][-1] for hour, _ in hours if self.powers.get(hour)), default=0.0)
         return PeakBlock(tuple(hour for hour, _ in hours), self.energy_in(hours, limit_w), highest_w, day)
+
+    def day_energies(self, limit_w: float) -> dict[date, float]:
+        """Energy (Wh) above ``limit_w`` of each day of the statistics, all hours."""
+        days: dict[date, float] = {}
+        for hour, dates in self.day_dates.items():
+            for day, (values, prefix) in zip(dates, self.day_powers.get(hour, ()), strict=False):
+                days[day] = days.get(day, 0.0) + _above(values, prefix, limit_w)
+        return days
 
     @property
     def is_empty(self) -> bool:
@@ -303,9 +317,9 @@ def day_surplus_wh(
 
 
 def cushion_wh(max_discharge_w: float, interval_s: float) -> float:
-    """Energy (AC Wh) for one unexpected peak: one measuring interval of the
-    power price at the full discharge power of the batteries."""
-    return max(0.0, max_discharge_w) * max(0.0, interval_s) / 3600
+    """Energy (AC Wh) for one unexpected peak: ``CUSHION_SHARE`` of a measuring
+    interval of the power price at the full discharge power of the batteries."""
+    return CUSHION_SHARE * max(0.0, max_discharge_w) * max(0.0, interval_s) / 3600
 
 
 def deficit_hours(

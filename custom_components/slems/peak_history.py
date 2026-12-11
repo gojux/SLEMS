@@ -6,6 +6,12 @@ of all batteries (lowest and highest), the energy charged from the grid for
 peaks and delivered for them, and the peak power of the month at the end of
 the day. The highest quarter hour of a day comes from the recorded quarter
 hours (see grid_quarters) when the record is read.
+
+Once a day is over it is judged (``judge``): the energy of the house
+consumption above the limit on that day, and what the days before it in the
+statistics let expect (the worst of them, at the same limit). The difference
+is the surprise the cushion of the threshold is for (see
+peak_shaving.cushion_wh); over some weeks it shows how large that has to be.
 """
 
 from __future__ import annotations
@@ -67,6 +73,22 @@ class PeakHistory:
         self.prune(dt_util.as_local(moment).date())
         return True
 
+    def needs_judging(self, day: date) -> bool:
+        """Whether ``day`` has a record that was not judged yet."""
+        values = self.days.get(day.isoformat())
+        return values is not None and "above_wh" not in values
+
+    def judge(self, day: date, above_wh: float, expected_wh: float, limit_w: float, days_before: int) -> None:
+        """``day`` is over: the energy above ``limit_w`` on it, the most on one
+        of the ``days_before`` days before it in the statistics."""
+        values = self.days.get(day.isoformat())
+        if values is None:
+            return
+        values["above_wh"] = above_wh
+        values["expected_wh"] = expected_wh
+        values["judged_limit_w"] = limit_w
+        values["judged_days"] = float(days_before)
+
     def prune(self, today: date) -> None:
         oldest = (today - timedelta(days=KEEP_DAYS)).isoformat()
         for day in [day for day in self.days if day < oldest]:
@@ -101,6 +123,12 @@ class PeakHistory:
             row["delivered_wh"] = round(values.get("delivered_wh", 0.0))
             row["month_peak_kw"] = round(values.get("month_peak_kw", 0.0), 2)
             row["observed_h"] = round(values.get("observed_s", 0.0) / 3600, 1)
+            judged = "above_wh" in values
+            # Above the limit on that day, the most on one of the days before, both at this limit.
+            row["above_wh"] = round(values["above_wh"]) if judged else None
+            row["expected_wh"] = round(values.get("expected_wh", 0.0)) if judged else None
+            row["judged_limit_w"] = round(values.get("judged_limit_w", 0.0)) if judged else None
+            row["judged_days"] = round(values.get("judged_days", 0.0)) if judged else None
             highest = highest_quarter(quarters, date.fromisoformat(day)) if quarters is not None else None
             row["highest_quarter_kw"] = None if highest is None else round(highest[0], 2)
             row["highest_quarter_start"] = None if highest is None else highest[1].strftime("%H:%M")

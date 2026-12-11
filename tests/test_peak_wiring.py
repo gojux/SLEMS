@@ -70,8 +70,9 @@ def coordinator(peak_days: tuple[int, ...] = (10,)) -> SlemsCoordinator:
 
 
 def group(soc_pct: float) -> BatteryGroup:
-    """15 kWh, 7.5 kW, minimum 12 %, no losses: the cushion is 1875 Wh (12.5 %)."""
-    return BatteryGroup(soc_pct, 15000, 7500, 7500, 1.0, min_soc_pct=12.0)
+    """15 kWh, charging 7.5 kW, discharging 11.25 kW, minimum 12 %, no losses:
+    the cushion (10 minutes at the discharge power) is 1875 Wh (12.5 %)."""
+    return BatteryGroup(soc_pct, 15000, 7500, 11250, 1.0, min_soc_pct=12.0)
 
 
 def consumption(power_w: float) -> dict[datetime, float]:
