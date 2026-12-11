@@ -22,6 +22,7 @@
   - [Feed in from the batteries](#feed-in-from-the-batteries)
   - [Measured saving](#measured-saving)
 - [Costs in the energy dashboard](#costs-in-the-energy-dashboard)
+  - [Keeping the cost history](#keeping-the-cost-history)
 
 <!-- /toc -->
 
@@ -377,3 +378,33 @@ For the two totals:
 - A monthly market price that is not known yet counts with the mean of the
   month so far. Energy without a market price waits for it for up to two
   days; after that it is left out and shown in the attribute `unpriced_kwh`.
+
+### Keeping the cost history
+
+If the energy dashboard computed the costs itself so far (with a fixed price
+or a price entity), Home Assistant kept them in statistics of its own:
+`sensor.<import counter>_cost` and `sensor.<export counter>_compensation`. The
+totals of SLEMS start at zero, so after the switch the dashboard would show no
+costs for the time before. [HA Merge Sensor
+History](https://github.com/mayerwin/HA-Merge-Sensor-History) carries that
+history over to the SLEMS sensors:
+
+1. Enable **Import costs** and **Feed-in compensation** and choose them in the
+   energy dashboard (**Use an entity tracking the total costs** / **Use an
+   entity tracking the total amount of money received**).
+2. Wait for the next full hour, so each sensor has its first value in the
+   long-term statistics.
+3. Make a full backup of Home Assistant; the tool writes directly into the
+   database.
+4. Merge `sensor.<import counter>_cost` into **Import costs** and
+   `sensor.<export counter>_compensation` into **Feed-in compensation**, with
+   the default options. Look at the preview before you start. If an old
+   entity is not offered, choose **Show deleted/disabled entities**.
+5. Check the result with a statistics graph card of the SLEMS sensor (`stat_types:
+   change`, `period: day`): the days before the switch show the old daily
+   costs, the days after it those of SLEMS, with no jump in between.
+
+The statistics, which the energy dashboard uses, fit together at the switch.
+Only the state history of the SLEMS sensor looks unusual for the days carried
+over: it shows the resets to zero of the old sensor and a small step at the
+switch.

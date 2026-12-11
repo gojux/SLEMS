@@ -22,6 +22,7 @@
   - [Batterien ins Netz entladen](#batterien-ins-netz-entladen)
   - [Gemessene Ersparnis](#gemessene-ersparnis)
 - [Kosten im Energie-Dashboard](#kosten-im-energie-dashboard)
+  - [Kostenhistorie behalten](#kostenhistorie-behalten)
 
 <!-- /toc -->
 
@@ -405,3 +406,36 @@ Für die beiden Summen gilt:
 - Ein noch nicht bekannter Monatsmarktpreis zählt mit dem Mittel des bisherigen
   Monats. Energie ohne Börsenpreis wartet bis zu zwei Tage darauf; danach
   wird sie ausgelassen und im Attribut `unpriced_kwh` angezeigt.
+
+### Kostenhistorie behalten
+
+Hat das Energie-Dashboard die Kosten bisher selbst berechnet (mit einem festen
+Preis oder einer Preis-Entität), hat Home Assistant sie in eigenen Statistiken
+geführt: `sensor.<Bezugszähler>_cost` und
+`sensor.<Einspeisezähler>_compensation`. Die Summen von SLEMS beginnen bei
+null, nach dem Umstieg zeigt das Dashboard für die Zeit davor also keine
+Kosten mehr. [HA Merge Sensor
+History](https://github.com/mayerwin/HA-Merge-Sensor-History) überträgt diese
+Historie auf die SLEMS-Sensoren:
+
+1. **Bezugskosten** und **Einspeisevergütung** aktivieren und im
+   Energie-Dashboard auswählen (**Eine Entität verwenden, die die
+   Gesamtkosten erfasst** / **Eine Entität verwenden, die die Gesamtvergütung
+   erfasst**).
+2. Die nächste volle Stunde abwarten, damit jeder Sensor seinen ersten Wert in
+   der Langzeitstatistik hat.
+3. Ein vollständiges Backup von Home Assistant machen; das Werkzeug schreibt
+   direkt in die Datenbank.
+4. `sensor.<Bezugszähler>_cost` in **Bezugskosten** und
+   `sensor.<Einspeisezähler>_compensation` in **Einspeisevergütung**
+   zusammenführen, mit den vorgegebenen Optionen. Sieh dir vor dem Start die
+   Vorschau an. Wird eine alte Entität nicht angeboten, wähle **Show
+   deleted/disabled entities** aus.
+5. Das Ergebnis mit einer Statistikdiagramm-Karte des SLEMS-Sensors prüfen
+   (`stat_types: change`, `period: day`): Die Tage vor dem Umstieg zeigen die
+   alten Tageskosten, die Tage danach die von SLEMS, ohne Sprung dazwischen.
+
+Die Statistiken, die das Energie-Dashboard verwendet, passen am Umstieg
+zusammen. Nur der Zustandsverlauf des SLEMS-Sensors sieht für die übertragenen
+Tage ungewohnt aus: Er zeigt die Rücksetzungen des alten Sensors auf null und
+eine kleine Stufe am Umstieg.
