@@ -160,9 +160,10 @@ const STRINGS = {
     consumptionActual: "Consumption measured",
     plannedCharge: "Planned charging",
     plannedGridCharge: "Planned charging from the grid",
-    actualCharge: "Charging measured",
-    actualGridCharge: "Charging measured from the grid",
-    actualMixedCharge: "Charging measured from PV and grid",
+    actualCharge: "Charging from PV",
+    actualGridCharge: "Charging from the grid",
+    actualMixedCharge: "Charging from PV and grid",
+    actualChargeTotal: "Charging measured",
     plannedDischarge: "Planned discharging",
     actualDischarge: "Discharging measured",
     exportForecast: "Feed-in forecast",
@@ -1069,9 +1070,10 @@ const STRINGS = {
     consumptionActual: "Verbrauch gemessen",
     plannedCharge: "Geplantes Laden",
     plannedGridCharge: "Geplantes Laden aus dem Netz",
-    actualCharge: "Laden gemessen",
-    actualGridCharge: "Laden gemessen aus dem Netz",
-    actualMixedCharge: "Laden gemessen aus PV und Netz",
+    actualCharge: "Laden aus PV",
+    actualGridCharge: "Laden aus dem Netz",
+    actualMixedCharge: "Laden aus PV und Netz",
+    actualChargeTotal: "Laden gemessen",
     plannedDischarge: "Geplantes Entladen",
     actualDischarge: "Entladen gemessen",
     exportForecast: "Einspeisung (Prognose)",
@@ -4929,7 +4931,7 @@ class SlemsPanel extends HTMLElement {
     const extra = ["importForecast", "importActual", "gridFriendlyLine", "peakLine"].filter(has);
     return `<div class="table-wrap"><table>
       <thead><tr><th>${t.hour}</th><th>${t.pvForecast}</th><th>${t.pvActual}</th><th>${t.consumptionForecast}</th>
-      <th>${t.consumptionActual}</th><th>${t.consumerForecast}</th><th>${t.exportForecast}</th><th>${t.exportActual}</th><th>${t.plannedCharge}</th><th>${t.plannedGridCharge}</th><th>${t.actualCharge}</th><th>${t.plannedDischarge}</th><th>${t.actualDischarge}</th><th>${t.socForecast}</th><th>${t.socActual}</th>
+      <th>${t.consumptionActual}</th><th>${t.consumerForecast}</th><th>${t.exportForecast}</th><th>${t.exportActual}</th><th>${t.plannedCharge}</th><th>${t.plannedGridCharge}</th><th>${t.actualChargeTotal}</th><th>${t.plannedDischarge}</th><th>${t.actualDischarge}</th><th>${t.socForecast}</th><th>${t.socActual}</th>
       ${cap ? `<th>${t.capLine}</th><th>${t.capExcess}</th><th>${t.capCurtailed}</th>` : ""}${extra.map((key) => `<th>${t[key]}</th>`).join("")}</tr></thead>
       <tbody>${rows
         .map(
