@@ -62,10 +62,12 @@ ACTED_S = 60.0
 # Judging a day (``report``).
 # Peak shaving: the highest interval may exceed the limit by this (kW, rounding).
 PEAK_OVER_KW = 0.02
-# From this share of the limit on, or with the batteries this close to their
-# minimum state of charge (%), the day was tight.
-PEAK_TIGHT_SHARE = 0.97
+# The day was tight with the batteries this close to their minimum state of
+# charge (%) while they delivered for peaks, or with this share of the held
+# energy needed. A highest interval at the limit is not tight: the control
+# keeps the import there.
 PEAK_TIGHT_SOC_PCT = 2.0
+PEAK_TIGHT_NEEDED_SHARE = 0.9
 # Held at least this (Wh) and needed less than this share of it: too much.
 PEAK_MUCH_MIN_WH = 500.0
 PEAK_MUCH_SHARE = 0.3
@@ -380,8 +382,13 @@ def _peak(record: Mapping[str, Any], row: Mapping[str, Any] | None, before: Mapp
     rose = before is not None and row["month_peak_kw"] > before["month_peak_kw"] + 0.005
     if highest_kw > limit_kw + PEAK_OVER_KW:
         verdict = "raised" if rose else "over"
-    elif highest_kw >= limit_kw * PEAK_TIGHT_SHARE or (
+    elif (
         min_soc is not None and row["delivered_wh"] > 0 and row["soc_pct_min"] <= min_soc + PEAK_TIGHT_SOC_PCT
+    ) or (
+        held is not None
+        and held >= PEAK_MUCH_MIN_WH
+        and row.get("above_wh") is not None
+        and row["above_wh"] >= held * PEAK_TIGHT_NEEDED_SHARE
     ):
         verdict = "tight"
     elif (
@@ -492,6 +499,10 @@ def _targets(record: Mapping[str, Any]) -> dict | None:
     consumers = record.get("consumers") or {}
     items = []
     for key, target in targets.items():
+        # A target SLEMS could not work on all the time (control switched off,
+        # operating mode) says nothing about the control.
+        if not target.get("controlled", True):
+            continue
         energy = consumers.get(key) or {}
         wh = energy.get("wh", 0.0)
         items.append(
@@ -503,6 +514,8 @@ def _targets(record: Mapping[str, Any]) -> dict | None:
                 "surplus_pct": round(100 * (1 - energy.get("grid_wh", 0.0) / wh)) if wh > 0 else None,
             }
         )
+    if not items:
+        return None
     met = sum(1 for item in items if item["result"] == "met")
     return {"verdict": "good" if met == len(items) else "missed", "met": met, "total": len(items), "items": items}
 

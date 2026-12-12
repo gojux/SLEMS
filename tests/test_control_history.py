@@ -209,7 +209,9 @@ RECORD = {"capacity_wh": 10000.0, "min_soc_pct": 10.0, "full_soc_pct": 100.0, "e
     ("changes", "before", "verdict"),
     [
         ({}, None, "good"),
-        ({"highest_quarter_kw": 4.4}, None, "tight"),
+        # At the limit is where the control keeps the import: not tight.
+        ({"highest_quarter_kw": 4.5}, None, "good"),
+        ({"above_wh": 1900}, None, "tight"),
         ({"soc_pct_min": 11.5}, None, "tight"),
         ({"above_wh": 300}, None, "much"),
         ({"highest_quarter_kw": 4.9, "month_peak_kw": 4.9}, {"month_peak_kw": 4.2}, "raised"),
@@ -241,6 +243,8 @@ def test_the_other_controls_are_judged() -> None:
         "targets": {
             "a": {"name": "Boiler", "result": "missed", "controlled": True},
             "b": {"name": "Wallbox", "result": "met", "controlled": True},
+            # Its control is switched off: not judged.
+            "c": {"name": "Dehumidifier", "result": "missed", "controlled": False},
         },
         "consumers": {"a": {"name": "Boiler", "wh": 3000.0, "grid_wh": 3000.0}, "b": {"name": "W", "wh": 4000.0, "grid_wh": 1000.0}},
         "forecast_load_wh": 20000.0,

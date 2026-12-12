@@ -157,12 +157,12 @@ control; a dash means the control was off or had nothing to do:
 
 | Column | Judgement |
 |---|---|
-| **Peak shaving** | *held*: the highest quarter hour stayed below the limit; *tight*: close to the limit or the batteries nearly at their minimum; *held too much*: far more energy held than needed; *above the limit* / *peak rose*: the limit was exceeded, with the month's peak rising |
+| **Peak shaving** | *held*: the highest quarter hour stayed below the limit; *tight*: the batteries nearly at their minimum or nearly all of the held energy needed; *held too much*: far more energy held than needed; *above the limit* / *peak rose*: the limit was exceeded, with the month's peak rising |
 | **Price aware control** | the measured saving of the runs that ended on that day; a loss in orange (mostly a forecast that was off) |
 | **Feed-in cap** | the saving, with the energy the batteries took above the limit; *above the limit* if energy still went over it |
 | **Grid friendly charging** | *full* with the time, or *not full* with the missing energy; grey if the uncontrolled plant would not have got full either |
 | **Morning reserve** | *fitted*, *too small* (import until the PV took over) or *too large* (energy left in the batteries) |
-| **Daily targets** | reached targets of the consumers, with the share of their energy that did not come from the grid |
+| **Daily targets** | reached targets of the consumers SLEMS controlled the whole time (not with their control switched off), with the share of their energy that did not come from the grid |
 | **PV forecast** | the day's production against the forecast of the morning |
 
 Select a day to read its details below the table: times, energies and the runs

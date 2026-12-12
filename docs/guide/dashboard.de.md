@@ -172,12 +172,12 @@ tun:
 
 | Spalte | Urteil |
 |---|---|
-| **Spitzenabfang** | *gehalten*: die höchste Viertelstunde blieb unter der Grenze; *knapp*: nah an der Grenze oder die Batterien fast am Minimum; *zu viel vorgehalten*: viel mehr Energie vorgehalten als gebraucht; *über der Grenze* / *Spitze gestiegen*: die Grenze wurde überschritten, mit gestiegener Monatsspitze |
+| **Spitzenabfang** | *gehalten*: die höchste Viertelstunde blieb unter der Grenze; *knapp*: die Batterien fast am Minimum oder fast die ganze vorgehaltene Energie gebraucht; *zu viel vorgehalten*: viel mehr Energie vorgehalten als gebraucht; *über der Grenze* / *Spitze gestiegen*: die Grenze wurde überschritten, mit gestiegener Monatsspitze |
 | **Preisbewusste Steuerung** | die gemessene Ersparnis der Läufe, die an dem Tag endeten; ein Verlust in Orange (meist eine Prognose, die danebenlag) |
 | **Einspeisebegrenzung** | die Ersparnis, mit der Energie, die die Batterien über der Grenze aufgenommen haben; *über der Grenze*, wenn trotzdem Energie darüber ging |
 | **Netzdienliches Laden** | *voll* mit der Uhrzeit oder *nicht voll* mit der fehlenden Energie; grau, wenn auch die ungeregelte Anlage nicht voll geworden wäre |
 | **Morgenreserve** | *gepasst*, *zu klein* (Bezug, bis die PV übernommen hat) oder *zu groß* (Energie in den Batterien übrig) |
-| **Tagesziele** | erreichte Ziele der Verbraucher, mit dem Anteil ihrer Energie, der nicht aus dem Netz kam |
+| **Tagesziele** | erreichte Ziele der Verbraucher, die SLEMS die ganze Zeit gesteuert hat (nicht bei ausgeschalteter Steuerung), mit dem Anteil ihrer Energie, der nicht aus dem Netz kam |
 | **Prognose PV** | der Ertrag des Tages gegenüber der Prognose vom Morgen |
 
 Wähle einen Tag aus, um unter der Tabelle seine Einzelheiten zu lesen: Zeiten,
