@@ -5954,8 +5954,15 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             )
             if on
         ]
-        if snapshot.consumption_forecast is not None and dt_util.as_local(wall_now).hour < FORECAST_UNTIL_HOUR:
+        local_now = dt_util.as_local(wall_now)
+        if snapshot.consumption_forecast is not None and local_now.hour < FORECAST_UNTIL_HOUR:
             history.set_forecast(wall_now, snapshot.consumption_forecast.energy_on_day(wall_now.date()))
+        cap = snapshot.feed_in_cap
+        if settings.feed_in_cap and cap is not None and local_now.hour < FORECAST_UNTIL_HOUR:
+            history.set_cap_forecast(
+                wall_now,
+                sum(hour.excess_wh for start, hour in cap.hourly.items() if start.date() == local_now.date()),
+            )
         if history.observe(
             wall_now,
             strategy=allocation.strategy.value if settings.operating_mode is OperatingMode.ACTIVE else None,
@@ -5969,6 +5976,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             grid_w=snapshot.grid_power_w,
             cap_limit_w=settings.feed_in_cap_limit_w if settings.feed_in_cap else None,
             cap_excess_w=allocation.cap_excess_w,
+            cap_charge_w=allocation.cap_charge_w,
             morning_planned=self.morning_gap.planned,
             consumers={
                 subentry_id: (snapshot.consumer_configs[subentry_id].name, state.power_w)

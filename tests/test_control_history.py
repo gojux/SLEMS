@@ -77,16 +77,34 @@ def test_a_pause_counts_no_time_and_is_noted_also_after_a_restart() -> None:
 def test_the_feed_in_cap_counts_what_the_batteries_took_and_what_went_over() -> None:
     history = ControlHistory()
     observe(history, at(2, 12, 0), cap_limit_w=3000.0)
-    observe(history, at(2, 12, 1), cap_limit_w=3000.0, strategy="feed_in_cap", battery_w=1200.0, grid_w=-3600.0)
+    # 1200 W charged, 600 W of them from above the limit; 600 W over it at the meter.
+    observe(
+        history, at(2, 12, 1), cap_limit_w=3000.0, strategy="feed_in_cap", battery_w=1200.0, grid_w=-3600.0,
+        cap_charge_w=600.0,
+    )
     observe(history, at(2, 12, 2), cap_limit_w=3000.0, strategy="shared", battery_w=1200.0, cap_excess_w=300.0)
+    # Not curtailed: the 600 W nothing takes are the 600 W over the limit, counted once.
+    observe(history, at(2, 12, 3), cap_limit_w=3000.0, grid_w=-3600.0, cap_excess_w=600.0)
+    # Fed in from the batteries before a peak: 1000 W discharged, 800 W of them at the meter.
+    observe(history, at(2, 12, 4), cap_limit_w=3000.0, strategy="feed_in_cap", battery_w=-1000.0, grid_w=-800.0)
     day = history.days["2026-12-02"]
-    assert day["cap_absorbed_wh"] == pytest.approx(20)
-    assert day["cap_over_wh"] == pytest.approx(10)
-    assert day["cap_excess_wh"] == pytest.approx(5)
+    assert day["cap_absorbed_wh"] == pytest.approx(10)
+    assert day["cap_over_wh"] == pytest.approx(25)
+    assert day["cap_excess_wh"] == pytest.approx(15)
+    assert day["cap_export_wh"] == pytest.approx(800 / 60)
     # Without the cap nothing of it is kept.
     observe(history, at(3, 12, 0), strategy="feed_in_cap", battery_w=1200.0)
     observe(history, at(3, 12, 1), strategy="feed_in_cap", battery_w=1200.0)
     assert "cap_absorbed_wh" not in history.days["2026-12-03"]
+
+
+def test_the_expected_energy_above_the_cap_is_kept_from_the_first_hour() -> None:
+    history = ControlHistory()
+    history.set_cap_forecast(at(2, 0, 10), 2400.0)
+    history.set_cap_forecast(at(2, 0, 50), 2600.0)
+    history.set_cap_forecast(at(3, 9, 0), 1000.0)
+    assert history.days["2026-12-02"]["cap_expected_wh"] == 2400.0
+    assert "2026-12-03" not in history.days
 
 
 def test_the_morning_counts_the_import_from_the_planned_takeover() -> None:
@@ -212,7 +230,9 @@ def test_the_other_controls_are_judged() -> None:
         "strategies": {"grid_friendly": 3600.0, "feed_in_cap": 1800.0},
         "soc_max": 96.0,
         "cap_absorbed_wh": 1600.0,
+        "cap_over_wh": 20.0,
         "cap_excess_wh": 20.0,
+        "cap_export_wh": 300.0,
         "morning": {"planned": "09:10", "until": "10:40", "import_wh": 1800.0, "soc_pct": 10.0},
         "price_runs": [
             {"start": at(1, 22).isoformat(), "end": at(2, 8).isoformat(), "saving_eur": 0.5, "acts": ["price_hold"]},
@@ -225,7 +245,8 @@ def test_the_other_controls_are_judged() -> None:
         "consumers": {"a": {"name": "Boiler", "wh": 3000.0, "grid_wh": 3000.0}, "b": {"name": "W", "wh": 4000.0, "grid_wh": 1000.0}},
         "forecast_load_wh": 20000.0,
         "closed": {
-            "cost_eur": 4.1, "usual_curtailed_wh": 1500.0, "cap_saving_eur": 0.09, "usual_full": True,
+            "cost_eur": 4.1, "usual_curtailed_wh": 1500.0, "cap_saving_eur": 0.09, "cap_export_cost_eur": 0.01,
+            "usual_full": True,
             "pv_wh": 6200.0, "pv_forecast_wh": 10000.0, "load_wh": 21000.0,
         },
     }
@@ -233,7 +254,8 @@ def test_the_other_controls_are_judged() -> None:
     assert row["peak"] is None and not row["running"]
     assert row["price"]["verdict"] == "loss" and row["price"]["saving_eur"] == -0.12
     assert row["cap"] == {
-        "verdict": "good", "absorbed_wh": 1600, "over_wh": 20, "usual_curtailed_wh": 1500, "saving_eur": 0.09,
+        "verdict": "good", "absorbed_wh": 1600, "over_wh": 20, "export_wh": 300, "export_cost_eur": 0.01,
+        "expected_wh": None, "above_wh": None, "usual_curtailed_wh": 1500, "saving_eur": 0.09,
     }
     assert row["grid_friendly"] == {"verdict": "missed", "full_at": None, "missing_wh": 400}
     assert row["morning"]["verdict"] == "small" and row["morning"]["left_wh"] == 0

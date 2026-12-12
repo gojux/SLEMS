@@ -121,6 +121,7 @@ class ControlHistory:
         grid_w: float | None = None,
         cap_limit_w: float | None = None,
         cap_excess_w: float = 0.0,
+        cap_charge_w: float = 0.0,
         morning_planned: datetime | None = None,
         consumers: Mapping[str, tuple[str, float]] | None = None,
     ) -> bool:
@@ -130,7 +131,8 @@ class ControlHistory:
         control (operating mode); ``enabled``: the controls switched on;
         ``battery_w``: + charge / − discharge of all batteries; ``grid_w``:
         + import / − export; ``cap_limit_w``: the feed-in cap, None when off;
-        ``cap_excess_w``: surplus above it nothing takes; ``morning_planned``:
+        ``cap_excess_w``: surplus above it nothing takes; ``cap_charge_w``:
+        the part of the charging taken from above it; ``morning_planned``:
         the planned PV takeover of this morning while its gap is measured;
         ``consumers``: subentry id -> (name, power in W). Returns whether the
         record is due for saving.
@@ -168,10 +170,16 @@ class ControlHistory:
                 day["full_at"] = _clock(moment)
         if cap_limit_w is not None:
             day["cap_limit_w"] = cap_limit_w
-            if strategy == "feed_in_cap" and battery_w > 0:
-                day["cap_absorbed_wh"] = day.get("cap_absorbed_wh", 0.0) + battery_w * hours
-            if grid_w is not None and -grid_w > cap_limit_w:
-                day["cap_over_wh"] = day.get("cap_over_wh", 0.0) + (-grid_w - cap_limit_w) * hours
+            if strategy == "feed_in_cap" and battery_w > 0 and cap_charge_w > 0:
+                day["cap_absorbed_wh"] = day.get("cap_absorbed_wh", 0.0) + min(battery_w, cap_charge_w) * hours
+            if strategy == "feed_in_cap" and battery_w < 0 and grid_w is not None and grid_w < 0:
+                # Fed in from the batteries to make room before a peak.
+                day["cap_export_wh"] = day.get("cap_export_wh", 0.0) + min(-battery_w, -grid_w) * hours
+            # Measured over the limit or curtailed: where nothing curtails, the
+            # surplus nothing takes is the export over the limit.
+            measured = max(0.0, -grid_w - cap_limit_w) if grid_w is not None else 0.0
+            if max(measured, cap_excess_w) > 0:
+                day["cap_over_wh"] = day.get("cap_over_wh", 0.0) + max(measured, cap_excess_w) * hours
             if cap_excess_w > 0:
                 day["cap_excess_wh"] = day.get("cap_excess_wh", 0.0) + cap_excess_w * hours
         if morning_planned is not None and moment >= morning_planned:
@@ -206,6 +214,15 @@ class ControlHistory:
         if load_wh is None or local.hour >= FORECAST_UNTIL_HOUR:
             return
         self.days.setdefault(local.date().isoformat(), {}).setdefault("forecast_load_wh", load_wh)
+
+    def set_cap_forecast(self, moment: datetime, excess_wh: float) -> None:
+        """The energy above the feed-in cap the plan expects for the day (with
+        the PV factor of the automatic buffer), kept once in its first hour:
+        against the measured one it shows how large the buffer has to be."""
+        local = dt_util.as_local(moment)
+        if local.hour >= FORECAST_UNTIL_HOUR:
+            return
+        self.days.setdefault(local.date().isoformat(), {}).setdefault("cap_expected_wh", excess_wh)
 
     def add_price_run(
         self, start: datetime, end: datetime, saving_eur: float, acts: Sequence[str]
@@ -407,14 +424,19 @@ def _price(record: Mapping[str, Any]) -> dict | None:
 def _cap(record: Mapping[str, Any]) -> dict | None:
     closed = record.get("closed") or {}
     absorbed = record.get("cap_absorbed_wh", 0.0)
-    over = record.get("cap_over_wh", 0.0) + record.get("cap_excess_wh", 0.0)
+    over = record.get("cap_over_wh", 0.0)
+    exported = record.get("cap_export_wh", 0.0)
     usual = closed.get("usual_curtailed_wh") or 0.0
-    if "feed_in_cap" not in record.get("enabled", ()) or max(absorbed, over, usual) < CAP_MIN_WH:
+    if "feed_in_cap" not in record.get("enabled", ()) or max(absorbed, over, usual, exported) < CAP_MIN_WH:
         return None
     return {
         "verdict": "good" if over < CAP_MIN_WH else "over",
         "absorbed_wh": round(absorbed),
         "over_wh": round(over),
+        "export_wh": round(exported),
+        "export_cost_eur": closed.get("cap_export_cost_eur"),
+        "expected_wh": None if record.get("cap_expected_wh") is None else round(record["cap_expected_wh"]),
+        "above_wh": None if closed.get("cap_above_wh") is None else round(closed["cap_above_wh"]),
         "usual_curtailed_wh": round(usual),
         "saving_eur": closed.get("cap_saving_eur"),
     }

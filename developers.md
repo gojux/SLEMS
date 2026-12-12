@@ -601,12 +601,20 @@ total is kept in the coordinator store (`price_savings`), sensor
 only, read by the dashboard over `slems/history`: no entity, nothing in the
 recorder. Per control cycle (`SlemsCoordinator._observe_control_history`): time
 per strategy, range of the state of charge, the first time all batteries were
-full, energy the batteries took in the strategy `feed_in_cap`, export above
-the cap and `cap_excess_w`, grid import from the planned PV takeover until the
+full, energy the batteries took from above the cap (`Allocation.cap_charge_w`,
+at most the battery power), battery energy fed in to make room
+(`cap_export_wh`: strategy `feed_in_cap` while discharging, at most the grid
+export), what went over the cap (`cap_over_wh`: per cycle the larger of the
+export above it and `cap_excess_w`, which are the same energy where nothing
+curtails) and `cap_excess_w`, grid import from the planned PV takeover until the
 morning gap is measured (`MorningGapLearner.planned`), energy per consumer and
 its share from the grid (the import shared out by power). Events: a measured
 price run on the day it ended (with the strategies that acted, `PriceRun.acts`),
-the result of a daily target, the consumption forecast in the first hour.
+the result of a daily target, the consumption forecast and the energy above
+the feed-in cap the plan expects for the day (`cap_expected_wh`, with the PV
+factor of the automatic buffer) in the first hour; closing adds the measured
+surplus above the cap from the 5 minute means (`cap_above_wh`), the data for
+sizing the buffer from experience.
 
 `history_report.async_close_days` closes finished days at :40 once their
 statistics exist (up to 9 days back, the reach of the 5 minute statistics):
@@ -624,7 +632,11 @@ statistics exist (up to 9 days back, the reach of the 5 minute statistics):
   full or not, energy curtailed above the feed-in cap, and with a power price
   its highest intervals (`usual_peaks_kw`) next to the recorded ones,
 - `hold_cost_eur`: the energy charged for peaks (`peak_history`) times the
-  round trip losses at the day's mean import price plus the wear.
+  round trip losses at the day's mean import price plus the wear,
+- `cap_saving_eur`: (curtailed by the usual plant − `cap_excess_wh`) at the
+  day's mean credit, less `cap_export_cost_eur`: the energy fed in to make
+  room needs 1/eff² of it from the kept PV to be refilled, the difference at
+  the credit, plus the wear of the energy fed in.
 
 `control_history.report` judges the days (thresholds as constants in the
 module, first values to be checked against some weeks of records). The saving
@@ -3160,3 +3172,4 @@ repository (otherwise its *brands* check fails).
 | 2026-12-11 | With the price aware control the night discharge gives only what the price plan does not need any more at that moment (`plan_night_discharge`, `keep(now)`), before only at the takeover of PV. The plan does not know the night discharge: in the hours it leaves to the batteries the night discharge fed in evenly, also energy the plan counted on for an expensive morning, and the plan charged it from the grid again later in the night (fed in at the credit, bought back at the import price). Read from the code, not seen in operation. The night discharge still does not look at the credit of the hour; with a credit that follows the market price and the price aware control the settings assistant suggests turning it off (`export_market_night`, a tariff rule, so it goes before the goal "grid friendly"). A general warning for the two together was rejected: with a fixed credit and no charging from the grid they fit, one makes room for noon, the other moves the import. |
 | 2026-12-12 | Surplus above the feed-in cap goes to the batteries with their whole charge power also where the price plan keeps room for cheaper hours (`charge_cap_w`); their charge counts against that room, the rest of it stays for the surplus below the limit. The allocation lowered the charge power to the room before the feed-in cap took its part, so with negative prices ahead or a credit that follows the market price the surplus above the limit was curtailed although the batteries had space (the SoC projection already counted it as stored). Curtailed energy is worth nothing; the price plan, which values the surplus it does not charge at the credit, does not know the limit. Found by reading the code, not seen in operation. |
 | 2026-12-12 | The feed-in cap has a hysteresis like the charging for peak shaving: the export before a peak starts once more than max(100 Wh, 1 % of the capacity) is missing and goes on until less than 10 Wh is missing; a hold of the charging below the limit ends once the spare space is that band above the 50 Wh. The need moves with every forecast and the PV correction of each plan; with 50 Wh between hold and export and an export for any missing Wh (at full power in the last hour before a block), a drift of the need or a state of charge in steps of 1 % (100 Wh on 10 kWh) let the batteries change between charging with the surplus and feeding in. The states are kept for the plan of the control only. Not taken over from peak shaving: keeping the highest need for hours (the need falls during a block by design). Found by reading the code, not measured. |
+| 2026-12-12 | The saving of the feed-in cap in the history is net of the battery energy fed in to make room (its losses at the credit and its wear, as holding for peaks), the energy taken counts only from above the limit, and what went over it counts once per cycle (the export above the limit or the surplus nothing takes, the same energy where nothing curtails). Each day keeps the energy above the limit the plan expected in its first hour and the measured one, so the buffer can be sized from some weeks of them as the cushion of peak shaving (827ba6b); only recorded, nothing derived from it yet. Not done: valuing the state of charge at the end of the day against the usual plant on days of the cap, since price runs, grid friendly charging and the night discharge change it as well and the share of the cap cannot be told; the usual plant replays the measured PV, which on a day the cap failed was already curtailed, so the saving can be too low then. |

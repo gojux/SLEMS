@@ -266,6 +266,8 @@ class Allocation:
     # Surplus above the feed-in cap that neither batteries nor consumers take
     # (curtailed, see own_pv).
     cap_excess_w: float = 0.0
+    # Part of the charge power taken from the surplus above the feed-in cap.
+    cap_charge_w: float = 0.0
 
 
 def allocate(
@@ -478,6 +480,7 @@ def allocate(
         consumer_power_w=consumer_power,
         charge_secured=charge_secured,
         cap_excess_w=max(0.0, cap_excess),
+        cap_charge_w=cap_charge,
     )
 
 

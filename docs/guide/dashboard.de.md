@@ -152,7 +152,9 @@ ist die Summe dessen, was die Regelungen getan haben:
   eingegriffen hat (Energie gehalten, aus dem Netz geladen, aus den Batterien
   eingespeist),
 - **Einspeisebegrenzung**: die Energie, die die ungeregelte Anlage über der
-  Grenze verloren hätte, zur Einspeisevergütung,
+  Grenze verloren hätte, zur Einspeisevergütung, abzüglich der Verluste und
+  des Verschleißes der Batterieenergie, die vor einer Spitze eingespeist
+  wurde, um Platz dafür zu schaffen,
 - **Vorhalten für Spitzen**: die Verluste und der Verschleiß der Energie, die
   für den Spitzenabfang aus dem Netz geladen wurde, als Kosten.
 
@@ -179,7 +181,10 @@ tun:
 | **Prognose PV** | der Ertrag des Tages gegenüber der Prognose vom Morgen |
 
 Wähle einen Tag aus, um unter der Tabelle seine Einzelheiten zu lesen: Zeiten,
-Energien und die Läufe der preisbewussten Steuerung. Ein Tag mit einer
+Energien und die Läufe der preisbewussten Steuerung; bei der
+Einspeisebegrenzung auch die Energie über der Grenze, wie sie in der Nacht
+vorhergesagt und dann gemessen wurde – über einige Wochen zeigt das, ob der
+Puffer passt. Ein Tag mit einer
 Unterbrechung (z. B. einem Neustart von Home Assistant) nennt die beobachteten
 Stunden.
 

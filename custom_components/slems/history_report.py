@@ -14,7 +14,9 @@ once their statistics exist (called every hour):
   whether it got full, what the feed-in cap would have curtailed and, with a
   power price, its highest intervals next to the recorded ones,
 * the costs of holding energy for peaks: the losses and the wear of what was
-  charged from the grid for them.
+  charged from the grid for them,
+* the feed-in cap: the energy kept from curtailment at the credit, less the
+  losses and the wear of the battery energy fed in to make room for it.
 
 ``slems/history`` returns ``control_history.report`` for a period.
 """
@@ -226,9 +228,19 @@ async def _async_usual_steps(
     values["usual_full"] = usual.full
     if cap_limit_w is not None:
         values["usual_curtailed_wh"] = usual.curtailed_wh
+        # The measured surplus above the limit, against cap_expected_wh of the plan.
+        values["cap_above_wh"] = sum(
+            max(0.0, pv.get(s, 0.0) - max(0.0, load[s]) - cap_limit_w) for s in starts
+        ) * STEP_S / 3600
         kept_wh = max(0.0, usual.curtailed_wh - record.get("cap_excess_wh", 0.0))
         if export_ct is not None:
-            values["cap_saving_eur"] = kept_wh / 1000 * export_ct / 100
+            # Battery energy fed in to make room: refilled with the kept PV,
+            # whose losses are not credited, and cycled once more.
+            exported_kwh = record.get("cap_export_wh", 0.0) / 1000
+            losses = 1 / battery.efficiency**2 - 1 if battery.efficiency > 0 else 0.0
+            export_cost = exported_kwh * (export_ct * losses + battery.wear_ct) / 100
+            values["cap_export_cost_eur"] = export_cost
+            values["cap_saving_eur"] = kept_wh / 1000 * export_ct / 100 - export_cost
     price = power_price(tariff, day)
     if price is None:
         return

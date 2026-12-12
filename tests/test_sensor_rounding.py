@@ -39,6 +39,15 @@ def test_a_planned_moment_has_no_seconds() -> None:
     assert whole_minute(None) is None
 
 
+def test_the_export_of_the_feed_in_cap_has_no_seconds() -> None:
+    # While the export runs it starts "now", which changed with every refresh.
+    from custom_components.slems.sensor import _time
+
+    zone = timezone(timedelta(hours=1))
+    assert _time(datetime(2026, 6, 1, 9, 30, 12, 345678, tzinfo=zone)) == "2026-06-01T09:30:00+01:00"
+    assert _time(None) is None
+
+
 def test_the_running_interval_of_the_peak_power_is_not_recorded() -> None:
     # Updated every 10 s for the overview: each change was a new row of attributes.
     assert {"interval_start", "interval_mean_kw", "allowed_w"} <= SystemSensor._unrecorded_attributes

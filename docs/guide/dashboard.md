@@ -140,7 +140,8 @@ what the controls did:
 - **Price aware control**: the measured saving of every run in which it acted
   (energy held, charged from the grid, fed in from the batteries),
 - **Feed-in cap**: the energy the uncontrolled plant would have lost above the
-  limit, at the feed-in credit,
+  limit, at the feed-in credit, less the losses and the wear of the battery
+  energy fed in before a peak to make room for it,
 - **Holding for peaks**: the losses and the wear of the energy charged from the
   grid for peak shaving, as costs.
 
@@ -165,7 +166,9 @@ control; a dash means the control was off or had nothing to do:
 | **PV forecast** | the day's production against the forecast of the morning |
 
 Select a day to read its details below the table: times, energies and the runs
-of the price aware control. A day with an interruption (e.g. a restart of Home
+of the price aware control; for the feed-in cap also the energy above the limit
+forecast in the night and measured, which shows over some weeks whether the
+buffer fits. A day with an interruption (e.g. a restart of Home
 Assistant) says how many hours were observed.
 
 The values of a day appear in the night after it. The record starts with the

@@ -109,10 +109,24 @@ async def test_a_day_is_closed_with_costs_and_the_usual_plant(
     # 500 W of export against a cap of 400 W for three hours, at 8 ct.
     assert closed["usual_curtailed_wh"] == pytest.approx(300.0)
     assert closed["cap_saving_eur"] == pytest.approx(0.024)
+    # 4 kW of PV less 1 kW of consumption less the 400 W limit for three hours.
+    assert closed["cap_above_wh"] == pytest.approx(7800.0)
     assert closed["usual_peaks_kw"] == [pytest.approx(1.0)] and closed["peaks_kw"] == [0.8]
     # 1 kWh charged for peaks: 19 % lost at 30 ct.
     assert closed["hold_cost_eur"] == pytest.approx(0.057)
     assert not await history_report.async_close_days(coordinator)
+
+
+async def test_the_feed_in_cap_saving_is_less_what_was_fed_in_to_make_room(
+    coordinator: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator.control_history.days["2026-12-02"]["cap_export_wh"] = 90.0
+    monkeypatch.setattr(dt_util, "now", lambda: at(3, 1, 40))
+    assert await history_report.async_close_days(coordinator)
+    closed = coordinator.control_history.days["2026-12-02"]["closed"]
+    # 90 Wh fed in need 90 / 0.81 = 111.1 Wh of the kept PV: 21.1 Wh at 8 ct are not a saving.
+    assert closed["cap_export_cost_eur"] == pytest.approx(0.0211 * 0.08, abs=1e-5)
+    assert closed["cap_saving_eur"] == pytest.approx(0.024 - 0.0211 * 0.08, abs=1e-5)
 
 
 async def test_an_incomplete_day_waits_and_is_closed_with_what_there_is_later(

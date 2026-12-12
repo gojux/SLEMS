@@ -106,6 +106,8 @@ const STRINGS = {
       acts: { price_hold: "energy held", grid_charge: "charged from the grid", battery_export: "fed in from the batteries" },
       detailCap:
         "{absorbed} kWh above the limit went into the batteries, {over} kWh went over it. The uncontrolled plant would have lost {usual} kWh.",
+      detailCapForecast: "Forecast in the night: {expected} kWh above the limit; measured: {above} kWh.",
+      detailCapExport: "Fed in from the batteries before the peak to make room: {export} kWh, losses and wear {cost}.",
       detailFull: "Batteries full at {time}.",
       detailNotFull: "Batteries not full, {missing} kWh missing; the uncontrolled plant would have got full.",
       detailNotFullSame: "Batteries not full, {missing} kWh missing; the uncontrolled plant would not have got full either.",
@@ -1104,6 +1106,8 @@ const STRINGS = {
       acts: { price_hold: "Energie gehalten", grid_charge: "aus dem Netz geladen", battery_export: "aus den Batterien eingespeist" },
       detailCap:
         "{absorbed} kWh über der Grenze gingen in die Batterien, {over} kWh darüber hinaus. Die ungeregelte Anlage hätte {usual} kWh verloren.",
+      detailCapForecast: "Prognose in der Nacht: {expected} kWh über der Grenze; gemessen: {above} kWh.",
+      detailCapExport: "Vor der Spitze aus den Batterien eingespeist, um Platz zu schaffen: {export} kWh, Verluste und Verschleiß {cost}.",
       detailFull: "Batterien voll um {time}.",
       detailNotFull: "Batterien nicht voll, {missing} kWh fehlen; die ungeregelte Anlage wäre voll geworden.",
       detailNotFullSame: "Batterien nicht voll, {missing} kWh fehlen; die ungeregelte Anlage wäre auch nicht voll geworden.",
@@ -6215,6 +6219,15 @@ class SlemsPanel extends HTMLElement {
     if (cap) {
       block(h.cols.cap, chipOnly("cap"), [
         fill(h.detailCap, { absorbed: f.kwh(cap.absorbed_wh), over: f.kwh(cap.over_wh), usual: f.kwh(cap.usual_curtailed_wh) }),
+        cap.expected_wh != null && cap.above_wh != null
+          ? fill(h.detailCapForecast, { expected: f.kwh(cap.expected_wh), above: f.kwh(cap.above_wh) })
+          : "",
+        cap.export_wh > 0
+          ? fill(h.detailCapExport, {
+              export: f.kwh(cap.export_wh),
+              cost: cap.export_cost_eur != null ? f.money(cap.export_cost_eur) : "–",
+            })
+          : "",
       ]);
     }
     if (gridFriendly) {

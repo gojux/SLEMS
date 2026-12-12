@@ -283,7 +283,9 @@ def _kwh(wh: float) -> float:
 
 
 def _time(moment) -> str | None:
-    return moment.isoformat() if moment is not None else None
+    """A moment of the feed-in cap as an attribute, without its seconds: the
+    export starts "now" while it runs (see whole_minute)."""
+    return whole_minute(moment).isoformat() if moment is not None else None
 
 
 def _cap_absorb_kwh(s: SystemSnapshot, _: SlemsCoordinator) -> float | None:
