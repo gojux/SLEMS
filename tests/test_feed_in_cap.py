@@ -1,6 +1,7 @@
 """Tests for the feed-in cap planning."""
 
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -151,6 +152,63 @@ def test_export_as_late_as_possible() -> None:
     )
     assert too_late.too_late
     assert "too_late" in too_late.problems
+
+
+def test_export_and_hold_have_a_hysteresis() -> None:
+    # 1000 Wh above the limit tomorrow, nothing drained before: 1000 Wh needed now.
+    # The band of a 10 kWh battery is 100 Wh.
+    pv = pv_hours({(1, 12): 4000})
+    now = midnight(0) + timedelta(hours=20)
+
+    def at(soc: float, **state):
+        return plan(now, pv, bat=battery(soc), load=0.0, **state)
+
+    # 40 Wh missing: held, no export unless one is running.
+    assert at(90.4).hold_charging
+    assert at(90.4).export_needed_wh == 0
+    assert at(90.4).export_start is None
+    assert at(90.4, exporting=True).export_needed_wh == pytest.approx(40)
+    # A running export ends below 10 Wh, a new one starts above the band.
+    assert at(90.05, exporting=True).export_needed_wh == 0
+    assert at(90.95).export_needed_wh == 0
+    assert at(91.5).export_needed_wh == pytest.approx(150)
+    assert at(91.5).export_start is not None
+    # 120 Wh spare: charging again only after a hold ended 150 Wh above the need.
+    assert not at(88.8).hold_charging
+    assert at(88.8, holding=True).hold_charging
+    assert not at(88.0, holding=True).hold_charging
+
+
+def test_the_control_keeps_the_hysteresis_a_simulation_does_not() -> None:
+    from custom_components.slems.coordinator import SlemsCoordinator
+
+    control = SlemsCoordinator.__new__(SlemsCoordinator)
+    control.consumers = []
+    control._cap_holding = control._cap_exporting = False
+    cap_settings = SimpleNamespace(
+        feed_in_cap=True, feed_in_cap_auto_buffer=False, feed_in_cap_buffer_pct=0.0,
+        feed_in_cap_limit_w=LIMIT, pv_peak_power_kwp=0.0,
+    )
+    snapshot = SimpleNamespace(
+        pv_forecast=pv_hours({(1, 12): 4000}),
+        consumption_forecast=SimpleNamespace(total=consumption(0.0)),
+        pv_correction=1.0, pv_elapsed_share=0.0,
+    )
+    now = midnight(0) + timedelta(hours=20)
+
+    def cap(soc: float, live: bool):
+        return control._feed_in_cap(snapshot, battery(soc), now, cap_settings, (5000.0, 5000.0), live=live)
+
+    # 1000 Wh needed; 40 Wh spare: held.
+    assert cap(90.4, live=True).hold_charging
+    # 120 Wh spare: the control keeps holding, a simulation does not and changes nothing.
+    assert not cap(88.8, live=False).hold_charging
+    assert cap(88.8, live=True).hold_charging
+    assert control._cap_holding
+    # 150 Wh missing: the control feeds in and goes on with 40 Wh missing.
+    assert cap(91.5, live=True).export_needed_wh == pytest.approx(150)
+    assert cap(90.4, live=False).export_needed_wh == 0
+    assert cap(90.4, live=True).export_needed_wh == pytest.approx(40)
 
 
 def test_no_peak_no_need() -> None:

@@ -295,8 +295,9 @@ Preise plant SLEMS auch die Überschussstunden, ohne dass dafür ein weiterer
 Schalter nötig ist: Die Batterien halten Platz für den PV-Überschuss der
 Stunden mit niedrigerer oder negativer Vergütung frei (sie nehmen davor nur
 einen Teil des Überschusses auf und speisen den Rest zur höheren Vergütung
-ein; Strategie **Platz für günstigere Stunden**). Mit **Batterien aus dem Netz
-laden** laden sie auch aus dem Netz, wenn der Bezugspreis samt allen
+ein; Strategie **Platz für günstigere Stunden**; einen Überschuss über der
+**Einspeisebegrenzung** nehmen sie in jedem Fall auf). Mit **Batterien aus dem
+Netz laden** laden sie auch aus dem Netz, wenn der Bezugspreis samt allen
 Entgelten negativ ist. Der eigene PV-Überschuss geht dabei vor. **Höchster
 Netzbezug beim Netzladen** (Summe aller Phasen, 0 = keine Grenze, z. B. für
 die vereinbarte Anschlussleistung; schützt keine einzelne Phase und nicht die

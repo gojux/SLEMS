@@ -26,6 +26,12 @@ peaks are not averaged away) and the hourly consumption forecast:
   be finished ``EXPORT_MARGIN`` before the block, planned with
   ``EXPORT_USABLE_SHARE`` of the possible export power, and never above the
   limit.
+* Hysteresis (``hysteresis_wh``): the export starts once more than the band
+  is missing and goes on until less than ``EXPORT_END_WH`` is missing; a hold
+  ends once the spare space is the band above ``HOLD_MARGIN_WH``. The need
+  moves with every forecast, and a state of charge in steps of 1 % moves the
+  free space by more than the hold margin: without the band the batteries
+  swung between charging with the surplus and feeding in.
 * Energy that does not fit into the batteries (too small, or not enough time
   to make room) is planned for the supporting consumers from the start of its
   peak, so their power is used over the whole peak instead of only after the
@@ -71,6 +77,11 @@ CAP_MARGIN_W = 100.0
 PROBLEM_TOLERANCE_WH = 100.0
 # Charging below the limit is held once the spare space is below this.
 HOLD_MARGIN_WH = 50.0
+# Band of the hold and the export (stored energy, the larger one), and the
+# missing energy below which a running export ends.
+HYSTERESIS_MIN_WH = 100.0
+HYSTERESIS_PCT = 1.0
+EXPORT_END_WH = 10.0
 # Automatic buffer: recorded days needed and quantile of the underestimation.
 AUTO_BUFFER_MIN_DAYS = 14
 AUTO_BUFFER_QUANTILE = 0.8
@@ -117,7 +128,8 @@ class CapPlan:
     free_now_wh: float = 0.0
     # Free space needed at the start of the next peak block (stored Wh).
     required_space_wh: float = 0.0
-    # Battery energy to feed in before the next block (AC).
+    # Battery energy to feed in before the next block (AC); 0 while less is
+    # missing than the hysteresis starts an export with.
     export_needed_wh: float = 0.0
     # Export possible until the next block at full power (AC).
     export_possible_wh: float = 0.0
@@ -184,6 +196,11 @@ class CapPlan:
         if index < 0:
             return self.need[0][1] if self.need else 0.0
         return self.need[index][1]
+
+
+def hysteresis_wh(capacity_wh: float) -> float:
+    """Band of the hold and the export (stored energy)."""
+    return max(HYSTERESIS_MIN_WH, HYSTERESIS_PCT / 100 * capacity_wh)
 
 
 def auto_buffer(days: Mapping[str, Mapping[str, float]]) -> tuple[float | None, int]:
@@ -263,6 +280,9 @@ def plan_cap(
     support: Sequence[CapConsumer] = (),
     normal: Sequence[CapConsumer] = (),
     charge_limit: Callable[[datetime], float] | None = None,
+    *,
+    holding: bool = False,
+    exporting: bool = False,
 ) -> CapPlan:
     """Plan the feed-in cap from ``now`` until the end of tomorrow.
 
@@ -272,6 +292,8 @@ def plan_cap(
     consumers and ``normal`` the normal ones (each in order of priority); the
     normal ones take what the supporting ones cannot. ``charge_limit``: the
     charge power at a moment instead of ``max_charge_w`` (own PV).
+    ``holding`` / ``exporting``: the last plan of the control held the
+    charging / fed in (hysteresis).
 
     The plan is made with the batteries first. Energy that does not fit (too
     small, or too late to make room, both with the buffers) is then given to
@@ -287,11 +309,12 @@ def plan_cap(
     if charge_limit is not None:
         for step in steps:
             step.max_charge_w = charge_limit(step.start + STEP / 2)
-    args = (steps, battery, max_charge_w, max_discharge_w, settings, local_now)
-    plan, shortfalls = _evaluate(*args, support, normal)
+    args = (steps, battery, max_charge_w, max_discharge_w, settings, local_now, support, normal)
+    state = {"holding": holding, "exporting": exporting}
+    plan, shortfalls = _evaluate(*args, **state)
     if support and any(value > PROBLEM_TOLERANCE_WH for value in shortfalls):
         _assign_early(steps, plan.blocks, shortfalls, support)
-        plan, _ = _evaluate(*args, support, normal)
+        plan, _ = _evaluate(*args, **state)
     plan.early_wh = sum(step.early_w * step.hours for step in steps)
     plan.takeover_wh += plan.early_wh
     plan.support_w = steps[0].early_w if steps else 0.0
@@ -386,6 +409,9 @@ def _evaluate(
     local_now: datetime,
     support: Sequence[CapConsumer],
     normal: Sequence[CapConsumer],
+    *,
+    holding: bool,
+    exporting: bool,
 ) -> tuple[CapPlan, list[float]]:
     """Plan with the early consumer power of ``steps``.
 
@@ -481,15 +507,19 @@ def _evaluate(
         return plan, shortfalls
 
     plan.free_now_wh = max(0.0, battery.full_soc_pct - battery.soc_pct) / 100 * capacity
-    plan.hold_charging = plan.free_now_wh - needs[0] <= HOLD_MARGIN_WH and needs[0] > 0
+    spare_now = plan.free_now_wh - needs[0]
+    band = hysteresis_wh(capacity)
+    plan.hold_charging = needs[0] > 0 and (
+        spare_now <= HOLD_MARGIN_WH or (holding and spare_now <= HOLD_MARGIN_WH + band)
+    )
     block = plan.next_block
     if block is None:
         return plan, shortfalls
     plan.required_space_wh = plan.space_needed_at(block.start)
-    missing = max(0.0, needs[0] - plan.free_now_wh)
-    plan.export_needed_wh = missing * efficiency
-    if plan.export_needed_wh <= 0:
+    missing = max(0.0, -spare_now)
+    if not (missing > band or (exporting and missing >= EXPORT_END_WH)):
         return plan, shortfalls
+    plan.export_needed_wh = missing * efficiency
     _plan_export(plan, steps, block.start, local_now, max_discharge_w, settings.limit_w)
     # Space that cannot be made in time: PV energy the batteries cannot store.
     late = max(0.0, plan.export_needed_wh - plan.export_possible_wh) / efficiency**2

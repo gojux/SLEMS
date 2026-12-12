@@ -244,9 +244,16 @@ house consumption).
   SLEMS feeds battery energy into the grid before the peak, as late as
   possible: it is planned to be finished one hour before the peak with 70 % of
   the possible power, never above the limit. For this it may exceed **Maximum
-  grid export while discharging**.
+  grid export while discharging**. Feeding in starts once more than 100 Wh or
+  1 % of the capacity is missing (the larger one) and then goes on until the
+  space is free; charging that stopped for the space starts again only once
+  that much more is free. The forecast moves the space needed a little with
+  every update, so the batteries do not change between charging and feeding
+  in for a few Wh.
 - **Order during the peak**: the surplus above the limit goes to the batteries
-  (regardless of battery priority, battery share and grid friendly charging),
+  (regardless of battery priority, battery share, grid friendly charging and
+  the room price aware control keeps for cheaper hours, since it would be
+  curtailed otherwise),
   then to the consumers with the role **Supporting**, then to those with
   **Normal**, and only the rest is curtailed. If the forecast shows that a peak
   does not fit into the batteries (too small, or too late to make room, with

@@ -76,8 +76,9 @@ Feed-in cap (optional, see feed_in_cap) takes precedence over all of the
 above: the surplus above the limit goes to the supporting consumers as far as
 the plan runs them from the start of a peak that does not fit into the
 batteries (``support_w``), then to the batteries (regardless of battery
-priority, share or grid friendly charging), then to the supporting and then
-the normal consumers (``CapMode``). The surplus below the limit is distributed
+priority, share, grid friendly charging or the room the price plan keeps,
+``charge_cap_w``: their charging counts against it), then to the supporting
+and then the normal consumers (``CapMode``). The surplus below the limit is distributed
 as usual without the supporting consumers, and the batteries do not charge
 with it while the space is needed later (``hold_charging``). Before a peak the
 batteries feed in the planned export power; the export never exceeds the
@@ -295,7 +296,8 @@ def allocate(
     charging from the grid (in a surplus the whole planned charge power),
     ``battery_export_w``: planned feed-in from the batteries beyond the
     deficit, ``charge_cap_w``: the batteries take at most this of a surplus
-    (room kept for cheaper hours), ``grid_import_limit_w``: grid import that
+    (room kept for cheaper hours; not of the surplus above the feed-in cap),
+    ``grid_import_limit_w``: grid import that
     charging from the grid must not exceed, ``peak_charge_w``: planned
     charging from the grid for peak shaving (within its limit),
     ``protect_charge_w``: charging from the grid of batteries well below their
@@ -417,7 +419,7 @@ def allocate(
             consumer_power_w=consumer_power,
             charge_secured=charge_secured,
         )
-    max_charge = 0.0 if battery is None or battery.is_full else battery.max_charge_w
+    max_charge = full_charge = 0.0 if battery is None or battery.is_full else battery.max_charge_w
     room_kept = charge_cap_w is not None and charge_cap_w < max_charge
     if room_kept:
         max_charge = max(0.0, charge_cap_w)
@@ -427,16 +429,19 @@ def allocate(
     if cap is not None:
         # Surplus above the limit: the planned part of the supporting
         # consumers, the batteries, the supporting consumers, the normal ones.
+        # The batteries take it with their whole charge power, also where the
+        # price plan keeps room: it would be curtailed. Their charging counts
+        # against that room, the rest of the room stays for the surplus below.
         over = max(0.0, remaining - cap.max_export_w)
         capped = over > 0
         support = [c for c in ordered if c.cap_mode is CapMode.SUPPORT]
         early = min(over, cap.support_w)
         left = over - early + _distribute(early, support, consumer_power)
-        cap_charge = min(max_charge, left)
+        cap_charge = min(full_charge, left)
         left = _distribute(left - cap_charge, support, consumer_power)
         cap_excess = _distribute(left, [c for c in ordered if c.cap_mode is CapMode.NORMAL], consumer_power)
         remaining -= over
-        max_charge = 0.0 if cap.hold_charging else max_charge - cap_charge
+        max_charge = 0.0 if cap.hold_charging else max(0.0, max_charge - cap_charge)
     remaining = max(0.0, remaining - settings.charge_grid_target_w)
     # Daily targets that are short on time take the surplus before the batteries.
     remaining = _distribute(remaining, [c for c in ordered if c.boost], consumer_power)

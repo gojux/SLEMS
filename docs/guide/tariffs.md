@@ -274,7 +274,8 @@ price or credit within the known prices, the plan also covers the surplus
 hours, without any further switch: the batteries keep room for the PV surplus
 of the hours with a lower or negative credit (they take only part of the
 surplus before and feed in the rest at the higher credit; strategy **Room for
-cheaper hours**). With **Charge batteries from the grid** they also charge
+cheaper hours**; a surplus above the **Feed-in cap** they take in any case).
+With **Charge batteries from the grid** they also charge
 from the grid when the import price including all fees is negative. Your own
 PV surplus is taken first. **Highest grid import while charging from the
 grid** (sum of all phases, 0 = no limit, e.g. for the agreed connection power;

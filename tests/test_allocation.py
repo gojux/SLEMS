@@ -581,6 +581,20 @@ def test_room_kept_and_grid_charging_in_a_surplus() -> None:
     assert charged.battery_power_w == pytest.approx(1800)
 
 
+def test_feed_in_cap_charges_above_the_limit_where_room_is_kept() -> None:
+    # Room kept with 0 W: the 2100 W above 2900 W would be curtailed otherwise.
+    kept = allocate(5000, battery(50), [], SETTINGS, None, cap=CAP, charge_cap_w=0.0)
+    assert kept.strategy is Strategy.FEED_IN_CAP
+    assert kept.battery_power_w == pytest.approx(2100)
+    assert kept.cap_excess_w == 0
+    # The charging counts against the room: 2500 W kept, 400 W of it left below the limit.
+    some = allocate(5000, battery(50), [], SETTINGS, None, cap=CAP, charge_cap_w=2500.0)
+    assert some.battery_power_w == pytest.approx(2500)
+    # More room than the part above the limit: as before.
+    small = allocate(3000, battery(50), [], SETTINGS, None, cap=CAP, charge_cap_w=1000.0)
+    assert small.battery_power_w == pytest.approx(1000)
+
+
 def test_release_is_planned_like_a_switch() -> None:
     release = ConsumerRequest(
         subentry_id="boiler", priority=1, control_mode=ControlMode.RELEASE, nominal_power_w=1500,

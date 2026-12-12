@@ -259,10 +259,17 @@ gemessen am Netzanschlusspunkt (Einspeisung, nach dem Hausverbrauch).
   speist SLEMS vor der Spitze Batterieenergie ein, möglichst spät: geplant so,
   dass es eine Stunde vor der Spitze mit 70 % der möglichen Leistung fertig
   ist, nie über der Grenze. Dafür darf es **Maximale Einspeisung beim Entladen**
-  überschreiten.
+  überschreiten. Das Einspeisen beginnt, sobald mehr als 100 Wh oder 1 % der
+  Kapazität fehlen (der größere Wert), und geht dann weiter, bis der Platz
+  frei ist; ein Laden, das für den Platz angehalten hat, beginnt erst wieder,
+  wenn so viel mehr frei ist. Die Prognose verschiebt den nötigen Platz mit
+  jeder Aktualisierung ein wenig, so wechseln die Batterien nicht wegen
+  einiger Wh zwischen Laden und Einspeisen.
 - **Reihenfolge in der Spitze**: Der Überschuss über der Grenze geht an die
-  Batterien (unabhängig von Batterievorrang, Batterieanteil und netzdienlichem
-  Laden), dann an die Verbraucher mit dem Einsatz **Unterstützend**, dann an die
+  Batterien (unabhängig von Batterievorrang, Batterieanteil, netzdienlichem
+  Laden und dem Platz, den die preisbewusste Steuerung für günstigere Stunden
+  freihält, denn sonst würde er abgeregelt), dann an die Verbraucher mit dem
+  Einsatz **Unterstützend**, dann an die
   mit **Normal**; erst der Rest wird abgeregelt. Zeigt die Prognose, dass eine
   Spitze nicht in die Batterien passt (zu klein oder zu spät für Platz, mit
   den Puffern), plant SLEMS die unterstützenden Verbraucher für den Teil, der

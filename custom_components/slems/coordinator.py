@@ -1086,6 +1086,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # Charging for peak shaving started (more than the hysteresis was
         # missing) and goes on until the threshold (see peak_charge).
         self._peak_charge_active = False
+        # The last plan of the control held the charging / fed in for the
+        # feed-in cap (hysteresis, see feed_in_cap).
+        self._cap_holding = False
+        self._cap_exporting = False
         # Base and target SoC per battery of the last control cycle (see charge_targets).
         self.charge_targets: dict[str, ChargeTarget] = {}
         # Configuration the setup depends on (see __init__._setup_key).
@@ -4353,7 +4357,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         pv_forecast = (
             self._pv_native(snapshot, wall_now) if snapshot.pv_forecast is not None else None
         )
-        cap = self._feed_in_cap(snapshot, battery, wall_now, settings, power_w)
+        cap = self._feed_in_cap(snapshot, battery, wall_now, settings, power_w, live=background and tariff is None)
         result.cap = cap
         if not settings.grid_friendly_charging:
             result.feed_in_limit_reason = "disabled"
@@ -5142,8 +5146,13 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         wall_now: datetime,
         settings: ControlSettings,
         power_w: tuple[float, float] | None = None,
+        *,
+        live: bool = False,
     ) -> CapPlan | None:
-        """Plan of the feed-in cap; also sets the buffer in effect in ``snapshot``."""
+        """Plan of the feed-in cap; also sets the buffer in effect in ``snapshot``.
+
+        ``live``: the plan of the control, which keeps the hysteresis (not a
+        simulation)."""
         snapshot.feed_in_cap_buffer_pct = None
         snapshot.feed_in_cap_buffer_source = None
         snapshot.feed_in_cap_buffer_days = 0
@@ -5193,7 +5202,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 normal.append(
                     CapConsumer(power_w=power, switch=consumer.control_mode.on_off)
                 )
-        return plan_cap(
+        plan = plan_cap(
             wall_now,
             battery,
             charge_w,
@@ -5211,7 +5220,13 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             support,
             normal,
             charge_limit=self._own_pv_charge_limit(snapshot, wall_now, charge_w) if power_w is None else None,
+            holding=live and self._cap_holding,
+            exporting=live and self._cap_exporting,
         )
+        if live:
+            self._cap_holding = plan.hold_charging
+            self._cap_exporting = plan.export_needed_wh > 0
+        return plan
 
     def _own_pv_batteries(self, snapshot: SystemSnapshot, wall_now: datetime) -> list[OwnPvBattery]:
         """The plannable batteries with own PV and without an input from the
