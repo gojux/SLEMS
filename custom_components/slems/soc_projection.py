@@ -514,7 +514,8 @@ def _discharge(
         consumption,
         settings.night_reserve_pct,
         settings.night_buffer_wh,
-        floor,
+        # As in the control: below the threshold of peak shaving only peaks.
+        max(floor, threshold) if settings.peak_shaving else floor,
         (lambda moment: battery.full_soc_pct / 100 * capacity - cap.space_needed_at(moment))
         if cap is not None
         else None,

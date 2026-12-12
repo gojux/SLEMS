@@ -593,9 +593,10 @@ does not use it yet.
   discharge and the [battery support](consumers.md#battery-support).
 - **Night discharge** (switch, off by default) – overnight the batteries
   discharge evenly down to the reserve (usable energy above the minimum state
-  of charge of the batteries) until PV production exceeds the consumption
-  again, ignoring the discharge grid target (the maximum grid export still
-  applies). If tomorrow's PV forecast cannot refill the batteries from the
+  of charge of the batteries; with **Import peak shaving** above its state of
+  charge threshold, since the energy below it is kept for peaks) until PV
+  production exceeds the consumption again, ignoring the discharge grid
+  target (the maximum grid export still applies). If tomorrow's PV forecast cannot refill the batteries from the
   reserve, a higher reserve is kept; the refill counts per hour at most the
   charge power of the batteries, and the surplus that daily targets of
   consumers are expected to take that day must fit besides it. With price

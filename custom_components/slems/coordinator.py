@@ -3664,7 +3664,13 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 self._with_target_load(snapshot.consumption_forecast.total),
                 self.night_reserve_pct(settings),
                 self.secured_buffer_wh(settings, *self._next_day_energy(snapshot, wall_now)),
-                battery.min_soc_pct / 100 * battery.capacity_wh,
+                # Below the threshold of peak shaving the batteries cover peaks only.
+                max(
+                    battery.min_soc_pct,
+                    peak_threshold_pct if settings.peak_shaving and peak_threshold_pct is not None else 0.0,
+                )
+                / 100
+                * battery.capacity_wh,
                 (
                     lambda moment: battery.full_soc_pct / 100 * battery.capacity_wh
                     - cap.space_needed_at(moment)

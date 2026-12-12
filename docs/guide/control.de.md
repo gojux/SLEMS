@@ -629,8 +629,10 @@ Regelung verwendet sie noch nicht.
   Nachtentladung und der [Batterie-Unterstützung](consumers.de.md#batterie-unterstützung).
 - **Nachtentladung** (Schalter, standardmäßig aus): Über Nacht
   entladen die Batterien gleichmäßig bis zur Reserve (nutzbare Energie über
-  dem minimalen Ladezustand der Batterien), bis die PV-Erzeugung den Verbrauch
-  wieder übersteigt; der Ziel-Netzüberschuss beim Entladen wird dabei
+  dem minimalen Ladezustand der Batterien; mit **Bezugsspitzen abfangen** über
+  dessen Ladezustands-Schwelle, denn die Energie darunter bleibt für
+  Spitzen), bis die PV-Erzeugung den Verbrauch wieder übersteigt; der
+  Ziel-Netzüberschuss beim Entladen wird dabei
   ignoriert (die maximale Einspeisung gilt weiter). Reicht die PV-Prognose für
   morgen nicht, um die Batterien von der Reserve aus wieder zu füllen, bleibt
   eine höhere Reserve; beim Nachladen zählt je Stunde höchstens die

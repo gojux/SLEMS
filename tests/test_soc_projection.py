@@ -147,6 +147,19 @@ def test_discharging_stops_at_the_peak_shaving_threshold() -> None:
     assert result.soc_pct[at(1)] == pytest.approx(24)
 
 
+def test_the_night_discharge_stops_at_the_peak_shaving_threshold() -> None:
+    """As the control: below the threshold the batteries cover peaks only, so the
+    night discharge plans down to it (and the morning reserve on top)."""
+    pv, consumption = forecasts()
+    both = settings(peak_shaving=True, peak_shaving_soc_threshold_pct=60.0, night_discharge=True, night_reserve_pct=5.0)
+    result = project_soc(at(0), battery(90), pv, consumption, None, both, None)
+    night = [result.soc_pct[at(hour)] for hour in range(8)]
+    assert min(night) >= 60 - 1e-6
+    # Target 60 % + 5 % of 9.6 kWh: 315 W on average, less than the house, so only the house.
+    assert result.soc_pct[at(6)] == pytest.approx(62)
+    assert result.soc_pct[at(7)] == pytest.approx(60)
+
+
 def test_empty_battery_stays_at_zero() -> None:
     pv, consumption = forecasts(load_w=2000)
     result = project_soc(at(0), battery(5), pv, consumption, None, settings(), None)
