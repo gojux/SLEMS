@@ -1183,6 +1183,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # Hot water of a heat pump taken out of the hours of the forecast (Wh,
         # negative): its run is in ``target_load`` where it is expected instead.
         self.target_moved: dict[datetime, float] = {}
+        # The part of ``target_load`` that is the expected hot water runs (the
+        # feed-in cap plans with them, not with the forced runs of other targets).
+        self.target_hot_water: dict[datetime, float] = {}
         # Local half hour start -> Wh of the runs in ``target_load`` whose
         # start is known to the minute (for the chart of the day).
         self.target_load_half: dict[datetime, float] = {}
@@ -5214,7 +5217,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             charge_w,
             discharge_w,
             pv,
-            hourly(consumption.total),
+            self._with_hot_water(consumption.total),
             CapSettings(
                 limit_w=settings.feed_in_cap_limit_w,
                 buffer_pct=0.0 if source == "auto" else buffer_pct,
@@ -5682,6 +5685,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.target_states = {}
         self.target_load = {}
         self.target_moved = {}
+        self.target_hot_water = {}
         self.target_load_half = {}
         self.target_load_grid = {}
         self.target_energy_wh = {}
@@ -6250,7 +6254,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         return result
 
     _TARGET_FIELDS = (
-        "target_states", "target_load", "target_moved", "target_load_half", "target_load_grid", "target_energy_wh",
+        "target_states", "target_load", "target_moved", "target_hot_water", "target_load_half", "target_load_grid",
+        "target_energy_wh",
         "target_energy_next", "target_energy_estimated", "target_forecast_c", "target_demands",
     )
 
@@ -6481,6 +6486,17 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 result[hour] = max(0.0, result.get(hour, 0.0) + wh)
         return result
 
+    def _with_hot_water(self, consumption: dict[datetime, float]) -> dict[datetime, float]:
+        """Hourly consumption forecast with the hot water runs of heat pumps
+        where they are expected, without the forced runs of the other targets:
+        the feed-in cap. A forced run counted at noon that the surplus already
+        did would hide surplus above the limit."""
+        result = hourly(consumption)
+        for load in (self.target_hot_water, self.target_moved):
+            for hour, wh in load.items():
+                result[hour] = max(0.0, result.get(hour, 0.0) + wh)
+        return result
+
     def _move_hot_water(
         self,
         consumer: ConsumerConfig,
@@ -6528,6 +6544,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
     def _add_hot_water_run(self, start: datetime, energy_wh: float, power_w: float) -> None:
         for hour, wh in run_load(start, None, energy_wh=energy_wh, power_w=power_w).items():
             self.target_load[hour] = self.target_load.get(hour, 0.0) + wh
+            self.target_hot_water[hour] = self.target_hot_water.get(hour, 0.0) + wh
         for half, wh in run_load(start, None, energy_wh=energy_wh, power_w=power_w, period=HALF_HOUR).items():
             self.target_load_half[half] = self.target_load_half.get(half, 0.0) + wh
 

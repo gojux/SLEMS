@@ -234,7 +234,8 @@ gemessen am Netzanschlusspunkt (Einspeisung, nach dem Hausverbrauch).
 
 - **Planung**: Aus der PV-Prognose in ihrer feinsten Auflösung (15/30/60 min,
   damit kurze Spitzen nicht weggemittelt werden) und der Verbrauchsprognose
-  berechnet SLEMS bis Ende morgen, wie viel Energie über der Grenze liegt und
+  (mit dem Warmwasserlauf einer Wärmepumpe dort, wo er erwartet wird, nicht wo
+  er in den letzten Tagen lief) berechnet SLEMS bis Ende morgen, wie viel Energie über der Grenze liegt und
   wie viel freien Platz die Batterien dafür brauchen. Mehrere Spitzen am Tag
   (Wolken dazwischen) und Spitzen heute und morgen werden berücksichtigt: Eine
   Wolkenlücke oder die Nacht dazwischen, in der die Batterien das Haus

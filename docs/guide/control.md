@@ -220,8 +220,9 @@ cap limit** (%), measured at the grid connection point (grid export, after the
 house consumption).
 
 - **Planning**: from the PV forecast in its finest resolution (15/30/60 min,
-  so short peaks are not averaged away) and the consumption forecast, SLEMS
-  calculates until the end of tomorrow how much energy lies above the limit
+  so short peaks are not averaged away) and the consumption forecast (with
+  the hot water run of a heat pump where it is expected, not where it ran in
+  the last days), SLEMS calculates until the end of tomorrow how much energy lies above the limit
   and how much free space the batteries need for it. Several peaks per day
   (clouds in between) and peaks today and tomorrow are covered: a cloud dip or
   the night in between, in which the batteries supply the house, makes room

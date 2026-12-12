@@ -184,6 +184,7 @@ def test_the_control_keeps_the_hysteresis_a_simulation_does_not() -> None:
 
     control = SlemsCoordinator.__new__(SlemsCoordinator)
     control.consumers = []
+    control.target_hot_water, control.target_moved = {}, {}
     control._cap_holding = control._cap_exporting = False
     cap_settings = SimpleNamespace(
         feed_in_cap=True, feed_in_cap_auto_buffer=False, feed_in_cap_buffer_pct=0.0,

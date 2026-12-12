@@ -1378,7 +1378,9 @@ Steps of 15 min from now until the end of tomorrow. The PV power of a step is
 the mean power of the native forecast period it falls in (period length =
 gap to the next timestamp, at most 1 h; the last period gets the median gap,
 because providers add irregular sunrise/sunset timestamps); today's periods
-are multiplied by the PV correction. Consumption is the hourly forecast.
+are multiplied by the PV correction. Consumption is the hourly forecast with
+the hot water runs of heat pumps where they are expected (`_with_hot_water`,
+see *Daily targets* below).
 
 ```
 excess     = max(0, PV − consumption − limit)
@@ -1553,7 +1555,10 @@ heat pumps are left out (their consumption is in the heat pump model;
 controllable consumers are subtracted from the base load, so nothing is
 counted twice). `_with_target_load` adds it to the hourly consumption for
 the SoC projection, the night discharge (real plan and projection) and the
-day plan.
+day plan. The feed-in cap plans with `_with_hot_water`: only the expected
+hot water runs (`target_hot_water`, the part of `target_load` from
+`_add_hot_water_run`) and `target_moved`, not the forced runs of other
+targets, whose worst case at noon would hide surplus above the limit.
 
 `energy_to_target` is the energy the target still needs (energy target:
 exact; runtime/enabled time: remaining time × full power; temperature: (target
@@ -3176,3 +3181,4 @@ repository (otherwise its *brands* check fails).
 | 2026-12-12 | The feed-in cap has a hysteresis like the charging for peak shaving: the export before a peak starts once more than max(100 Wh, 1 % of the capacity) is missing and goes on until less than 10 Wh is missing; a hold of the charging below the limit ends once the spare space is that band above the 50 Wh. The need moves with every forecast and the PV correction of each plan; with 50 Wh between hold and export and an export for any missing Wh (at full power in the last hour before a block), a drift of the need or a state of charge in steps of 1 % (100 Wh on 10 kWh) let the batteries change between charging with the surplus and feeding in. The states are kept for the plan of the control only. Not taken over from peak shaving: keeping the highest need for hours (the need falls during a block by design). Found by reading the code, not measured. |
 | 2026-12-12 | The saving of the feed-in cap in the history is net of the battery energy fed in to make room (its losses at the credit and its wear, as holding for peaks), the energy taken counts only from above the limit, and what went over it counts once per cycle (the export above the limit or the surplus nothing takes, the same energy where nothing curtails). Each day keeps the energy above the limit the plan expected in its first hour and the measured one, so the buffer can be sized from some weeks of them as the cushion of peak shaving (827ba6b); only recorded, nothing derived from it yet. Not done: valuing the state of charge at the end of the day against the usual plant on days of the cap, since price runs, grid friendly charging and the night discharge change it as well and the share of the cap cannot be told; the usual plant replays the measured PV, which on a day the cap failed was already curtailed, so the saving can be too low then. |
 | 2026-12-12 | With peak shaving the night discharge plans down to its threshold (the morning reserve on top), in the control and in the SoC projection. The control stopped feeding in at the threshold anyway (peak shaving takes over below it), but the plan spread the energy down to the minimum SoC: the power was too high and the threshold was reached before the morning, and the projection fell below the threshold within the hour (at 90 % with a threshold of 60 % to 58 %) and stayed there. Found by reading the code, not seen in operation (the night discharge is rarely used with peak shaving). |
+| 2026-12-12 | The feed-in cap plans with the hot water runs of heat pumps where they are expected (`_with_hot_water`), as the other plans; not with the forced runs of other targets (`target_load`), whose worst case from the latest start would put a load at noon that the surplus mostly covers before, hiding surplus above the limit. A local replay of April to August (3 batteries of 5.1 kWh, limit 60 % of 10 kWp, a daily hot water run of 4 kW from 11 to 12 that the hourly profile spread as 1 kW from 11 to 15) curtailed 94.4 kWh with the spread profile, 4.6 kWh with the run where it is (perfect PV forecast; with the forecast of the time and the automatic buffer 20.0 against 18.0 kWh). An upper bound: a run at the same time every day is already in the profile. In the same replay two other differences of plan and control changed nothing (the export before a peak on top of a deficit) or made it worse (planning against the limit less the 100 W margin), so they stay. |

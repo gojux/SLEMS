@@ -117,6 +117,7 @@ def moving(
         surplus_windows={"boiler": window} if window else {},
         target_load={},
         target_moved={},
+        target_hot_water={},
         target_load_half={} if halves is None else halves,
     )
     control._add_hot_water_run = lambda *args: SlemsCoordinator._add_hot_water_run(control, *args)
@@ -151,6 +152,26 @@ def test_the_run_moves_to_the_release_window() -> None:
     # Running with 1.2 kWh to go: the rest from now.
     load, _ = moving(at(7, 14, 40), target, energy_wh=1200.0, drawn_w=3900.0)
     assert load == {at(7, 14): pytest.approx(1200)}
+
+
+def test_the_feed_in_cap_plans_with_the_hot_water_run_not_with_forced_runs() -> None:
+    from types import SimpleNamespace
+
+    from custom_components.slems.coordinator import SlemsCoordinator
+
+    # The profile's bump at noon moved to the run at 11; a wallbox's forced run counted at noon as well.
+    control = SimpleNamespace(
+        target_hot_water={at(7, 11): 3000.0},
+        target_moved={at(7, 12): -1500.0, at(7, 13): -900.0, at(7, 14): -600.0},
+        target_load={at(7, 11): 3000.0, at(7, 12): 11000.0},
+    )
+    consumption = {at(7, hour): 2000.0 for hour in range(10, 16)}
+    planned = SlemsCoordinator._with_hot_water(control, consumption)
+    assert planned[at(7, 11)] == pytest.approx(5000)
+    assert planned[at(7, 12)] == pytest.approx(500)
+    assert planned[at(7, 14)] == pytest.approx(1400)
+    # The other plans count the forced run too.
+    assert SlemsCoordinator._with_target_load(control, consumption)[at(7, 12)] == pytest.approx(11500)
 
 
 def test_after_the_run_nothing_is_left_of_it_today() -> None:
