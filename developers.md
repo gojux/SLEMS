@@ -3,7 +3,9 @@
 ## Conventions
 
 - All code, identifiers and comments are in English. User facing texts live in
-  `strings.json` / `translations/*.json` (English and German).
+  `translations/en.json` and `translations/de.json`, which hold the same keys
+  (there is no `strings.json`: the Marketplace takes a custom integration's
+  texts from `translations/` only).
 - Both READMEs (`README.md`, `README.de.md`) are kept in sync, as are the
   user guides in `docs/guide/` (`<topic>.md` / `<topic>.de.md`). The README
   is written for someone seeing SLEMS for the first time: what it does for
@@ -2091,7 +2093,7 @@ CH395 can be sent from the simulator container to test it.
 1. Implement `BatteryDriver` in `drivers/<model>.py`.
 2. Add the model to `BatteryModel` in `const.py` and to `create_driver()`.
 3. Add a subentry step `async_step_<model>` in `config_flow.py` plus
-   translations (`strings.json`, `translations/en.json`, `translations/de.json`,
+   translations (`translations/en.json`, `translations/de.json`,
    selector option in `selector.model`).
 4. Report optional values via `BatteryTelemetry.extra` and list their keys in
    `extra_telemetry_keys`; matching sensors in `BATTERY_EXTRA_SENSORS` are then
@@ -3210,3 +3212,4 @@ repository (otherwise its *brands* check fails).
 | 2026-12-12 | With peak shaving the night discharge plans down to its threshold (the morning reserve on top), in the control and in the SoC projection. The control stopped feeding in at the threshold anyway (peak shaving takes over below it), but the plan spread the energy down to the minimum SoC: the power was too high and the threshold was reached before the morning, and the projection fell below the threshold within the hour (at 90 % with a threshold of 60 % to 58 %) and stayed there. Found by reading the code, not seen in operation (the night discharge is rarely used with peak shaving). |
 | 2026-12-12 | The feed-in cap plans with the hot water runs of heat pumps where they are expected (`_with_hot_water`), as the other plans; not with the forced runs of other targets (`target_load`), whose worst case from the latest start would put a load at noon that the surplus mostly covers before, hiding surplus above the limit. A local replay of April to August (3 batteries of 5.1 kWh, limit 60 % of 10 kWp, a daily hot water run of 4 kW from 11 to 12 that the hourly profile spread as 1 kW from 11 to 15) curtailed 94.4 kWh with the spread profile, 4.6 kWh with the run where it is (perfect PV forecast; with the forecast of the time and the automatic buffer 20.0 against 18.0 kWh). An upper bound: a run at the same time every day is already in the profile. In the same replay two other differences of plan and control changed nothing (the export before a peak on top of a deficit) or made it worse (planning against the limit less the 100 W margin), so they stay. |
 | 2026-12-13 | The settings assistant suggests the automatic grid surplus targets like the other automatic values (`AUTO_SWITCHES`). They were left out while the learned charging target ran far too high with quickly changing loads; since the targets are learned from the filtered grid power that no longer happens. On a sunny day in production with a washing machine running (2026-12-12) the charging target went from 45 to 71 W, the share of control cycles with import while charging fell from 30 % to 1 % within five hours, and the batteries fed in 60 to 100 W on average meanwhile. |
+| 2026-12-13 | No `strings.json` in the integration, only the finished files in `translations/` (Marketplace guide for custom integrations; hassfest accepts it, checked with its image of the day). `en.json` was identical to it, so nothing was lost. A test guards that it stays away and that `de.json` holds the same keys as `en.json`; the tests take the English texts from `en.json`. |

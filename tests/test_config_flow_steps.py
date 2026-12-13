@@ -1,22 +1,17 @@
-"""Config flows: every step and menu option named in strings.json has its method, and the
-forms build without errors."""
+"""Config flows: every step and menu option named in the English translation has its
+method, and the forms build without errors."""
 
 import json
 from pathlib import Path
 
 from custom_components.slems import config_flow
 
-STRINGS = json.loads((Path(config_flow.__file__).parent / "strings.json").read_text())
+STRINGS = json.loads((Path(config_flow.__file__).parent / "translations" / "en.json").read_text())
 FLOWS = {
     "tariff": config_flow.TariffSubentryFlow,
     "consumer": config_flow.ConsumerSubentryFlow,
     "battery": config_flow.BatterySubentryFlow,
 }
-
-
-def test_english_translation_is_strings_json() -> None:
-    english = json.loads((Path(config_flow.__file__).parent / "translations" / "en.json").read_text())
-    assert english == STRINGS
 
 
 def test_steps_and_menu_options_have_methods() -> None:
@@ -112,7 +107,7 @@ def test_tariff_prompt_link_in_the_language_of_home_assistant() -> None:
     assert tariff_prompt_url("de").endswith("/docs/tariff-prompt.de.md")
     assert tariff_prompt_url("en").endswith("/docs/tariff-prompt.md")
     assert tariff_prompt_url(None).endswith("/docs/tariff-prompt.md")
-    for name in ("strings.json", "translations/de.json"):
+    for name in ("translations/en.json", "translations/de.json"):
         texts = json.loads((Path(config_flow.__file__).parent / name).read_text())
         assert "{prompt_url}" in texts["config_subentries"]["tariff"]["step"]["template_energy"]["description"]
 
@@ -123,7 +118,7 @@ def test_battery_profile_prompt_link_in_the_language_of_home_assistant() -> None
     assert battery_profile_prompt_url("de").endswith("/docs/battery-profile-prompt.de.md")
     assert battery_profile_prompt_url("en").endswith("/docs/battery-profile-prompt.md")
     assert battery_profile_prompt_url(None).endswith("/docs/battery-profile-prompt.md")
-    for name in ("strings.json", "translations/en.json", "translations/de.json"):
+    for name in ("translations/en.json", "translations/de.json"):
         steps = json.loads((Path(config_flow.__file__).parent / name).read_text())["config_subentries"]["battery"]["step"]
         for step_id in ("profile", "profile_yaml"):
             assert "{prompt_url}" in steps[step_id]["description"], f"{name}: {step_id}"

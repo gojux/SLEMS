@@ -38,7 +38,7 @@ from custom_components.slems.trial import TrialReason, TrialState, TrialStatus
 
 from test_profile_driver import SIM, SimLink, no_confirm_delay  # noqa: F401
 
-STRINGS = json.loads((Path(config_flow.__file__).parent / "strings.json").read_text())
+STRINGS = json.loads((Path(config_flow.__file__).parent / "translations" / "en.json").read_text())
 VENUS_TEXT = bundled_profile_text("marstek_venus_e3")
 # The Venus profile as an own one.
 OWN_TEXT = VENUS_TEXT.replace("id: marstek_venus_e3", "id: my_venus")
@@ -85,7 +85,7 @@ def test_profile_of_a_battery() -> None:
 
 
 def test_every_profile_error_has_a_text() -> None:
-    for name in ("strings.json", "translations/en.json", "translations/de.json"):
+    for name in ("translations/en.json", "translations/de.json"):
         texts = json.loads((Path(config_flow.__file__).parent / name).read_text())
         errors = texts["config_subentries"]["battery"]["error"]
         for code in ERROR_CODES:

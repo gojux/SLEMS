@@ -1,5 +1,6 @@
-"""Rules of the Home Assistant integration quality scale that can be checked from the files:
-parallel updates, icons and the help texts of the setup forms."""
+"""Rules of the Home Assistant integration quality scale and the Marketplace that can be
+checked from the files: parallel updates, icons, the help texts of the setup forms and
+the translations."""
 
 import json
 from pathlib import Path
@@ -8,12 +9,29 @@ import re
 from custom_components.slems import PLATFORMS
 
 INTEGRATION = Path(__file__).parent.parent / "custom_components" / "slems"
-STRINGS = json.loads((INTEGRATION / "strings.json").read_text())
+STRINGS = json.loads((INTEGRATION / "translations" / "en.json").read_text())
 ICONS = json.loads((INTEGRATION / "icons.json").read_text())
 
 # Fields of the setup forms without a help text: names and selections their step text
 # already explains. A new field gets a help text, or this number is raised on purpose.
 FIELDS_WITHOUT_HELP = 33
+
+
+def _keys(texts: dict, path: str = "") -> set[str]:
+    keys = set()
+    for key, value in texts.items():
+        keys.add(f"{path}/{key}")
+        if isinstance(value, dict):
+            keys |= _keys(value, f"{path}/{key}")
+    return keys
+
+
+def test_translations_are_the_finished_files_only() -> None:
+    # The Marketplace takes a custom integration's texts from translations/ only;
+    # strings.json is the source file of core integrations.
+    assert not (INTEGRATION / "strings.json").exists()
+    german = json.loads((INTEGRATION / "translations" / "de.json").read_text())
+    assert _keys(german) == _keys(STRINGS)
 
 
 def test_every_platform_sets_parallel_updates() -> None:
