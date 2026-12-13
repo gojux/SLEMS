@@ -133,9 +133,17 @@ every surplus and cover every import, without price aware control, peak
 shaving, feed-in cap, grid friendly charging and morning reserve. Choose the
 period at the top: 7, 14 or 30 days or the current month.
 
-**Saving against the uncontrolled plant** shows the energy costs of the finished
-days with SLEMS and uncontrolled and the difference. The saving is the sum of
-what the controls did:
+**Costs and saving** shows the energy costs of the finished days in three
+steps: **without batteries**, **uncontrolled** and **with SLEMS**. Below them:
+
+- **Saving by the batteries**: what the batteries save on their own, the
+  uncontrolled plant against the plant without batteries; with a power price
+  including its part,
+- **Saving energy by SLEMS**: the uncontrolled plant against SLEMS,
+- **Power price … to date**: what peak shaving saved in the month (see below),
+- **Total saving by SLEMS**: energy and power price together.
+
+The energy saving by SLEMS is the sum of what the controls did:
 
 - **Price aware control**: the measured saving of every run in which it acted
   (energy held, charged from the grid, fed in from the batteries),
@@ -148,8 +156,12 @@ what the controls did:
 **Model inaccuracy** says how far this can be off: on days without any action
 the battery model should give the recorded costs; its mean deviation on those
 days, for the hours of the runs. With a power price, **Power price … to date**
-compares the highest intervals of the finished days of both plants; that is
-what peak shaving saved in the month so far.
+compares the highest intervals of the finished days of the plants; that is
+what peak shaving saved in the month so far. Peak shaving itself only shows up
+there: per day the energy saving only holds its costs (the energy charged for
+it from the grid), so a day with nothing but peak shaving is slightly negative.
+The plant without batteries is reckoned per 5 minutes, so import and export
+within an hour do not cancel out.
 
 **Saving per day** shows the days as bars, a day that cost more than uncontrolled
 in orange. **Controls per day** has a line per day with a judgement per
@@ -157,7 +169,7 @@ control; a dash means the control was off or had nothing to do:
 
 | Column | Judgement |
 |---|---|
-| **Peak shaving** | *held*: the highest quarter hour stayed below the limit; *tight*: the batteries nearly at their minimum or nearly all of the held energy needed; *held too much*: far more energy held than needed; *above the limit* / *peak rose*: the limit was exceeded, with the month's peak rising |
+| **Peak shaving** | *held*: the highest quarter hour stayed below the limit; *tight*: the batteries nearly at their minimum or nearly all of the held energy needed; *held too much*: far more energy held than needed, beyond the cushion that is held for a surprise on purpose; *above the limit* / *peak rose*: the limit was exceeded, with the month's peak rising |
 | **Price aware control** | the measured saving of the runs that ended on that day; a loss in orange (mostly a forecast that was off) |
 | **Feed-in cap** | the saving, with the energy the batteries took above the limit; *above the limit* if energy still went over it |
 | **Grid friendly charging** | *full* with the time, or *not full* with the missing energy; grey if the uncontrolled plant would not have got full either |

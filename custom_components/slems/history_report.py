@@ -5,7 +5,9 @@ once their statistics exist (called every hour):
 
 * the recorded grid import and export of the day and their costs with the
   current tariff (per hour, as the measured saving of the price aware control),
-  and the same without batteries,
+* the plant without batteries per 5 minutes (per hour where those are
+  missing, which nets import and export within the hour): its costs and,
+  with a power price, its highest intervals,
 * the usual plant per hour from the measured state of charge at midnight:
   on a day without any action its costs should equal the recorded ones, the
   difference (with the energy left in the batteries at its import price) is
@@ -43,6 +45,7 @@ from .control_history import highest, interval_powers, play_usual, report
 from .energy_history import async_grid_energy
 from .forecast import async_statistic_means, sum_series
 from .local_time import HOUR, next_start
+from .peak_shaving import cushion_wh
 from .power_peak import power_price, recorded_powers
 from .price_backtest import BacktestBattery, run_cost
 from .price_chart import hourly_import_prices
@@ -175,7 +178,9 @@ async def _async_day_values(
             values["model_diff_eur"] = cost / 100 - left_eur - values["cost_eur"]
 
     if battery is not None:
-        await _async_usual_steps(coordinator, day, start, end, tariff, battery, record, export_ct, values)
+        await _async_usual_steps(
+            coordinator, day, start, end, tariff, battery, record, export_ct, values, (import_prices, export_prices)
+        )
         peak = coordinator.peak_history.days.get(day.isoformat())
         if peak is not None and import_ct is not None:
             losses = 1 - battery.efficiency**2
@@ -204,11 +209,12 @@ async def _async_usual_steps(
     record: dict[str, Any],
     export_ct: float | None,
     values: dict[str, Any],
+    prices: tuple[dict[datetime, float | None], dict[datetime, float | None]],
 ) -> None:
-    """The usual plant per 5 minutes: full or not, curtailed energy, highest intervals."""
-    start_wh = coordinator.control_history.usual_start_wh(day)
-    if start_wh is None:
-        return
+    """The plant without batteries and the usual plant per 5 minutes: costs
+    without batteries (within an hour import and export do not cancel out as
+    in the hourly means), full or not, curtailed energy, highest intervals.
+    ``prices``: import price and feed-in credit per local hour."""
     sources = coordinator.history_sources()
     means = await async_statistic_means(coordinator.hass, [*sources.house, *sources.pv], start, end, "5minute")
     load = next((means[i] for i in sources.house if means.get(i)), None)
@@ -216,6 +222,28 @@ async def _async_usual_steps(
         return
     pv = sum_series(means.get(p, {}) for p in sources.pv)
     starts = sorted(load)
+    net_w = [max(0.0, load[s]) - max(0.0, pv.get(s, 0.0)) for s in starts]
+    price = power_price(tariff, day)
+    if tariff is not None and len(starts) * STEP_S >= COMPLETE_HOURS * 3600:
+        step_h = STEP_S / 3600
+        import_prices, export_prices = prices
+        cost_ct = 0.0
+        for moment, net in zip(starts, net_w, strict=True):
+            hour = dt_util.as_local(moment).replace(minute=0, second=0, microsecond=0)
+            if net > 0:
+                cost_ct += net * step_h / 1000 * (import_prices.get(hour) or 0.0)
+            else:
+                cost_ct += net * step_h / 1000 * (export_prices.get(hour) or 0.0)
+        values["no_battery_cost_eur"] = cost_ct / 100
+    if price is not None:
+        no_battery_peaks = highest(
+            price, interval_powers(starts, [max(0.0, net) for net in net_w], STEP_S, price.interval_s)
+        )
+        if no_battery_peaks:
+            values["no_battery_peaks_kw"] = no_battery_peaks
+    start_wh = coordinator.control_history.usual_start_wh(day)
+    if start_wh is None:
+        return
     cap_limit_w = record.get("cap_limit_w") if "feed_in_cap" in record.get("enabled", ()) else None
     usual = play_usual(
         [(max(0.0, load[s]), max(0.0, pv.get(s, 0.0))) for s in starts],
@@ -241,7 +269,6 @@ async def _async_usual_steps(
             export_cost = exported_kwh * (export_ct * losses + battery.wear_ct) / 100
             values["cap_export_cost_eur"] = export_cost
             values["cap_saving_eur"] = kept_wh / 1000 * export_ct / 100 - export_cost
-    price = power_price(tariff, day)
     if price is None:
         return
     usual_peaks = highest(price, interval_powers(starts, usual.import_w, STEP_S, price.interval_s))
@@ -260,12 +287,16 @@ def history_report(coordinator: SlemsCoordinator, period: str) -> dict[str, Any]
     """The report for ``period``: "7", "14", "30" (days until today) or "month"."""
     today = dt_util.now().date()
     first = today.replace(day=1) if period == "month" else today - timedelta(days=PERIODS[period] - 1)
+    price = power_price(_tariff(coordinator), today)
+    battery = coordinator.backtest_battery()
     result = report(
         coordinator.control_history,
         coordinator.peak_history.summary(coordinator.grid_quarters),
         today,
         first,
-        power_price(_tariff(coordinator), today),
+        price,
+        # For the days recorded before the cushion was.
+        cushion_wh(battery.max_discharge_w, price.interval_s) if price is not None and battery is not None else 0.0,
     )
     result["period"] = period
     result["has_tariff"] = _tariff(coordinator) is not None

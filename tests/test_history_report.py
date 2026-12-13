@@ -112,9 +112,39 @@ async def test_a_day_is_closed_with_costs_and_the_usual_plant(
     # 4 kW of PV less 1 kW of consumption less the 400 W limit for three hours.
     assert closed["cap_above_wh"] == pytest.approx(7800.0)
     assert closed["usual_peaks_kw"] == [pytest.approx(1.0)] and closed["peaks_kw"] == [0.8]
+    # Without batteries the house draws its whole consumption in the evening.
+    assert closed["no_battery_peaks_kw"] == [pytest.approx(1.0)]
+    assert closed["version"] == 2
     # 1 kWh charged for peaks: 19 % lost at 30 ct.
     assert closed["hold_cost_eur"] == pytest.approx(0.057)
     assert not await history_report.async_close_days(coordinator)
+
+
+async def test_without_batteries_import_and_export_within_an_hour_do_not_cancel_out(
+    coordinator: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hourly_means = history_report.async_statistic_means
+
+    async def means(hass, ids, start, end, period="hour"):
+        result = await hourly_means(hass, ids, start, end, period)
+        if period == "5minute":
+            # From 15 to 16 a cloud: first 6 kW of PV for half an hour, then none.
+            for moment in result["sensor.pv"]:
+                if dt_util.as_local(moment).hour == 15:
+                    result["sensor.pv"][moment] = 6000.0 if dt_util.as_local(moment).minute < 30 else 0.0
+        else:
+            for moment in result["sensor.pv"]:
+                if dt_util.as_local(moment).hour == 15:
+                    result["sensor.pv"][moment] = 3000.0
+        return result
+
+    monkeypatch.setattr(history_report, "async_statistic_means", means)
+    monkeypatch.setattr(dt_util, "now", lambda: at(3, 1, 40))
+    assert await history_report.async_close_days(coordinator)
+    closed = coordinator.control_history.days["2026-12-02"]["closed"]
+    # The hourly mean nets 2 kWh of export against 0 kWh of import in that hour; the
+    # 5 minutes see 2.5 kWh exported and 0.5 kWh imported.
+    assert closed["no_battery_cost_eur"] == pytest.approx(20.5 * 0.30 - 11.5 * 0.08)
 
 
 async def test_the_feed_in_cap_saving_is_less_what_was_fed_in_to_make_room(

@@ -144,9 +144,19 @@ preisbewusste Steuerung, Spitzenabfang, Einspeisebegrenzung, netzdienliches
 Laden und Morgenreserve. Den Zeitraum wählst du oben aus: 7, 14 oder 30 Tage
 oder der laufende Monat.
 
-**Ersparnis gegenüber der ungeregelten Anlage** zeigt die Energiekosten der
-abgeschlossenen Tage mit SLEMS und ungeregelt und die Differenz. Die Ersparnis
-ist die Summe dessen, was die Regelungen getan haben:
+**Kosten und Ersparnis** zeigt die Energiekosten der abgeschlossenen Tage in
+drei Stufen: **ohne Batterien**, **ungeregelt** und **mit SLEMS**. Darunter:
+
+- **Ersparnis durch die Batterien**: was die Batterien allein sparen, die
+  ungeregelte Anlage gegenüber der Anlage ohne Batterien; mit einem
+  Leistungspreis samt seinem Anteil,
+- **Ersparnis Energie durch SLEMS**: die ungeregelte Anlage gegenüber SLEMS,
+- **Leistungspreis … bisher**: was der Spitzenabfang im Monat gespart hat
+  (siehe unten),
+- **Ersparnis gesamt durch SLEMS**: Energie und Leistungspreis zusammen.
+
+Die Ersparnis Energie durch SLEMS ist die Summe dessen, was die Regelungen
+getan haben:
 
 - **Preisbewusste Steuerung**: die gemessene Ersparnis jedes Laufs, in dem sie
   eingegriffen hat (Energie gehalten, aus dem Netz geladen, aus den Batterien
@@ -162,8 +172,12 @@ ist die Summe dessen, was die Regelungen getan haben:
 Eingriff müsste das Batteriemodell die aufgezeichneten Kosten ergeben; seine
 mittlere Abweichung an diesen Tagen, für die Stunden der Läufe. Mit einem
 Leistungspreis vergleicht **Leistungspreis … bisher** die höchsten Intervalle
-der abgeschlossenen Tage beider Anlagen; das hat der Spitzenabfang im Monat
-bisher gespart.
+der abgeschlossenen Tage der Anlagen; das hat der Spitzenabfang im Monat
+bisher gespart. Nur dort zeigt sich der Spitzenabfang selbst: In der Ersparnis
+Energie je Tag stehen nur seine Kosten (die dafür aus dem Netz geladene
+Energie), ein Tag mit nichts als Spitzenabfang ist deshalb leicht negativ. Die
+Anlage ohne Batterien wird je 5 Minuten gerechnet, damit sich Bezug und
+Einspeisung innerhalb einer Stunde nicht aufheben.
 
 **Ersparnis je Tag** zeigt die Tage als Balken, einen Tag, der teurer war als
 ungeregelt, in Orange. **Regelungen je Tag** hat eine Zeile je Tag mit einem
@@ -172,7 +186,7 @@ tun:
 
 | Spalte | Urteil |
 |---|---|
-| **Spitzenabfang** | *gehalten*: die höchste Viertelstunde blieb unter der Grenze; *knapp*: die Batterien fast am Minimum oder fast die ganze vorgehaltene Energie gebraucht; *zu viel vorgehalten*: viel mehr Energie vorgehalten als gebraucht; *über der Grenze* / *Spitze gestiegen*: die Grenze wurde überschritten, mit gestiegener Monatsspitze |
+| **Spitzenabfang** | *gehalten*: die höchste Viertelstunde blieb unter der Grenze; *knapp*: die Batterien fast am Minimum oder fast die ganze vorgehaltene Energie gebraucht; *zu viel vorgehalten*: viel mehr Energie vorgehalten als gebraucht, über das absichtlich vorgehaltene Polster für Überraschungen hinaus; *über der Grenze* / *Spitze gestiegen*: die Grenze wurde überschritten, mit gestiegener Monatsspitze |
 | **Preisbewusste Steuerung** | die gemessene Ersparnis der Läufe, die an dem Tag endeten; ein Verlust in Orange (meist eine Prognose, die danebenlag) |
 | **Einspeisebegrenzung** | die Ersparnis, mit der Energie, die die Batterien über der Grenze aufgenommen haben; *über der Grenze*, wenn trotzdem Energie darüber ging |
 | **Netzdienliches Laden** | *voll* mit der Uhrzeit oder *nicht voll* mit der fehlenden Energie; grau, wenn auch die ungeregelte Anlage nicht voll geworden wäre |

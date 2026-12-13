@@ -3868,7 +3868,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             allocation.strategy.value,
         ):
             self._schedule_save(BALANCING_SAVE_DELAY_S)
-        self._observe_control_history(snapshot, settings, battery, allocation, wall_now)
+        self._observe_control_history(
+            snapshot, settings, battery, allocation, wall_now,
+            peak_cushion_wh(battery.max_discharge_w, month.interval_s)
+            if settings.peak_shaving and battery is not None and month is not None
+            else None,
+        )
         snapshot.distribution = self._distributor.distribute(
             allocation.battery_power_w,
             units,
@@ -5950,8 +5955,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         battery: BatteryGroup | None,
         allocation: Allocation,
         wall_now: datetime,
+        cushion_wh: float | None = None,
     ) -> None:
-        """Add this control cycle to the record of the day (see control_history)."""
+        """Add this control cycle to the record of the day (see control_history);
+        ``cushion_wh``: the cushion of peak shaving, None when off."""
         history = self.control_history
         enabled = [
             name
@@ -5993,6 +6000,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 for subentry_id, state in snapshot.consumers.items()
                 if state.power_w and subentry_id in snapshot.consumer_configs
             },
+            peak_cushion_wh=cushion_wh,
         ):
             self._save_control_history()
 

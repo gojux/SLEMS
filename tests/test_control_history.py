@@ -157,6 +157,9 @@ def test_closing_and_pruning() -> None:
     assert history.needs_closing(date(2026, 12, 3)) == [date(2026, 12, 2)]
     # The usual plant goes on where it ended.
     assert history.usual_start_wh(date(2026, 12, 2)) == 1234.0
+    # A day closed by an older version is closed again while its statistics exist.
+    history.days["2026-12-01"]["closed"]["version"] = 1
+    assert history.needs_closing(date(2026, 12, 3)) == [date(2026, 12, 1), date(2026, 12, 2)]
     # Too old to close: the 5 minute statistics are gone.
     assert history.needs_closing(date(2026, 12, 20)) == []
     history.prune(date(2026, 12, 2) + timedelta(days=KEEP_DAYS))
@@ -222,6 +225,24 @@ def test_peak_shaving_is_judged(changes: dict, before: dict | None, verdict: str
     row = judge_day("2026-12-02", RECORD, _peak_row(**changes), before, date(2026, 12, 5))
     assert row["peak"]["verdict"] == verdict
     assert row["peak"]["held_wh"] == 2000 and row["peak"]["limit_kw"] == 4.5
+
+
+def test_the_cushion_is_not_held_too_much() -> None:
+    # 2 kWh held, 0.5 kWh needed: too much only beyond the cushion.
+    row = judge_day("2026-12-02", RECORD, _peak_row(above_wh=500), None, date(2026, 12, 5))
+    assert row["peak"]["verdict"] == "much" and row["peak"]["cushion_wh"] == 0
+    record = {**RECORD, "peak_cushion_wh": 1250.0}
+    row = judge_day("2026-12-02", record, _peak_row(above_wh=500), None, date(2026, 12, 5))
+    assert row["peak"]["verdict"] == "good" and row["peak"]["cushion_wh"] == 1250
+    # A day without its own cushion takes the one of now.
+    row = judge_day("2026-12-02", RECORD, _peak_row(above_wh=500), None, date(2026, 12, 5), 1250.0)
+    assert row["peak"]["verdict"] == "good"
+    # The cushion of the day is the largest of its cycles.
+    history = ControlHistory()
+    observe(history, at(2, 12, 0), peak_cushion_wh=1000.0)
+    observe(history, at(2, 12, 1), peak_cushion_wh=1250.0)
+    observe(history, at(2, 12, 2), peak_cushion_wh=900.0)
+    assert history.days["2026-12-02"]["peak_cushion_wh"] == 1250.0
 
 
 def test_the_other_controls_are_judged() -> None:
@@ -312,13 +333,19 @@ def test_the_report_adds_up_the_period_and_the_power_price() -> None:
     assert result["days"][0]["running"] and result["days"][0]["cost_eur"] is None
     # A day only peak shaving recorded has its judgement, but no costs.
     assert result["days"][2]["peak"]["verdict"] == "good" and result["days"][2]["saving_eur"] is None
-    assert result["days"][1]["saving_eur"] == 0.7
+    assert result["days"][1]["saving_eur"] == 0.7 and result["days"][1]["usual_cost_eur"] == 3.2
     assert result["totals"] == {
         "days": 2, "cost_eur": 5.5, "usual_cost_eur": 6.2, "saving_eur": 0.7, "price_eur": 0.8, "cap_eur": 0.0,
-        "hold_eur": 0.1, "no_battery_cost_eur": 8.5, "uncertainty_eur": 0.1, "model_days": 1,
+        "hold_eur": 0.1, "no_battery_cost_eur": 8.5, "battery_eur": 2.3, "uncertainty_eur": 0.1, "model_days": 1,
     }
-    # 6.1 instead of 4.5 kW... the higher of the two days counts on both sides: 5.0 and 6.1 against 5.0 and 4.5.
+    # The higher of the two days counts on both sides: 6.1 against 5.0 kW; without
+    # batteries only once every day has it.
     assert result["power_price"] == {
         "month": "2026-12", "days": 2, "usual_kw": 6.1, "actual_kw": 5.0, "saving_eur": pytest.approx(6.6),
+        "no_battery_kw": None, "battery_saving_eur": None,
     }
+    history.days["2026-12-01"]["closed"]["no_battery_peaks_kw"] = [7.5]
+    history.days["2026-12-03"]["closed"]["no_battery_peaks_kw"] = [6.9]
+    power = report(history, [], date(2026, 12, 4), date(2026, 12, 1), _power_price())["power_price"]
+    assert power["no_battery_kw"] == 7.5 and power["battery_saving_eur"] == pytest.approx(1.4 * 5 * 1.2)
     assert report(history, [], date(2026, 12, 4), date(2026, 12, 1))["power_price"] is None

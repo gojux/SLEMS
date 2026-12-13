@@ -620,7 +620,11 @@ sizing the buffer from experience.
 statistics exist (up to 9 days back, the reach of the 5 minute statistics):
 
 - recorded import / export per hour and their costs with the current tariff
-  (as `measured_saving`), the same without batteries,
+  (as `measured_saving`),
+- the plant without batteries per 5 minutes (house − PV, priced with the
+  hour's prices; the hourly means as a fallback, which net import and export
+  within the hour and make it too cheap): `no_battery_cost_eur` and, with a
+  power price, `no_battery_peaks_kw`,
 - `play_usual` per hour from the measured state of charge at midnight: the
   *usual plant* (batteries take every surplus and cover every deficit, as
   `price_backtest.play(prices=None)`). Its costs minus the recorded ones, with
@@ -646,7 +650,15 @@ measurement of whole days: the hourly model with an ideal battery would add
 its error on every ordinary day. `uncertainty_eur` is the mean `model_diff_eur`
 per hour of the days without action times the hours of the price runs. The
 power price compares `PowerPrice.billed_kw` of the highest intervals of the
-closed days of the month of both plants.
+closed days of the month of the plants (without batteries only when every one
+of those days has it). `battery_eur` is the plant without batteries against
+the usual plant: what the batteries save on their own. Peak shaving earns
+only in the power price; its days carry the holding costs in the energy
+saving. *Held too much* leaves out the cushion of the day (`peak_cushion_wh`,
+the largest of its cycles; for older days the current one): it is held for a
+surprise on purpose. A closed day carries `CLOSE_VERSION`; a day closed with
+an older one is closed again while its 5 minute statistics exist, so new
+values reach the recent days.
 
 ### Costs for the energy dashboard
 

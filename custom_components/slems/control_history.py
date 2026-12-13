@@ -46,6 +46,9 @@ PAUSE_S = 300.0
 SAVE_EVERY_S = 900.0
 # Days are closed as long as their 5 minute statistics exist (10 days by default).
 CLOSE_BACK_DAYS = 9
+# Version of the values of a closed day; a day closed with an older one is
+# closed again while its statistics exist.
+CLOSE_VERSION = 2
 # The forecast of a day is taken in its first hour (later it covers only the rest).
 FORECAST_UNTIL_HOUR = 1
 
@@ -126,6 +129,7 @@ class ControlHistory:
         cap_charge_w: float = 0.0,
         morning_planned: datetime | None = None,
         consumers: Mapping[str, tuple[str, float]] | None = None,
+        peak_cushion_wh: float | None = None,
     ) -> bool:
         """The values of one control cycle at local ``moment``.
 
@@ -136,8 +140,9 @@ class ControlHistory:
         ``cap_excess_w``: surplus above it nothing takes; ``cap_charge_w``:
         the part of the charging taken from above it; ``morning_planned``:
         the planned PV takeover of this morning while its gap is measured;
-        ``consumers``: subentry id -> (name, power in W). Returns whether the
-        record is due for saving.
+        ``consumers``: subentry id -> (name, power in W); ``peak_cushion_wh``:
+        the cushion of peak shaving, None when off. Returns whether the record
+        is due for saving.
         """
         now = moment.timestamp()
         gap = None if self._last is None else max(0.0, now - self._last)
@@ -170,6 +175,8 @@ class ControlHistory:
                 day["full_soc_pct"] = full_soc_pct
             if full and "full_at" not in day:
                 day["full_at"] = _clock(moment)
+        if peak_cushion_wh is not None:
+            day["peak_cushion_wh"] = max(day.get("peak_cushion_wh", 0.0), peak_cushion_wh)
         if cap_limit_w is not None:
             day["cap_limit_w"] = cap_limit_w
             if strategy == "feed_in_cap" and battery_w > 0 and cap_charge_w > 0:
@@ -246,12 +253,14 @@ class ControlHistory:
         day.setdefault("targets", {})[subentry_id] = {"name": name, "result": result, "controlled": controlled}
 
     def needs_closing(self, today: date) -> list[date]:
-        """The days before ``today`` not closed yet, oldest first."""
+        """The days before ``today`` not closed yet (or with an older
+        ``CLOSE_VERSION``), oldest first."""
         oldest = (today - timedelta(days=CLOSE_BACK_DAYS)).isoformat()
         return [
             date.fromisoformat(day)
             for day in sorted(self.days)
-            if oldest <= day < today.isoformat() and "closed" not in self.days[day]
+            if oldest <= day < today.isoformat()
+            and (self.days[day].get("closed") or {}).get("version", 0) < CLOSE_VERSION
         ]
 
     def usual_start_wh(self, day: date) -> float | None:
@@ -264,7 +273,7 @@ class ControlHistory:
 
     def close(self, day: date, values: Mapping[str, Any]) -> None:
         if (record := self.days.get(day.isoformat())) is not None:
-            record["closed"] = dict(values)
+            record["closed"] = {**values, "version": CLOSE_VERSION}
 
     def prune(self, today: date) -> None:
         oldest = (today - timedelta(days=KEEP_DAYS)).isoformat()
@@ -367,7 +376,13 @@ def acted(record: Mapping[str, Any]) -> bool:
     return sum(seconds for name, seconds in strategies.items() if name in INTERVENING) >= ACTED_S
 
 
-def _peak(record: Mapping[str, Any], row: Mapping[str, Any] | None, before: Mapping[str, Any] | None) -> dict | None:
+def _peak(
+    record: Mapping[str, Any],
+    row: Mapping[str, Any] | None,
+    before: Mapping[str, Any] | None,
+    default_cushion_wh: float = 0.0,
+) -> dict | None:
+    """Peak shaving on a day; ``default_cushion_wh``: the cushion of a day that did not record it."""
     if row is None or row.get("highest_quarter_kw") is None:
         return None
     limit_kw = row["limit_w_max"] / 1000
@@ -379,6 +394,10 @@ def _peak(record: Mapping[str, Any], row: Mapping[str, Any] | None, before: Mapp
         if capacity and min_soc is not None
         else None
     )
+    # The cushion is held for a surprise on purpose: too much is what was
+    # held beyond it for the expected peaks.
+    cushion = record.get("peak_cushion_wh", default_cushion_wh) or 0.0
+    expected_held = None if held is None else max(0.0, held - cushion)
     rose = before is not None and row["month_peak_kw"] > before["month_peak_kw"] + 0.005
     if highest_kw > limit_kw + PEAK_OVER_KW:
         verdict = "raised" if rose else "over"
@@ -392,10 +411,10 @@ def _peak(record: Mapping[str, Any], row: Mapping[str, Any] | None, before: Mapp
     ):
         verdict = "tight"
     elif (
-        held is not None
+        expected_held is not None
         and row.get("above_wh") is not None
-        and held >= PEAK_MUCH_MIN_WH
-        and row["above_wh"] < held * PEAK_MUCH_SHARE
+        and expected_held >= PEAK_MUCH_MIN_WH
+        and row["above_wh"] < expected_held * PEAK_MUCH_SHARE
     ):
         verdict = "much"
     else:
@@ -407,6 +426,7 @@ def _peak(record: Mapping[str, Any], row: Mapping[str, Any] | None, before: Mapp
         "limit_kw": round(limit_kw, 2),
         "month_peak_kw": row["month_peak_kw"],
         "held_wh": None if held is None else round(held),
+        "cushion_wh": round(cushion) if held is not None else None,
         "needed_wh": row.get("above_wh"),
         "expected_wh": row.get("expected_wh"),
         "charged_wh": row["charged_wh"],
@@ -545,9 +565,11 @@ def judge_day(
     peak_row: Mapping[str, Any] | None,
     peak_before: Mapping[str, Any] | None,
     today: date,
+    cushion_wh: float = 0.0,
 ) -> dict[str, Any]:
     """The row of ``day`` for the tab; a part is None where its control was
-    off or had nothing to do."""
+    off or had nothing to do. ``cushion_wh``: the cushion of peak shaving of
+    a day that did not record it."""
     closed = record.get("closed") or {}
     row: dict[str, Any] = {
         "day": day,
@@ -556,7 +578,7 @@ def judge_day(
         "pauses": record.get("pauses", 0),
         "cost_eur": closed.get("cost_eur"),
         "no_battery_cost_eur": closed.get("no_battery_cost_eur"),
-        "peak": _peak(record, peak_row, peak_before),
+        "peak": _peak(record, peak_row, peak_before, cushion_wh),
         "price": _price(record),
         "cap": _cap(record),
         "grid_friendly": _grid_friendly(record),
@@ -571,6 +593,9 @@ def judge_day(
     ]
     known = [part for part in parts if part is not None]
     row["saving_eur"] = round(sum(known), 2) if known or closed else None
+    row["usual_cost_eur"] = (
+        round(row["cost_eur"] + row["saving_eur"], 2) if row["cost_eur"] is not None else None
+    )
     return row
 
 
@@ -602,23 +627,36 @@ def _power_price(
         return None
     usual: list[float] = []
     actual: list[float] = []
+    no_battery: list[float] = []
     count = 0
+    complete = True
     for day, record in days.items():
         closed = record.get("closed") or {}
         if day.startswith(month) and closed.get("usual_peaks_kw") and closed.get("peaks_kw"):
             usual += closed["usual_peaks_kw"]
             actual += closed["peaks_kw"]
+            no_battery += closed.get("no_battery_peaks_kw") or []
+            complete = complete and bool(closed.get("no_battery_peaks_kw"))
             count += 1
     if not count:
         return None
-    usual_kw = price.billed_kw(dict(enumerate(usual)))  # type: ignore[arg-type]
-    actual_kw = price.billed_kw(dict(enumerate(actual)))  # type: ignore[arg-type]
+
+    def billed(values: list[float]) -> float:
+        return price.billed_kw(dict(enumerate(values)))  # type: ignore[arg-type]
+
+    usual_kw, actual_kw = billed(usual), billed(actual)
+    # Without batteries only where every day has it, else the months differ.
+    no_battery_kw = billed(no_battery) if complete else None
     return {
         "month": month,
         "days": count,
         "usual_kw": round(usual_kw, 2),
         "actual_kw": round(actual_kw, 2),
         "saving_eur": round(price.cost(usual_kw) - price.cost(actual_kw), 2),
+        "no_battery_kw": None if no_battery_kw is None else round(no_battery_kw, 2),
+        "battery_saving_eur": (
+            None if no_battery_kw is None else round(price.cost(no_battery_kw) - price.cost(usual_kw), 2)
+        ),
     }
 
 
@@ -628,10 +666,12 @@ def report(
     today: date,
     first: date,
     price: PowerPrice | None = None,
+    cushion_wh: float = 0.0,
 ) -> dict[str, Any]:
     """The days from ``first`` until ``today`` (newest first) with their
     judgement, the totals of the period and the power price of the month of
-    ``today``. ``peak_rows``: ``PeakHistory.summary``."""
+    ``today``. ``peak_rows``: ``PeakHistory.summary``; ``cushion_wh``: the
+    cushion of peak shaving now, for days that did not record theirs."""
     peaks = {row["day"]: row for row in peak_rows}
     keys = sorted(
         {day for day in (*history.days, *peaks) if first.isoformat() <= day <= today.isoformat()},
@@ -643,7 +683,7 @@ def report(
         # The month's peak starts anew with the month.
         if before is not None and before["day"][:7] != day[:7]:
             before = None
-        rows.append(judge_day(day, history.days.get(day, {}), peaks.get(day), before, today))
+        rows.append(judge_day(day, history.days.get(day, {}), peaks.get(day), before, today, cushion_wh))
     closed = [row for row in rows if row["cost_eur"] is not None]
 
     def total(values: Iterable[float | None]) -> float:
@@ -656,6 +696,7 @@ def report(
         _run_hours(run) for row in closed for run in (row["price"]["runs"] if row["price"] else [])
     )
     no_battery = [row["no_battery_cost_eur"] for row in closed]
+    no_battery_cost = total(no_battery) if closed and all(v is not None for v in no_battery) else None
     return {
         "first": first.isoformat(),
         "today": today.isoformat(),
@@ -668,7 +709,9 @@ def report(
             "price_eur": total(row["price"]["saving_eur"] for row in closed if row["price"]),
             "cap_eur": total(row["cap"]["saving_eur"] for row in closed if row["cap"]),
             "hold_eur": total(row["peak"]["hold_cost_eur"] for row in closed if row["peak"]),
-            "no_battery_cost_eur": total(no_battery) if all(v is not None for v in no_battery) and closed else None,
+            "no_battery_cost_eur": no_battery_cost,
+            # What the batteries save on their own: no batteries against the usual plant.
+            "battery_eur": None if no_battery_cost is None else round(no_battery_cost - (cost + saving), 2),
             "uncertainty_eur": None if per_hour is None else round(per_hour * run_hours, 2),
             "model_days": model_days,
         },

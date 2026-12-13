@@ -50,19 +50,24 @@ const STRINGS = {
       intro:
         "How the controls fitted on the last days and what they saved against the uncontrolled plant: the same plant whose batteries take every surplus and cover every import, without the other controls of SLEMS.",
       periods: { 7: "7 days", 14: "14 days", 30: "30 days", month: "This month" },
-      savingTitle: "Saving against the uncontrolled plant",
+      savingTitle: "Costs and saving",
       daysNote: "Finished days: {days}, from {first}",
+      noBatteryCost: "Energy costs without batteries",
       usualCost: "Energy costs uncontrolled",
       cost: "Energy costs with SLEMS",
-      saving: "Saving energy",
+      batterySaving: "Saving by the batteries",
+      batterySavingSub: "Uncontrolled against without batteries",
+      saving: "Saving energy by SLEMS",
+      totalSaving: "Total saving by SLEMS",
+      totalSub: "Energy {energy}, power price {power}",
       uncertainty: "Model inaccuracy ± {amount}",
       uncertaintyUnknown: "Model inaccuracy not known yet",
       powerPrice: "Power price {month} to date",
       powerPriceSub: "Peak {actual} instead of {usual} kW",
+      powerPriceNoBattery: ", without batteries {kw} kW",
       partPrice: "Price aware control",
       partCap: "Feed-in cap",
       partHold: "Holding for peaks",
-      noBattery: "For comparison without batteries: {amount}",
       chartTitle: "Saving per day",
       chartHint: "Energy only (import minus feed-in credit). Orange: more expensive than uncontrolled.",
       chartLabel: "Bar chart of the saving per day",
@@ -70,7 +75,7 @@ const STRINGS = {
       tableHint: "Select a day to see its details.",
       cols: {
         day: "Day",
-        saving: "Saving",
+        saving: "Saving energy",
         peak: "Peak shaving",
         price: "Price aware control",
         cap: "Feed-in cap",
@@ -100,7 +105,8 @@ const STRINGS = {
       total: "Total",
       detailTitle: "{day} in detail",
       detailPeak: "Limit {limit} kW. Highest quarter hour {highest} kW at {at}; lowest state of charge {soc} %.",
-      detailPeakHeld: "Held {held} kWh, needed {needed} kWh; the days before let expect {expected} kWh.",
+      detailPeakHeld:
+        "Held {held} kWh (of it the cushion for a surprise {cushion} kWh), needed {needed} kWh; the days before let expect {expected} kWh.",
       detailPeakCharged: "Charged from the grid for peaks: {charged} kWh, costs {cost}.",
       detailRun: "{start} – {end}: {acts}, {saving}",
       acts: { price_hold: "energy held", grid_charge: "charged from the grid", battery_export: "fed in from the batteries" },
@@ -120,7 +126,7 @@ const STRINGS = {
       detailTarget: "{name}: {result}, {kwh} kWh",
       detailPv: "PV {actual} kWh instead of {forecast} kWh forecast.",
       detailLoad: "Consumption {actual} kWh instead of {forecast} kWh forecast.",
-      detailCosts: "Energy costs {cost}; without batteries {noBattery}.",
+      detailCosts: "Energy costs {cost}; uncontrolled {usual}; without batteries {noBattery}.",
       detailObserved: "{hours} of 24 hours observed, interruptions (e.g. a restart): {pauses}.",
       notes: "Notes",
       costs: "Costs",
@@ -128,7 +134,7 @@ const STRINGS = {
       noTariff: "Costs and savings need a tariff: add yours with **Add tariff** on the page of the SLEMS integration.",
       explain: [
         "The saving is the sum of what the controls did: the measured saving of every run of the price aware control, the energy the feed-in cap kept from being curtailed, minus the losses of the energy held for peaks. Days without any action show how far the battery model is off; that is the inaccuracy.",
-        "Power price: from the highest intervals of the finished days of both plants; only days recorded here count.",
+        "Power price: from the highest intervals of the finished days of the plants; only days recorded here count. Peak shaving saves only there: per day the saving in energy holds just its costs.",
         "The values of a day appear in the night after it. Days before this record started only show peak shaving.",
       ],
     },
@@ -1050,19 +1056,24 @@ const STRINGS = {
       intro:
         "Wie die Regelungen an den letzten Tagen gepasst haben und was sie gegenüber der ungeregelten Anlage gespart haben: dieselbe Anlage, deren Batterien jeden Überschuss laden und jeden Bezug decken, ohne die übrigen Regelungen von SLEMS.",
       periods: { 7: "7 Tage", 14: "14 Tage", 30: "30 Tage", month: "Dieser Monat" },
-      savingTitle: "Ersparnis gegenüber der ungeregelten Anlage",
+      savingTitle: "Kosten und Ersparnis",
       daysNote: "Abgeschlossene Tage: {days}, seit {first}",
+      noBatteryCost: "Energiekosten ohne Batterien",
       usualCost: "Energiekosten ungeregelt",
       cost: "Energiekosten mit SLEMS",
-      saving: "Ersparnis Energie",
+      batterySaving: "Ersparnis durch die Batterien",
+      batterySavingSub: "Ungeregelt gegenüber ohne Batterien",
+      saving: "Ersparnis Energie durch SLEMS",
+      totalSaving: "Ersparnis gesamt durch SLEMS",
+      totalSub: "Energie {energy}, Leistungspreis {power}",
       uncertainty: "Unschärfe des Modells ± {amount}",
       uncertaintyUnknown: "Unschärfe des Modells noch nicht bekannt",
       powerPrice: "Leistungspreis {month} bisher",
       powerPriceSub: "Spitze {actual} statt {usual} kW",
+      powerPriceNoBattery: ", ohne Batterien {kw} kW",
       partPrice: "Preisbewusste Steuerung",
       partCap: "Einspeisebegrenzung",
       partHold: "Vorhalten für Spitzen",
-      noBattery: "Zum Vergleich ohne Batterien: {amount}",
       chartTitle: "Ersparnis je Tag",
       chartHint: "Nur Energie (Bezug minus Einspeisevergütung). Orange: teurer als ungeregelt.",
       chartLabel: "Balkendiagramm der Ersparnis je Tag",
@@ -1070,7 +1081,7 @@ const STRINGS = {
       tableHint: "Wähle einen Tag aus, um die Einzelheiten zu sehen.",
       cols: {
         day: "Tag",
-        saving: "Ersparnis",
+        saving: "Ersparnis Energie",
         peak: "Spitzenabfang",
         price: "Preisbewusste Steuerung",
         cap: "Einspeisebegrenzung",
@@ -1100,7 +1111,8 @@ const STRINGS = {
       total: "Summe",
       detailTitle: "{day} im Einzelnen",
       detailPeak: "Grenze {limit} kW. Höchste Viertelstunde {highest} kW um {at}; niedrigster Ladezustand {soc} %.",
-      detailPeakHeld: "Vorgehalten {held} kWh, gebraucht {needed} kWh; die Tage davor ließen {expected} kWh erwarten.",
+      detailPeakHeld:
+        "Vorgehalten {held} kWh (davon Polster für Überraschungen {cushion} kWh), gebraucht {needed} kWh; die Tage davor ließen {expected} kWh erwarten.",
       detailPeakCharged: "Für Spitzen aus dem Netz geladen: {charged} kWh, Kosten {cost}.",
       detailRun: "{start} – {end}: {acts}, {saving}",
       acts: { price_hold: "Energie gehalten", grid_charge: "aus dem Netz geladen", battery_export: "aus den Batterien eingespeist" },
@@ -1120,7 +1132,7 @@ const STRINGS = {
       detailTarget: "{name}: {result}, {kwh} kWh",
       detailPv: "PV {actual} kWh statt {forecast} kWh vorhergesagt.",
       detailLoad: "Verbrauch {actual} kWh statt {forecast} kWh vorhergesagt.",
-      detailCosts: "Energiekosten {cost}; ohne Batterien {noBattery}.",
+      detailCosts: "Energiekosten {cost}; ungeregelt {usual}; ohne Batterien {noBattery}.",
       detailObserved: "{hours} von 24 Stunden beobachtet, Unterbrechungen (z. B. ein Neustart): {pauses}.",
       notes: "Hinweise",
       costs: "Kosten",
@@ -1128,7 +1140,7 @@ const STRINGS = {
       noTariff: "Kosten und Ersparnis brauchen einen Tarif: Lege deinen mit **Tarif hinzufügen** auf der Seite der SLEMS-Integration an.",
       explain: [
         "Die Ersparnis ist die Summe dessen, was die Regelungen getan haben: die gemessene Ersparnis jedes Laufs der preisbewussten Steuerung, die Energie, die die Einspeisebegrenzung vor dem Abregeln bewahrt hat, abzüglich der Verluste der für Spitzen vorgehaltenen Energie. Tage ohne Eingriff zeigen, wie weit das Batteriemodell danebenliegt; das ist die Unschärfe.",
-        "Leistungspreis: aus den höchsten Intervallen der abgeschlossenen Tage beider Anlagen; nur hier aufgezeichnete Tage zählen.",
+        "Leistungspreis: aus den höchsten Intervallen der abgeschlossenen Tage der Anlagen; nur hier aufgezeichnete Tage zählen. Der Spitzenabfang spart nur dort: In der Ersparnis Energie je Tag stehen nur seine Kosten.",
         "Die Werte eines Tages erscheinen in der Nacht danach. Tage vor Beginn dieser Aufzeichnung zeigen nur den Spitzenabfang.",
       ],
     },
@@ -6190,6 +6202,7 @@ class SlemsPanel extends HTMLElement {
         peak.held_wh != null && peak.needed_wh != null
           ? fill(h.detailPeakHeld, {
               held: f.kwh(peak.held_wh),
+              cushion: f.kwh(peak.cushion_wh),
               needed: f.kwh(peak.needed_wh),
               expected: f.kwh(peak.expected_wh),
             })
@@ -6284,6 +6297,7 @@ class SlemsPanel extends HTMLElement {
       block(h.costs, "", [
         fill(h.detailCosts, {
           cost: f.money(row.cost_eur),
+          usual: row.usual_cost_eur != null ? f.money(row.usual_cost_eur) : "–",
           noBattery: row.no_battery_cost_eur != null ? f.money(row.no_battery_cost_eur) : "–",
         }),
       ]);
@@ -6324,25 +6338,51 @@ class SlemsPanel extends HTMLElement {
       `<div class="tile"><span class="label">${escapeHtml(label)}</span><span class="history-tile-main${
         accent ? " accent" : ""
       }">${escapeHtml(main)}</span>${sub ? `<span class="hint">${escapeHtml(sub)}</span>` : ""}</div>`;
-    const tiles = [];
+    // First row: the energy costs of the three plants; second: the savings.
+    const costs = [];
+    const savings = [];
+    const monthName = power ? f.day(`${power.month}-01`, { month: "long" }) : "";
+    const powerPart = (eur) => h.totalSub.replace("{power}", f.signed(eur));
     if (totals?.days) {
-      tiles.push(
-        tile(h.usualCost, f.money(totals.usual_cost_eur)),
-        tile(h.cost, f.money(totals.cost_eur)),
+      if (totals.no_battery_cost_eur != null) costs.push(tile(h.noBatteryCost, f.money(totals.no_battery_cost_eur)));
+      costs.push(tile(h.usualCost, f.money(totals.usual_cost_eur)), tile(h.cost, f.money(totals.cost_eur)));
+      if (totals.battery_eur != null) {
+        const batteryPower = power?.battery_saving_eur;
+        savings.push(
+          tile(
+            h.batterySaving,
+            f.money(totals.battery_eur + (batteryPower ?? 0)),
+            batteryPower != null
+              ? powerPart(batteryPower).replace("{energy}", f.signed(totals.battery_eur))
+              : h.batterySavingSub
+          )
+        );
+      }
+      savings.push(
         tile(
           h.saving,
           f.money(totals.saving_eur),
-          totals.uncertainty_eur != null ? h.uncertainty.replace("{amount}", f.money(totals.uncertainty_eur)) : h.uncertaintyUnknown,
-          true
+          totals.uncertainty_eur != null ? h.uncertainty.replace("{amount}", f.money(totals.uncertainty_eur)) : h.uncertaintyUnknown
         )
       );
     }
     if (power) {
-      tiles.push(
+      savings.push(
         tile(
-          h.powerPrice.replace("{month}", f.day(`${power.month}-01`, { month: "long" })),
+          h.powerPrice.replace("{month}", monthName),
           f.money(power.saving_eur),
-          h.powerPriceSub.replace("{actual}", f.kw(power.actual_kw)).replace("{usual}", f.kw(power.usual_kw)),
+          h.powerPriceSub.replace("{actual}", f.kw(power.actual_kw)).replace("{usual}", f.kw(power.usual_kw)) +
+            (power.no_battery_kw != null ? h.powerPriceNoBattery.replace("{kw}", f.kw(power.no_battery_kw)) : "")
+        )
+      );
+    }
+    if (totals?.days || power) {
+      const energy = totals?.days ? totals.saving_eur : 0;
+      savings.push(
+        tile(
+          h.totalSaving,
+          f.money(energy + (power?.saving_eur ?? 0)),
+          power ? powerPart(power.saving_eur).replace("{energy}", f.signed(energy)) : "",
           true
         )
       );
@@ -6352,11 +6392,9 @@ class SlemsPanel extends HTMLElement {
           totals.price_eur ? `${escapeHtml(h.partPrice)} <b>${escapeHtml(f.signed(totals.price_eur))}</b>` : "",
           totals.cap_eur ? `${escapeHtml(h.partCap)} <b>${escapeHtml(f.signed(totals.cap_eur))}</b>` : "",
           totals.hold_eur ? `${escapeHtml(h.partHold)} <b>${escapeHtml(f.signed(-totals.hold_eur))}</b>` : "",
-          totals.no_battery_cost_eur != null
-            ? `<span class="hint">${escapeHtml(h.noBattery.replace("{amount}", f.money(totals.no_battery_cost_eur)))}</span>`
-            : "",
         ].filter(Boolean)
       : [];
+    const tiles = [costs, savings].filter((list) => list.length).map((list) => `<div class="tiles">${list.join("")}</div>`);
     const summary = tiles.length
       ? `<section class="card"><h2>${escapeHtml(h.savingTitle)}</h2>
           ${
@@ -6368,7 +6406,7 @@ class SlemsPanel extends HTMLElement {
                 )}</p>`
               : ""
           }
-          <div class="tiles">${tiles.join("")}</div>
+          ${tiles.join("")}
           ${parts.length ? `<div class="history-parts">${parts.map((part) => `<span>${part}</span>`).join("")}</div>` : ""}</section>`
       : result.has_tariff === false
         ? `<section class="card"><p class="empty">${hintHtml(h.noTariff)}</p></section>`
@@ -6387,7 +6425,8 @@ class SlemsPanel extends HTMLElement {
           row.saving_eur != null
             ? `<span class="${row.saving_eur < -0.004 ? "loss" : ""}">${escapeHtml(f.money(row.saving_eur))}</span>`
             : `<span class="muted">–</span>`;
-        return `<tr class="${row === selected ? "selected" : ""}"><th scope="row"><button class="link" data-action="history-day" data-key="${
+        // The whole line selects the day; the button keeps it reachable by keyboard.
+        return `<tr class="${row === selected ? "selected" : ""}" data-action="history-day" data-key="${row.day}"><th scope="row"><button class="link" data-action="history-day" data-key="${
           row.day
         }" aria-pressed="${row === selected}">${escapeHtml(label)}</button>${
           note ? `<span class="sub">${escapeHtml(note)}</span>` : ""
@@ -8269,6 +8308,9 @@ const STYLE = `
   .h-chip { white-space: nowrap; }
   .history-table tbody th { font-weight: 400; color: var(--primary-text-color); }
   .history-table tbody th button.link { padding: 0; font-weight: 500; text-align: left; }
+  .history-table tbody tr[data-action] { cursor: pointer; }
+  .history-table tbody tr[data-action]:hover > * { background: color-mix(in srgb, var(--primary-color) 5%, transparent); }
+  .history .tiles + .tiles { margin-top: 12px; }
   .history-table tr.selected > * { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
   .history-table tr.sum > * { font-weight: 600; border-bottom: none; }
   .history-table .sub, .history-detail .sub { display: block; font-size: 12px; color: var(--secondary-text-color); margin-top: 2px; }
