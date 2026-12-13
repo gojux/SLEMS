@@ -58,24 +58,33 @@ const STRINGS = {
       batterySaving: "Saving by the batteries",
       batterySavingSub: "Uncontrolled against without batteries",
       saving: "Saving energy by SLEMS",
-      totalSaving: "Total saving by SLEMS",
+      heroLabel: "Saving by SLEMS {period}",
+      heroPeriods: { 7: "in the last 7 days", 14: "in the last 14 days", 30: "in the last 30 days", month: "this month" },
+      heroTogether: "Together with the batteries {amount} against no batteries",
+      legendEnergy: "Energy",
+      legendPower: "Power price",
+      protectTitle: "Protection charges",
+      protectLine: "Protection charges of the batteries from the grid: {count}, {kwh} kWh",
+      protectItem: "{name}: {starts}× started, {kwh} kWh from the grid",
+      protectNote: "Protection charges: {count}",
       totalSub: "Energy {energy}, power price {power}",
       uncertainty: "Model inaccuracy ± {amount}",
       uncertaintyUnknown: "Model inaccuracy not known yet",
-      powerPrice: "Power price {month} to date",
+      powerPrice: "Power price",
+      powerPriceMonth: "{month}: ",
       powerPriceSub: "Peak {actual} instead of {usual} kW",
       powerPriceNoBattery: ", without batteries {kw} kW",
       partPrice: "Price aware control",
       partCap: "Feed-in cap",
       partHold: "Holding for peaks",
       chartTitle: "Saving per day",
-      chartHint: "Energy only (import minus feed-in credit). Orange: more expensive than uncontrolled.",
+      chartHint: "Energy (import minus feed-in credit) and the share of the power price per day. Orange: more expensive than uncontrolled.",
       chartLabel: "Bar chart of the saving per day",
       tableTitle: "Controls per day",
       tableHint: "Select a day to see its details.",
       cols: {
         day: "Day",
-        saving: "Saving energy",
+        saving: "Saving",
         peak: "Peak shaving",
         price: "Price aware control",
         cap: "Feed-in cap",
@@ -134,7 +143,7 @@ const STRINGS = {
       noTariff: "Costs and savings need a tariff: add yours with **Add tariff** on the page of the SLEMS integration.",
       explain: [
         "The saving is the sum of what the controls did: the measured saving of every run of the price aware control, the energy the feed-in cap kept from being curtailed, minus the losses of the energy held for peaks. Days without any action show how far the battery model is off; that is the inaccuracy.",
-        "Power price: from the highest intervals of the finished days of the plants; only days recorded here count. Peak shaving saves only there: per day the saving in energy holds just its costs.",
+        "Power price: from the highest intervals of the finished days of the plants; only days recorded here count. Each day gets its share: by how much the saving of its month grew with it. In the energy alone, peak shaving shows only its costs.",
         "The values of a day appear in the night after it. Days before this record started only show peak shaving.",
       ],
     },
@@ -1064,24 +1073,33 @@ const STRINGS = {
       batterySaving: "Ersparnis durch die Batterien",
       batterySavingSub: "Ungeregelt gegenüber ohne Batterien",
       saving: "Ersparnis Energie durch SLEMS",
-      totalSaving: "Ersparnis gesamt durch SLEMS",
+      heroLabel: "Ersparnis durch SLEMS {period}",
+      heroPeriods: { 7: "in den letzten 7 Tagen", 14: "in den letzten 14 Tagen", 30: "in den letzten 30 Tagen", month: "in diesem Monat" },
+      heroTogether: "Zusammen mit den Batterien {amount} gegenüber ohne Batterien",
+      legendEnergy: "Energie",
+      legendPower: "Leistungspreis",
+      protectTitle: "Schutzladungen",
+      protectLine: "Schutzladungen der Batterien aus dem Netz: {count}, {kwh} kWh",
+      protectItem: "{name}: {starts}× gestartet, {kwh} kWh aus dem Netz",
+      protectNote: "Schutzladungen: {count}",
       totalSub: "Energie {energy}, Leistungspreis {power}",
       uncertainty: "Unschärfe des Modells ± {amount}",
       uncertaintyUnknown: "Unschärfe des Modells noch nicht bekannt",
-      powerPrice: "Leistungspreis {month} bisher",
+      powerPrice: "Leistungspreis",
+      powerPriceMonth: "{month}: ",
       powerPriceSub: "Spitze {actual} statt {usual} kW",
       powerPriceNoBattery: ", ohne Batterien {kw} kW",
       partPrice: "Preisbewusste Steuerung",
       partCap: "Einspeisebegrenzung",
       partHold: "Vorhalten für Spitzen",
       chartTitle: "Ersparnis je Tag",
-      chartHint: "Nur Energie (Bezug minus Einspeisevergütung). Orange: teurer als ungeregelt.",
+      chartHint: "Energie (Bezug minus Einspeisevergütung) und Anteil am Leistungspreis je Tag. Orange: teurer als ungeregelt.",
       chartLabel: "Balkendiagramm der Ersparnis je Tag",
       tableTitle: "Regelungen je Tag",
       tableHint: "Wähle einen Tag aus, um die Einzelheiten zu sehen.",
       cols: {
         day: "Tag",
-        saving: "Ersparnis Energie",
+        saving: "Ersparnis",
         peak: "Spitzenabfang",
         price: "Preisbewusste Steuerung",
         cap: "Einspeisebegrenzung",
@@ -1140,7 +1158,7 @@ const STRINGS = {
       noTariff: "Kosten und Ersparnis brauchen einen Tarif: Lege deinen mit **Tarif hinzufügen** auf der Seite der SLEMS-Integration an.",
       explain: [
         "Die Ersparnis ist die Summe dessen, was die Regelungen getan haben: die gemessene Ersparnis jedes Laufs der preisbewussten Steuerung, die Energie, die die Einspeisebegrenzung vor dem Abregeln bewahrt hat, abzüglich der Verluste der für Spitzen vorgehaltenen Energie. Tage ohne Eingriff zeigen, wie weit das Batteriemodell danebenliegt; das ist die Unschärfe.",
-        "Leistungspreis: aus den höchsten Intervallen der abgeschlossenen Tage der Anlagen; nur hier aufgezeichnete Tage zählen. Der Spitzenabfang spart nur dort: In der Ersparnis Energie je Tag stehen nur seine Kosten.",
+        "Leistungspreis: aus den höchsten Intervallen der abgeschlossenen Tage der Anlagen; nur hier aufgezeichnete Tage zählen. Jeder Tag bekommt seinen Anteil: um wie viel die Ersparnis seines Monats durch ihn gewachsen ist. In der Energie allein zeigt der Spitzenabfang nur seine Kosten.",
         "Die Werte eines Tages erscheinen in der Nacht danach. Tage vor Beginn dieser Aufzeichnung zeigen nur den Spitzenabfang.",
       ],
     },
@@ -6068,6 +6086,8 @@ class SlemsPanel extends HTMLElement {
       money: (value) => money.format(value),
       signed: (value) => sign(Math.round(value * 100)) + money.format(Math.abs(value)),
       kwh: (wh) => one.format((wh || 0) / 1000),
+      // Small energies (protection charges) with two decimals.
+      kwh2: (wh) => two.format((wh || 0) / 1000),
       kw: (value) => two.format(value),
       percent: (value) => `${sign(value)}${Math.abs(value)} %`,
       day: (iso, options) => new Date(`${iso}T12:00:00`).toLocaleDateString(language, options),
@@ -6137,23 +6157,47 @@ class SlemsPanel extends HTMLElement {
   /** The bars of the saving per day (oldest left). */
   _historyChart(rows, f) {
     const h = this._t.hist;
-    const days = rows.filter((row) => row.saving_eur != null).reverse();
+    const days = rows.filter((row) => row.total_eur != null).reverse();
     if (!days.length) return "";
+    // Energy and the share of the power price as stacked parts: positive ones
+    // up from zero, negative ones down from it.
+    const partsOf = (row) => [
+      ["energy", row.saving_eur ?? 0],
+      ["power", row.power_eur ?? 0],
+    ];
+    const up = (row) => partsOf(row).reduce((sum, [, value]) => sum + Math.max(0, value), 0);
+    const down = (row) => partsOf(row).reduce((sum, [, value]) => sum + Math.min(0, value), 0);
     const step = 80;
     // Few days keep the width of two weeks, so their bars do not grow huge.
     const width = Math.max(days.length, 14) * step;
-    const highest = Math.max(0.01, ...days.map((row) => row.saving_eur));
-    const lowest = Math.min(0, ...days.map((row) => row.saving_eur));
+    const highest = Math.max(0.01, ...days.map(up));
+    const lowest = Math.min(0, ...days.map(down));
     const top = 24;
     const plot = 110;
     const scale = plot / (highest - lowest);
     const zero = top + highest * scale;
     const every = Math.ceil(days.length / 16);
+    const withPower = days.some((row) => row.power_eur);
     const bars = days
       .map((row, index) => {
         const x = index * step + 16;
-        const size = Math.max(1, Math.abs(row.saving_eur) * scale);
-        const y = row.saving_eur >= 0 ? zero - size : zero;
+        let above = zero;
+        let below = zero;
+        const tooltip = escapeHtml(
+          `${f.day(row.day, { weekday: "short", day: "2-digit", month: "2-digit" })}: ${f.signed(row.total_eur)}` +
+            (row.power_eur != null
+              ? ` (${h.totalSub.replace("{energy}", f.signed(row.saving_eur ?? 0)).replace("{power}", f.signed(row.power_eur))})`
+              : "")
+        );
+        const rects = partsOf(row)
+          .filter(([, value]) => Math.abs(value) >= 0.005)
+          .map(([part, value]) => {
+            const size = Math.max(1, Math.abs(value) * scale);
+            const y = value > 0 ? (above -= size) : ((below += size), below - size);
+            const css = value > 0 ? part : "minus";
+            return `<rect class="${css}${row.running ? " running" : ""}" x="${x}" y="${y}" width="48" height="${size}"><title>${tooltip}</title></rect>`;
+          })
+          .join("");
         const label =
           index % every === 0
             ? `<text x="${x + 24}" y="${top + plot + 34}" text-anchor="middle">${escapeHtml(
@@ -6162,16 +6206,17 @@ class SlemsPanel extends HTMLElement {
             : "";
         const value =
           days.length <= 16
-            ? `<text class="value" x="${x + 24}" y="${row.saving_eur >= 0 ? y - 6 : zero - 6}" text-anchor="middle">${escapeHtml(
-                f.kw(row.saving_eur)
-              )}</text>`
+            ? `<text class="value" x="${x + 24}" y="${above - 6}" text-anchor="middle">${escapeHtml(f.kw(row.total_eur))}</text>`
             : "";
-        return `<rect class="${row.saving_eur >= 0 ? "plus" : "minus"}${row.running ? " running" : ""}" x="${x}" y="${y}" width="48" height="${size}" rx="2"><title>${escapeHtml(
-          `${f.day(row.day, { weekday: "short", day: "2-digit", month: "2-digit" })}: ${f.signed(row.saving_eur)}`
-        )}</title></rect>${value}${label}`;
+        return `${rects}${value}${label}`;
       })
       .join("");
-    return `<section class="card"><h2>${escapeHtml(h.chartTitle)}</h2>
+    const legend = withPower
+      ? `<div class="legend"><span class="legend-item"><span class="swatch history-energy"></span>${escapeHtml(
+          h.legendEnergy
+        )}</span><span class="legend-item"><span class="swatch history-power"></span>${escapeHtml(h.legendPower)}</span></div>`
+      : "";
+    return `<section class="card"><h2>${escapeHtml(h.chartTitle)}</h2>${legend}
       <div class="table-wrap"><svg class="history-chart" viewBox="0 0 ${width} ${top + plot + 44}" style="min-width:${Math.round(width * 0.8)}px" role="img" aria-label="${escapeHtml(h.chartLabel)}">
         <line x1="0" y1="${zero}" x2="${width}" y2="${zero}"></line>${bars}</svg></div>
       <p class="hint">${escapeHtml(h.chartHint)}</p></section>`;
@@ -6302,6 +6347,15 @@ class SlemsPanel extends HTMLElement {
         }),
       ]);
     }
+    if (row.protect) {
+      block(
+        h.protectTitle,
+        "",
+        row.protect.items.map((item) =>
+          fill(h.protectItem, { name: item.name, starts: item.starts, kwh: f.kwh2(item.wh) })
+        )
+      );
+    }
     if (row.observed_h > 0 && (row.pauses > 0 || (!row.running && row.observed_h < 23.5))) {
       block(h.notes, "", [fill(h.detailObserved, { hours: f.kwh(row.observed_h * 1000), pauses: row.pauses })]);
     }
@@ -6347,7 +6401,7 @@ class SlemsPanel extends HTMLElement {
       if (totals.no_battery_cost_eur != null) costs.push(tile(h.noBatteryCost, f.money(totals.no_battery_cost_eur)));
       costs.push(tile(h.usualCost, f.money(totals.usual_cost_eur)), tile(h.cost, f.money(totals.cost_eur)));
       if (totals.battery_eur != null) {
-        const batteryPower = power?.battery_saving_eur;
+        const batteryPower = totals.battery_power_eur;
         savings.push(
           tile(
             h.batterySaving,
@@ -6366,27 +6420,50 @@ class SlemsPanel extends HTMLElement {
         )
       );
     }
-    if (power) {
+    // The power price of the days in the period; the peaks are those of the month so far.
+    if (totals?.days && totals.power_eur != null) {
       savings.push(
         tile(
-          h.powerPrice.replace("{month}", monthName),
-          f.money(power.saving_eur),
-          h.powerPriceSub.replace("{actual}", f.kw(power.actual_kw)).replace("{usual}", f.kw(power.usual_kw)) +
-            (power.no_battery_kw != null ? h.powerPriceNoBattery.replace("{kw}", f.kw(power.no_battery_kw)) : "")
+          h.powerPrice,
+          f.money(totals.power_eur),
+          (power
+            ? h.powerPriceMonth.replace("{month}", monthName) +
+              h.powerPriceSub.replace("{actual}", f.kw(power.actual_kw)).replace("{usual}", f.kw(power.usual_kw))
+            : "") + (power?.no_battery_kw != null ? h.powerPriceNoBattery.replace("{kw}", f.kw(power.no_battery_kw)) : "")
         )
       );
     }
-    if (totals?.days || power) {
-      const energy = totals?.days ? totals.saving_eur : 0;
-      savings.push(
-        tile(
-          h.totalSaving,
-          f.money(energy + (power?.saving_eur ?? 0)),
-          power ? powerPart(power.saving_eur).replace("{energy}", f.signed(energy)) : "",
-          true
-        )
-      );
+    // The headline: what SLEMS saved in the period, energy and power price.
+    let hero = "";
+    if (totals?.days) {
+      const together =
+        totals.battery_eur != null ? totals.total_eur + totals.battery_eur + (totals.battery_power_eur ?? 0) : null;
+      hero = `<div class="history-hero"><span class="history-hero-value ${totals.total_eur < -0.004 ? "bad" : "good"}">${escapeHtml(
+        f.signed(totals.total_eur)
+      )}</span><div class="history-hero-text"><span class="history-hero-label">${escapeHtml(
+        h.heroLabel.replace("{period}", h.heroPeriods[state.period])
+      )}</span>${
+        totals.power_eur != null
+          ? `<span class="hint">${escapeHtml(powerPart(totals.power_eur).replace("{energy}", f.signed(totals.saving_eur)))}</span>`
+          : ""
+      }${
+        together != null
+          ? `<span class="hint">${escapeHtml(h.heroTogether.replace("{amount}", f.signed(together)))}</span>`
+          : ""
+      }</div></div>`;
     }
+    // Protection charges of the batteries in the period, per battery.
+    const protect = {};
+    for (const row of rows) {
+      for (const item of row.protect?.items || []) protect[item.name] = (protect[item.name] || 0) + item.starts;
+    }
+    const protectLine = totals?.protect_starts
+      ? `<p class="hint">${escapeHtml(
+          `${h.protectLine.replace("{count}", totals.protect_starts).replace("{kwh}", f.kwh2(totals.protect_wh))} (${Object.entries(protect)
+            .map(([name, starts]) => `${name}: ${starts}`)
+            .join(", ")})`
+        )}</p>`
+      : "";
     const parts = totals?.days
       ? [
           totals.price_eur ? `${escapeHtml(h.partPrice)} <b>${escapeHtml(f.signed(totals.price_eur))}</b>` : "",
@@ -6396,7 +6473,7 @@ class SlemsPanel extends HTMLElement {
       : [];
     const tiles = [costs, savings].filter((list) => list.length).map((list) => `<div class="tiles">${list.join("")}</div>`);
     const summary = tiles.length
-      ? `<section class="card"><h2>${escapeHtml(h.savingTitle)}</h2>
+      ? `<section class="card"><h2>${escapeHtml(h.savingTitle)}</h2>${hero}
           ${
             totals?.days
               ? `<p class="hint">${escapeHtml(
@@ -6407,7 +6484,7 @@ class SlemsPanel extends HTMLElement {
               : ""
           }
           ${tiles.join("")}
-          ${parts.length ? `<div class="history-parts">${parts.map((part) => `<span>${part}</span>`).join("")}</div>` : ""}</section>`
+          ${parts.length ? `<div class="history-parts">${parts.map((part) => `<span>${part}</span>`).join("")}</div>` : ""}${protectLine}</section>`
       : result.has_tariff === false
         ? `<section class="card"><p class="empty">${hintHtml(h.noTariff)}</p></section>`
         : "";
@@ -6416,14 +6493,25 @@ class SlemsPanel extends HTMLElement {
     const body = rows
       .map((row) => {
         const label = f.day(row.day, { weekday: "short", day: "2-digit", month: "2-digit" });
-        const note = row.running
-          ? h.running
-          : row.pauses > 0 || (row.observed_h > 0 && row.observed_h < 23.5)
-            ? h.observed.replace("{hours}", f.kwh(row.observed_h * 1000))
-            : "";
+        const note = [
+          row.running
+            ? h.running
+            : row.pauses > 0 || (row.observed_h > 0 && row.observed_h < 23.5)
+              ? h.observed.replace("{hours}", f.kwh(row.observed_h * 1000))
+              : "",
+          row.protect ? h.protectNote.replace("{count}", row.protect.starts) : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
         const saving =
-          row.saving_eur != null
-            ? `<span class="${row.saving_eur < -0.004 ? "loss" : ""}">${escapeHtml(f.money(row.saving_eur))}</span>`
+          row.total_eur != null
+            ? `<span class="${row.total_eur < -0.004 ? "loss" : ""}">${escapeHtml(f.money(row.total_eur))}</span>${
+                row.power_eur != null
+                  ? `<span class="sub">${escapeHtml(
+                      h.totalSub.replace("{energy}", f.signed(row.saving_eur ?? 0)).replace("{power}", f.signed(row.power_eur))
+                    )}</span>`
+                  : ""
+              }`
             : `<span class="muted">–</span>`;
         // The whole line selects the day; the button keeps it reachable by keyboard.
         return `<tr class="${row === selected ? "selected" : ""}" data-action="history-day" data-key="${row.day}"><th scope="row"><button class="link" data-action="history-day" data-key="${
@@ -6460,7 +6548,7 @@ class SlemsPanel extends HTMLElement {
         h.cols.saving
       )}</th>${HISTORY_PARTS.map((part) => `<th scope="col">${escapeHtml(h.cols[part])}</th>`).join("")}</tr></thead>
       <tbody>${body}<tr class="sum"><th scope="row">${escapeHtml(h.total)}</th><td>${
-        totals?.days ? escapeHtml(f.money(totals.saving_eur)) : ""
+        totals?.days ? escapeHtml(f.money(totals.total_eur)) : ""
       }</td>${HISTORY_PARTS.map((part) => `<td>${escapeHtml(sums[part])}</td>`).join("")}</tr></tbody></table></div>
       ${h.explain.map((note) => `<p class="hint">${escapeHtml(note)}</p>`).join("")}</section>`;
     this._setSection("history", head + summary + this._historyChart(rows, f) + table + this._historyDetail(selected, f));
@@ -8251,6 +8339,10 @@ const STYLE = `
   /* Accent for text: the theme colour itself is too light on light backgrounds. */
   :host { --slems-accent: color-mix(in srgb, var(--primary-color) 62%, black); }
   :host([dark]) { --slems-accent: var(--primary-color); }
+  /* The same for a saving (good) and a loss (bad) in the history tab. */
+  :host { --slems-good: color-mix(in srgb, var(--success-color, #43a047) 70%, black);
+    --slems-bad: color-mix(in srgb, var(--warning-color, #ffa600) 60%, black); }
+  :host([dark]) { --slems-good: var(--success-color, #43a047); --slems-bad: var(--warning-color, #ffa600); }
   :host { display: block; min-height: 100%; background: var(--primary-background-color); color: var(--primary-text-color);
     font-family: var(--ha-font-family-body, system-ui, -apple-system, "Segoe UI", sans-serif); }
   .page { max-width: 1280px; margin: 0 auto; padding: 0 16px 24px; }
@@ -8297,7 +8389,17 @@ const STYLE = `
   .history-chart { display: block; width: 100%; }
   .history-chart text { font-size: 12px; fill: var(--secondary-text-color); }
   .history-chart text.value { fill: var(--primary-text-color); }
-  .history-chart .plus { fill: var(--primary-color); }
+  .history-chart .energy, .swatch.history-energy { fill: var(--primary-color); background: var(--primary-color); }
+  .history-chart .power, .swatch.history-power {
+    fill: color-mix(in srgb, var(--primary-color) 55%, black); background: color-mix(in srgb, var(--primary-color) 55%, black); }
+  :host([dark]) .history-chart .power, :host([dark]) .swatch.history-power {
+    fill: color-mix(in srgb, var(--primary-color) 50%, white); background: color-mix(in srgb, var(--primary-color) 50%, white); }
+  .history-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin: 4px 0 16px; }
+  .history-hero-value { font-size: 40px; line-height: 1.1; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .history-hero-value.good { color: var(--slems-good); }
+  .history-hero-value.bad { color: var(--slems-bad); }
+  .history-hero-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .history-hero-label { font-size: 16px; }
   .history-chart .minus { fill: var(--warning-color, #c2570a); }
   .history-chart .running { opacity: 0.45; }
   .history-chart line { stroke: var(--divider-color); }

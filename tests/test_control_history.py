@@ -14,6 +14,7 @@ from custom_components.slems.control_history import (
     interval_powers,
     judge_day,
     play_usual,
+    power_shares,
     report,
     uncertainty_per_hour,
 )
@@ -245,6 +246,58 @@ def test_the_cushion_is_not_held_too_much() -> None:
     assert history.days["2026-12-02"]["peak_cushion_wh"] == 1250.0
 
 
+def test_protection_charges_count_their_starts_also_over_a_restart() -> None:
+    history = ControlHistory()
+    observe(history, at(2, 3, 0))
+    observe(history, at(2, 3, 1), protecting={"a": ("Venus 1", 600.0)})
+    observe(history, at(2, 3, 2), protecting={"a": ("Venus 1", 600.0), "b": ("Venus 2", 480.0)})
+    # Venus 1 is still charging after a restart: not a new start; its power was not read.
+    restored = ControlHistory.from_dict(history.as_dict())
+    observe(restored, at(2, 3, 3), protecting={"a": ("Venus 1", None)})
+    observe(restored, at(2, 3, 4))
+    observe(restored, at(2, 5, 0), protecting={"a": ("Venus 1", 600.0)})
+    observe(restored, at(2, 5, 1))
+    row = judge_day("2026-12-02", restored.days["2026-12-02"], None, None, date(2026, 12, 5))
+    assert row["protect"] == {
+        "starts": 3,
+        "wh": 38,
+        # Of the pause before 05:00 a minute counts, as for every value of the record.
+        "items": [{"name": "Venus 1", "starts": 2, "wh": 30}, {"name": "Venus 2", "starts": 1, "wh": 8}],
+    }
+    assert judge_day("2026-12-03", {}, None, None, date(2026, 12, 5))["protect"] is None
+
+
+def test_every_day_gets_its_share_of_the_power_price() -> None:
+    history = ControlHistory()
+    history.days = {
+        # The uncontrolled plant would have reached 5 kW, SLEMS held 4.
+        "2026-12-01": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [5.0], "peaks_kw": [4.0], "no_battery_peaks_kw": [6.0]}},
+        # Nothing higher: no share.
+        "2026-12-02": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [4.5], "peaks_kw": [4.0], "no_battery_peaks_kw": [5.0]}},
+        # The uncontrolled plant would have raised it to 7 kW.
+        "2026-12-03": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [7.0], "peaks_kw": [4.1], "no_battery_peaks_kw": [8.0]}},
+        # A new month starts anew.
+        "2027-01-01": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [5.0], "peaks_kw": [4.0]}},
+    }
+    shares = power_shares(history.days, _power_price())
+    # 6 € per kW with VAT.
+    assert shares["2026-12-01"] == (pytest.approx(6.0), pytest.approx(6.0))
+    assert shares["2026-12-02"] == (pytest.approx(0.0), pytest.approx(0.0))
+    # Without batteries 8 against 7 kW: no more than before (6 against 5).
+    assert shares["2026-12-03"] == (pytest.approx(11.4), pytest.approx(0.0))
+    assert shares["2027-01-01"] == (pytest.approx(6.0), None)
+    result = report(history, [], date(2026, 12, 4), date(2026, 12, 2), _power_price())
+    assert [(row["day"], row["power_eur"], row["total_eur"]) for row in result["days"]] == [
+        ("2026-12-03", 11.4, 11.4), ("2026-12-02", 0.0, 0.0),
+    ]
+    assert result["totals"]["power_eur"] == 11.4 and result["totals"]["total_eur"] == 11.4
+    assert result["totals"]["battery_power_eur"] == 0.0
+    # The month adds up to its saving.
+    assert sum(share for day, (share, _) in shares.items() if day < "2027") == pytest.approx(
+        result["power_price"]["saving_eur"]
+    )
+
+
 def test_the_other_controls_are_judged() -> None:
     record = {
         **RECORD,
@@ -337,6 +390,8 @@ def test_the_report_adds_up_the_period_and_the_power_price() -> None:
     assert result["totals"] == {
         "days": 2, "cost_eur": 5.5, "usual_cost_eur": 6.2, "saving_eur": 0.7, "price_eur": 0.8, "cap_eur": 0.0,
         "hold_eur": 0.1, "no_battery_cost_eur": 8.5, "battery_eur": 2.3, "uncertainty_eur": 0.1, "model_days": 1,
+        # The 3rd would have raised the month's peak to 6.1 kW: its share of the power price.
+        "power_eur": 6.6, "battery_power_eur": None, "total_eur": 7.3, "protect_starts": 0, "protect_wh": 0,
     }
     # The higher of the two days counts on both sides: 6.1 against 5.0 kW; without
     # batteries only once every day has it.

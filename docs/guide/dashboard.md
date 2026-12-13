@@ -133,15 +133,23 @@ every surplus and cover every import, without price aware control, peak
 shaving, feed-in cap, grid friendly charging and morning reserve. Choose the
 period at the top: 7, 14 or 30 days or the current month.
 
-**Costs and saving** shows the energy costs of the finished days in three
-steps: **without batteries**, **uncontrolled** and **with SLEMS**. Below them:
+**Costs and saving** starts with what SLEMS saved in the period, energy and
+power price together, in large type: green with a plus, orange with a minus if
+it cost more. Below it, what SLEMS and the batteries saved together against no
+batteries. Then the energy costs of the finished days in three steps:
+**without batteries**, **uncontrolled** and **with SLEMS**, and the parts:
 
 - **Saving by the batteries**: what the batteries save on their own, the
   uncontrolled plant against the plant without batteries; with a power price
   including its part,
 - **Saving energy by SLEMS**: the uncontrolled plant against SLEMS,
-- **Power price … to date**: what peak shaving saved in the month (see below),
-- **Total saving by SLEMS**: energy and power price together.
+- **Power price**: what peak shaving saved on the days of the period (see
+  below), with the peaks of the month so far.
+
+With a protection charge (a battery fell below its minimum state of charge and
+was charged back from the grid), a line says how often it happened per battery
+and how much energy it took from the grid; the table names it on its day, the
+details of the day per battery.
 
 The energy saving by SLEMS is the sum of what the controls did:
 
@@ -155,17 +163,21 @@ The energy saving by SLEMS is the sum of what the controls did:
 
 **Model inaccuracy** says how far this can be off: on days without any action
 the battery model should give the recorded costs; its mean deviation on those
-days, for the hours of the runs. With a power price, **Power price … to date**
-compares the highest intervals of the finished days of the plants; that is
-what peak shaving saved in the month so far. Peak shaving itself only shows up
-there: per day the energy saving only holds its costs (the energy charged for
-it from the grid), so a day with nothing but peak shaving is slightly negative.
+days, for the hours of the runs. With a power price, the highest intervals of
+the finished days of the plants are compared month by month. Each day gets its
+share: by how much the saving of its month grew with it. The day on which the
+uncontrolled plant would have raised the month's peak gets most of it; a day
+on which nothing higher came gets nothing. The shares of a month add up to its
+saving, and a later day does not change an earlier one. In the energy alone,
+peak shaving only shows its costs (the energy charged for it from the grid).
 The plant without batteries is reckoned per 5 minutes, so import and export
 within an hour do not cancel out.
 
-**Saving per day** shows the days as bars, a day that cost more than uncontrolled
-in orange. **Controls per day** has a line per day with a judgement per
-control; a dash means the control was off or had nothing to do:
+**Saving per day** shows the days as stacked bars, energy and the share of the
+power price in two blues, a part that cost more than uncontrolled in orange;
+the **Saving** column of the table names both parts. **Controls per day** has
+a line per day with a judgement per control; a dash means the control was off
+or had nothing to do:
 
 | Column | Judgement |
 |---|---|

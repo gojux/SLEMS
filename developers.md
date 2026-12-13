@@ -654,8 +654,20 @@ closed days of the month of the plants (without batteries only when every one
 of those days has it). `battery_eur` is the plant without batteries against
 the usual plant: what the batteries save on their own. Peak shaving earns
 only in the power price; its days carry the holding costs in the energy
-saving. *Held too much* leaves out the cushion of the day (`peak_cushion_wh`,
-the largest of its cycles; for older days the current one): it is held for a
+saving. So that a day and any period show both, `power_shares` gives each
+closed day its share of the power price: the saving of its month with the
+days until it, less the same until the day before. The shares of a month add
+up to its saving and a later day never changes an earlier one (a running
+total of the month would move the old bars, attributing it to the day of the
+uncontrolled peak would too, as that day changes). `total_eur` per day and
+for the period is energy plus that share; the headline of the tab shows it.
+Protection charges (`SlemsCoordinator.protect_charging`) are counted per
+battery and day (starts and the energy charged from the grid, from the
+measured AC power of the battery, the DC one where it gives none; the
+batteries charging at the last
+observation are stored, so a restart does not count a running one again).
+*Held too much* leaves out the cushion of the day (`peak_cushion_wh`, the
+largest of its cycles; for older days the current one): it is held for a
 surprise on purpose. A closed day carries `CLOSE_VERSION`; a day closed with
 an older one is closed again while its 5 minute statistics exist, so new
 values reach the recent days.
@@ -1825,7 +1837,10 @@ field of the consumer subentry, default on). The panel is removed on unload and 
 - Forecast accuracy: accuracy and the expected deviation of tomorrow only
   from `MIN_ACCURACY_DAYS` (7) compared days, before that *collecting data*.
 - History tab (`_renderHistory`): `slems/history` once per visit and period
-  (kept in the browser); totals as tiles, the saving per day as bars, a table
+  (kept in the browser); the saving of the period as a headline (green or
+  orange by sign, `--slems-good` / `--slems-bad`, darkened in light mode for
+  contrast like `--slems-accent`), totals as tiles, the saving per day as
+  stacked bars (energy, share of the power price), a table
   with a chip per control (`_historyCell`, classes in `HISTORY_CLASSES`) and
   the chosen day in sentences (`_historyDetail`). The judgements come from
   the backend (see History of the controls); the tab only words them.

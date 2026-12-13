@@ -7,7 +7,8 @@ over the websocket: no entity, nothing in the recorder.
 the range of the state of charge and when the batteries were full, the energy
 the batteries took above the feed-in cap and what still went over it, the grid
 import of the morning until the PV took over, the energy of every consumer
-and how much of it came from the grid. Events are added as they happen: the
+and how much of it came from the grid, the protection charges of the batteries
+(starts and the energy charged). Events are added as they happen: the
 measured saving of a run of the price aware control (see price_savings) on
 the day it ended, the result of a consumer's daily target.
 
@@ -22,7 +23,9 @@ costs of holding energy for peaks), not the difference between the model and
 the measurement of whole days: the model's inaccuracy would add up on
 ordinary days. The days without any action show that inaccuracy
 (``uncertainty_eur``). The power price is compared per month, from the
-highest intervals of each closed day of both plants.
+highest intervals of each closed day of the plants; each day gets its share
+of it (``power_shares``), so the saving of a day and of any period holds
+energy and power price.
 """
 
 from __future__ import annotations
@@ -110,6 +113,9 @@ class ControlHistory:
         self.days: dict[str, dict[str, Any]] = {}
         self._last: float | None = None
         self._saved_slot: int | None = None
+        # Batteries in their protection charge at the last observation (kept
+        # over a restart, so a running one is not counted again).
+        self._protecting: frozenset[str] = frozenset()
 
     def observe(
         self,
@@ -130,6 +136,7 @@ class ControlHistory:
         morning_planned: datetime | None = None,
         consumers: Mapping[str, tuple[str, float]] | None = None,
         peak_cushion_wh: float | None = None,
+        protecting: Mapping[str, tuple[str, float | None]] | None = None,
     ) -> bool:
         """The values of one control cycle at local ``moment``.
 
@@ -141,8 +148,9 @@ class ControlHistory:
         the part of the charging taken from above it; ``morning_planned``:
         the planned PV takeover of this morning while its gap is measured;
         ``consumers``: subentry id -> (name, power in W); ``peak_cushion_wh``:
-        the cushion of peak shaving, None when off. Returns whether the record
-        is due for saving.
+        the cushion of peak shaving, None when off; ``protecting``: subentry id
+        -> (name, AC power in W) of the batteries in their protection charge
+        from the grid. Returns whether the record is due for saving.
         """
         now = moment.timestamp()
         gap = None if self._last is None else max(0.0, now - self._last)
@@ -155,6 +163,14 @@ class ControlHistory:
         if gap is not None and gap >= PAUSE_S:
             day["pauses"] = day.get("pauses", 0) + 1
         day["enabled"] = sorted(set(day.get("enabled", ())) | set(enabled))
+        protecting = dict(protecting or {})
+        for key, (name, power_w) in protecting.items():
+            record = day.setdefault("protect", {}).setdefault(key, {"name": name, "starts": 0})
+            record["name"] = name
+            record["wh"] = record.get("wh", 0.0) + max(0.0, power_w or 0.0) * hours
+            if key not in self._protecting:
+                record["starts"] += 1
+        self._protecting = frozenset(protecting)
         if strategy is not None:
             day["controlled_s"] = day.get("controlled_s", 0.0) + seconds
             strategies = day.setdefault("strategies", {})
@@ -281,7 +297,7 @@ class ControlHistory:
             del self.days[day]
 
     def as_dict(self) -> dict[str, Any]:
-        return {"days": _rounded(self.days), "last": self._last}
+        return {"days": _rounded(self.days), "last": self._last, "protecting": sorted(self._protecting)}
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any] | None) -> ControlHistory:
@@ -295,6 +311,7 @@ class ControlHistory:
                 history.days[day] = dict(values)
         last = (data or {}).get("last")
         history._last = float(last) if isinstance(last, (int, float)) else None
+        history._protecting = frozenset(str(key) for key in (data or {}).get("protecting") or ())
         return history
 
 
@@ -585,6 +602,7 @@ def judge_day(
         "morning": _morning(record),
         "targets": _targets(record),
         "forecast": _forecast(record),
+        "protect": _protect(record),
     }
     parts = [
         row["price"]["saving_eur"] if row["price"] else None,
@@ -602,6 +620,63 @@ def judge_day(
 def _run_hours(run: Mapping[str, Any]) -> float:
     start, end = dt_util.parse_datetime(run["start"]), dt_util.parse_datetime(run["end"])
     return max(0.0, (end - start).total_seconds() / 3600) if start and end else 0.0
+
+
+def _protect(record: Mapping[str, Any]) -> dict | None:
+    """The protection charges from the grid of the day (a battery below its minimum)."""
+    items = [
+        {"name": item["name"], "starts": item["starts"], "wh": round(item.get("wh", 0.0))}
+        for item in (record.get("protect") or {}).values()
+        if item.get("starts") or item.get("wh")
+    ]
+    if not items:
+        return None
+    return {
+        "starts": sum(item["starts"] for item in items),
+        "wh": sum(item["wh"] for item in items),
+        "items": items,
+    }
+
+
+def power_shares(
+    days: Mapping[str, Mapping[str, Any]], price: PowerPrice | None
+) -> dict[str, tuple[float, float | None]]:
+    """Per closed day with intervals: its share of the power price saved by
+    SLEMS and by the batteries (None while a day of the month lacks the plant
+    without batteries). A day's share is how much the saving of its month,
+    with the days until it, grew by it: the shares of a month add up to its
+    saving, and a later day does not change an earlier one."""
+    if price is None:
+        return {}
+
+    def billed(values: list[float]) -> float:
+        return price.billed_kw(dict(enumerate(values)))  # type: ignore[arg-type]
+
+    shares: dict[str, tuple[float, float | None]] = {}
+    month = None
+    usual: list[float] = []
+    actual: list[float] = []
+    no_battery: list[float] | None = []
+    saved = battery_saved = 0.0
+    for day in sorted(days):
+        closed = days[day].get("closed") or {}
+        if not (closed.get("usual_peaks_kw") and closed.get("peaks_kw")):
+            continue
+        if day[:7] != month:
+            month, usual, actual, no_battery, saved, battery_saved = day[:7], [], [], [], 0.0, 0.0
+        usual += closed["usual_peaks_kw"]
+        actual += closed["peaks_kw"]
+        now_saved = price.cost(billed(usual)) - price.cost(billed(actual))
+        battery_share = None
+        if no_battery is not None and closed.get("no_battery_peaks_kw"):
+            no_battery += closed["no_battery_peaks_kw"]
+            now_battery = price.cost(billed(no_battery)) - price.cost(billed(usual))
+            battery_share, battery_saved = now_battery - battery_saved, now_battery
+        else:
+            no_battery = None
+        shares[day] = (now_saved - saved, battery_share)
+        saved = now_saved
+    return shares
 
 
 def uncertainty_per_hour(days: Mapping[str, Mapping[str, Any]], today: date) -> tuple[float | None, int]:
@@ -684,11 +759,25 @@ def report(
         if before is not None and before["day"][:7] != day[:7]:
             before = None
         rows.append(judge_day(day, history.days.get(day, {}), peaks.get(day), before, today, cushion_wh))
+    shares = power_shares(history.days, price)
+    for row in rows:
+        share, battery_share = shares.get(row["day"], (None, None))
+        row["power_eur"] = None if share is None else round(share, 2)
+        row["battery_power_eur"] = None if battery_share is None else round(battery_share, 2)
+        parts = [value for value in (row["saving_eur"], row["power_eur"]) if value is not None]
+        # The saving of the day by SLEMS: energy and its share of the power price.
+        row["total_eur"] = round(sum(parts), 2) if parts else None
     closed = [row for row in rows if row["cost_eur"] is not None]
 
     def total(values: Iterable[float | None]) -> float:
         return round(sum(value for value in values if value is not None), 2)
 
+    power_rows = [row for row in closed if row["power_eur"] is not None]
+    battery_power = (
+        total(row["battery_power_eur"] for row in power_rows)
+        if power_rows and all(row["battery_power_eur"] is not None for row in power_rows)
+        else None
+    )
     saving = total(row["saving_eur"] for row in closed)
     cost = total(row["cost_eur"] for row in closed)
     per_hour, model_days = uncertainty_per_hour(history.days, today)
@@ -714,6 +803,12 @@ def report(
             "battery_eur": None if no_battery_cost is None else round(no_battery_cost - (cost + saving), 2),
             "uncertainty_eur": None if per_hour is None else round(per_hour * run_hours, 2),
             "model_days": model_days,
+            # The shares of the power price of the days in the period (see power_shares).
+            "power_eur": total(row["power_eur"] for row in power_rows) if power_rows else None,
+            "battery_power_eur": battery_power,
+            "total_eur": total(row["total_eur"] for row in closed),
+            "protect_starts": sum(row["protect"]["starts"] for row in rows if row["protect"]),
+            "protect_wh": sum(row["protect"]["wh"] for row in rows if row["protect"]),
         },
         "power_price": _power_price(history.days, today.isoformat()[:7], price),
     }

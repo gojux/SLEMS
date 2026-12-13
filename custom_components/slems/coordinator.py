@@ -6001,6 +6001,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 if state.power_w and subentry_id in snapshot.consumer_configs
             },
             peak_cushion_wh=cushion_wh,
+            protecting=self._protecting_now(snapshot),
         ):
             self._save_control_history()
 
@@ -7229,6 +7230,20 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 )
             )
         return units
+
+    def _protecting_now(self, snapshot: SystemSnapshot) -> dict[str, tuple[str, float | None]]:
+        """Batteries in their protection charge: subentry id -> (name, measured
+        AC power, the DC one where the battery gives none)."""
+        result: dict[str, tuple[str, float | None]] = {}
+        for battery in self.batteries:
+            if battery.subentry_id not in self.protect_charging:
+                continue
+            telemetry = snapshot.batteries.get(battery.subentry_id)
+            power = None
+            if telemetry is not None:
+                power = telemetry.ac_power_w if telemetry.ac_power_w is not None else telemetry.power_w
+            result[battery.subentry_id] = (battery.name, power)
+        return result
 
     def _protect_charge_w(self, snapshot: SystemSnapshot) -> float:
         """Grid charge power of the protection charge (see PROTECT_CHARGE_BELOW_PCT).

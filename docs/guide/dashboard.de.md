@@ -144,16 +144,24 @@ preisbewusste Steuerung, Spitzenabfang, Einspeisebegrenzung, netzdienliches
 Laden und Morgenreserve. Den Zeitraum wählst du oben aus: 7, 14 oder 30 Tage
 oder der laufende Monat.
 
-**Kosten und Ersparnis** zeigt die Energiekosten der abgeschlossenen Tage in
-drei Stufen: **ohne Batterien**, **ungeregelt** und **mit SLEMS**. Darunter:
+**Kosten und Ersparnis** beginnt mit dem, was SLEMS im Zeitraum gespart hat,
+Energie und Leistungspreis zusammen, in großer Schrift: grün mit Plus, orange
+mit Minus, wenn es mehr gekostet hat. Darunter, was SLEMS und die Batterien
+zusammen gegenüber ohne Batterien gespart haben. Dann die Energiekosten der
+abgeschlossenen Tage in drei Stufen: **ohne Batterien**, **ungeregelt** und
+**mit SLEMS**, und die Anteile:
 
 - **Ersparnis durch die Batterien**: was die Batterien allein sparen, die
   ungeregelte Anlage gegenüber der Anlage ohne Batterien; mit einem
   Leistungspreis samt seinem Anteil,
 - **Ersparnis Energie durch SLEMS**: die ungeregelte Anlage gegenüber SLEMS,
-- **Leistungspreis … bisher**: was der Spitzenabfang im Monat gespart hat
-  (siehe unten),
-- **Ersparnis gesamt durch SLEMS**: Energie und Leistungspreis zusammen.
+- **Leistungspreis**: was der Spitzenabfang an den Tagen des Zeitraums gespart
+  hat (siehe unten), mit den Spitzen des Monats bisher.
+
+Gab es eine Schutzladung (eine Batterie fiel unter ihren Mindest-Ladezustand
+und wurde aus dem Netz zurückgeladen), sagt eine Zeile, wie oft je Batterie
+und wie viel Energie sie aus dem Netz gebraucht hat; die Tabelle nennt sie an
+ihrem Tag, die Einzelheiten des Tages je Batterie.
 
 Die Ersparnis Energie durch SLEMS ist die Summe dessen, was die Regelungen
 getan haben:
@@ -171,18 +179,21 @@ getan haben:
 **Unschärfe des Modells** sagt, wie weit das danebenliegen kann: An Tagen ohne
 Eingriff müsste das Batteriemodell die aufgezeichneten Kosten ergeben; seine
 mittlere Abweichung an diesen Tagen, für die Stunden der Läufe. Mit einem
-Leistungspreis vergleicht **Leistungspreis … bisher** die höchsten Intervalle
-der abgeschlossenen Tage der Anlagen; das hat der Spitzenabfang im Monat
-bisher gespart. Nur dort zeigt sich der Spitzenabfang selbst: In der Ersparnis
-Energie je Tag stehen nur seine Kosten (die dafür aus dem Netz geladene
-Energie), ein Tag mit nichts als Spitzenabfang ist deshalb leicht negativ. Die
-Anlage ohne Batterien wird je 5 Minuten gerechnet, damit sich Bezug und
-Einspeisung innerhalb einer Stunde nicht aufheben.
+Leistungspreis werden die höchsten Intervalle der abgeschlossenen Tage der
+Anlagen Monat für Monat verglichen. Jeder Tag bekommt seinen Anteil: um wie
+viel die Ersparnis seines Monats durch ihn gewachsen ist. Der Tag, an dem die
+ungeregelte Anlage die Monatsspitze angehoben hätte, bekommt das meiste; ein
+Tag ohne höhere Spitze bekommt nichts. Die Anteile eines Monats ergeben
+zusammen seine Ersparnis, und ein späterer Tag ändert einen früheren nicht. In
+der Energie allein zeigt der Spitzenabfang nur seine Kosten (die dafür aus dem
+Netz geladene Energie). Die Anlage ohne Batterien wird je 5 Minuten gerechnet,
+damit sich Bezug und Einspeisung innerhalb einer Stunde nicht aufheben.
 
-**Ersparnis je Tag** zeigt die Tage als Balken, einen Tag, der teurer war als
-ungeregelt, in Orange. **Regelungen je Tag** hat eine Zeile je Tag mit einem
-Urteil je Regelung; ein Strich heißt, die Regelung war aus oder hatte nichts zu
-tun:
+**Ersparnis je Tag** zeigt die Tage als gestapelte Balken, Energie und Anteil
+am Leistungspreis in zwei Blautönen, einen Teil, der teurer war als ungeregelt,
+in Orange; die Spalte **Ersparnis** der Tabelle nennt beide Teile.
+**Regelungen je Tag** hat eine Zeile je Tag mit einem Urteil je Regelung; ein
+Strich heißt, die Regelung war aus oder hatte nichts zu tun:
 
 | Spalte | Urteil |
 |---|---|
