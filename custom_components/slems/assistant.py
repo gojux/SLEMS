@@ -46,12 +46,11 @@ from .util import async_register_websocket_once, entity_ids, subentry_device_id
 
 _LOGGER = logging.getLogger(__name__)
 
-# Automatic values that suit every plant (see learning). The learned grid
-# targets are left out: their charging target is often far higher than
-# expected with quickly changing loads (under review).
+# Automatic values that suit every plant (see learning).
 AUTO_SWITCHES = (
     "auto_gain",
     "timing_auto",
+    "grid_targets_auto",
     "grid_friendly_buffer_auto",
     "charge_secured_buffer_auto",
     "night_reserve_auto",

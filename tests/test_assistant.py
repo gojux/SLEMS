@@ -55,11 +55,12 @@ def battery(**changes) -> BatteryFacts:
 
 def test_basic_rules_without_tariff() -> None:
     result = by_key(context())
-    for key in ("auto_gain", "timing_auto", "night_reserve_auto", "charge_secured_buffer_auto", "battery_priority_auto"):
+    for key in (
+        "auto_gain", "timing_auto", "grid_targets_auto", "night_reserve_auto", "charge_secured_buffer_auto",
+        "battery_priority_auto",
+    ):
         assert result[(key, None)].value is True
         assert result[(key, None)].sources[0].kind == "rule"
-    # The learned grid targets are under review.
-    assert ("grid_targets_auto", None) not in result
     assert result[("regular_full_charge", None)].value is True
     # No tariff: nothing from the tariff.
     assert ("grid_charge", None) not in result
