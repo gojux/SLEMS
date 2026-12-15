@@ -275,7 +275,8 @@ Laden geht die Energie in dieser Reihenfolge:
    erwarteten Spitze nach ihrer Entladeleistung; jede hält mindestens ihren
    Teil des Polsters (ihre Entladeleistung für eine Viertelstunde), und was in
    eine Batterie nicht passt, geht an die anderen,
-4. der Rest: zuerst die Batterie mit fälliger Vollladung, sonst die mit dem
+4. der Rest: zuerst die Batterie mit fälliger Vollladung (bis eine andere
+   wieder mehr als 1 Prozentpunkt unter ihrem Teil liegt), sonst die mit dem
    niedrigsten Ladezustand.
 
 Beim Entladen zählt Schritt 3 ebenfalls: Solange die Batterien das Haus mit

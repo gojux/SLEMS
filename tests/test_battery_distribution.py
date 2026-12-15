@@ -239,6 +239,37 @@ def test_charging_stages_base_target_then_full_charge() -> None:
     assert result.power_w["c"] == pytest.approx(300)
 
 
+def test_the_full_charge_keeps_its_turn_until_another_battery_is_clearly_behind() -> None:
+    from dataclasses import replace
+
+    def power_of_c(distributor: BatteryDistributor, t: float, soc_a: float, full_charge="c", **changes) -> float:
+        units = [
+            replace(unit("a", soc_a), base_pct=20.0, target_pct=23.5, **changes),
+            replace(unit("b", 24), base_pct=20.0, target_pct=22.5),
+            replace(unit("c", 50), base_pct=20.0, target_pct=23.5),
+        ]
+        return distributor.distribute(2000, units, SETTINGS, t, full_charge=full_charge).power_w["c"]
+
+    distributor = BatteryDistributor()
+    # Not its turn yet: a is below its target.
+    assert power_of_c(distributor, 0, 23.4) == 0
+    # Once all are there it gets the power and keeps it, also a little below the target.
+    assert power_of_c(distributor, 5, 23.5) == 2000
+    for t, soc in enumerate((23.4, 23.5, 23.0, 22.5), start=2):
+        assert power_of_c(distributor, t * 5, soc) == 2000
+    # More than 1 point behind: first back to the target.
+    assert power_of_c(distributor, 60, 22.4) == 0
+    assert power_of_c(distributor, 65, 23.4) == 0
+    assert power_of_c(distributor, 70, 23.5) == 2000
+    # Below the minimum state of charge at once.
+    assert power_of_c(distributor, 75, 23.4, below_min_soc=True) == 0
+    # Another battery due starts without the hold.
+    distributor = BatteryDistributor()
+    assert power_of_c(distributor, 0, 23.5) == 2000
+    power_of_c(distributor, 5, 23.4, full_charge="b")
+    assert distributor._full_first is None
+
+
 def _speed_units(fast_s: float = 1.0, slow_s: float = 6.0):
     from custom_components.slems.battery_distribution import BatteryUnit
 

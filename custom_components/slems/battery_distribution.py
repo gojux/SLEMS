@@ -41,8 +41,9 @@ battery_limits) gets that minimum first, the total less it is distributed as
 above with the rest of its charge power, whatever the direction.
 
 A battery due for its regular full charge (see full_charge) gets the charge
-power first once the others reached their minimum, base and target; the
-others share the rest as above. When discharging it is spared while the
+power first once the others reached their minimum, base and target, and
+keeps it until one of them is ``FULL_CHARGE_HOLD_PCT`` behind (at once below
+its minimum); the others share the rest as above. When discharging it is spared while the
 others can deliver the power, so what it got towards its full charge stays.
 The others count for that only with what they may give: not a battery at or
 below its target while energy is kept for peaks (see below), and not one its
@@ -74,6 +75,10 @@ MIN_RELEVANT_LOSS_W = 1.0
 # Ramp-out of a disabled battery; with the command transfer (about 1 s for two
 # Venus) the handover completes within 5 s.
 LEAVE_RAMP_S = 3.5
+# The battery due for its full charge keeps the charge power until another one
+# is this far below its base or target: the others stay right at their targets
+# then, and each step of 0.1 % moved the whole charge power there and back.
+FULL_CHARGE_HOLD_PCT = 1.0
 FULL_SOC_PCT = 99.5
 EMPTY_SOC_PCT = 0.5
 
@@ -159,6 +164,8 @@ class BatteryDistributor:
         self._last_call: float | None = None
         # Total the slow batteries follow (fast batteries first), None: not in use.
         self._settled: float | None = None
+        # The battery that gets the charge power first for its full charge.
+        self._full_first: str | None = None
 
     def distribute(
         self,
@@ -231,12 +238,14 @@ class BatteryDistributor:
     ) -> Distribution:
         unit = next((u for u in units if u.battery_id == full_charge), None)
         # Its turn once the others are below neither their minimum, their base
-        # nor their target (see charge_targets).
+        # nor their target (see charge_targets); then until one is clearly below.
+        hold = FULL_CHARGE_HOLD_PCT if full_charge is not None and self._full_first == full_charge else 0.0
         others_behind = any(
-            (u.below_min_soc or _stage(u)[0] < 2) and u.can(True) and not u.leaving
+            (u.below_min_soc or _behind_pct(u) > hold) and u.can(True) and not u.leaving
             for u in units
             if u is not unit
         )
+        self._full_first = None if others_behind or unit is None else unit.battery_id
         if unit is not None and total_w > 0 and unit.can(True) and not others_behind:
             first = min(total_w, unit.max_charge_w)
             others = [u for u in units if u is not unit]
@@ -551,6 +560,11 @@ def _stage(unit: BatteryUnit) -> tuple[int, float]:
     if unit.target_pct is not None and unit.soc_pct < unit.target_pct:
         return 1, unit.soc_pct - unit.target_pct
     return 2, unit.soc_pct
+
+
+def _behind_pct(unit: BatteryUnit) -> float:
+    """How far the state of charge is below the base and the target (0: at or above both)."""
+    return max(0.0, (unit.base_pct or 0.0) - unit.soc_pct, (unit.target_pct or 0.0) - unit.soc_pct)
 
 
 def _rank(unit: BatteryUnit, charging: bool) -> tuple[bool, int, float]:
