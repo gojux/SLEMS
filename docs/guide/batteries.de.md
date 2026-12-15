@@ -273,8 +273,8 @@ Laden geht die Energie in dieser Reihenfolge:
    der Leistung, die jede Batterie in einer Spitze liefert: die Batterie mit
    fälliger Vollladung ihre ganze Entladeleistung, die anderen den Rest der
    erwarteten Spitze nach ihrer Entladeleistung; jede hält mindestens ihren
-   Teil des Polsters (ihre Entladeleistung für eine Viertelstunde), und was in
-   eine Batterie nicht passt, geht an die anderen,
+   Teil des Polsters (ihre Entladeleistung für 10 Minuten einer
+   Viertelstunde), und was in eine Batterie nicht passt, geht an die anderen,
 4. der Rest: zuerst die Batterie mit fälliger Vollladung (bis eine andere
    wieder mehr als 1 Prozentpunkt unter ihrem Teil liegt), sonst die mit dem
    niedrigsten Ladezustand.

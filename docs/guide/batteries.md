@@ -265,8 +265,8 @@ the energy goes in this order:
    the power each battery delivers in a peak: the battery due for its full
    charge its whole discharge power, the others the rest of the expected
    peak by their discharge power; each keeps at least its part of the cushion
-   (its discharge power for one quarter hour), and what does not fit into a
-   battery goes to the others,
+   (its discharge power for 10 minutes of a quarter hour), and what does not
+   fit into a battery goes to the others,
 4. the rest: the battery due for its full charge first (until another one is
    more than 1 percentage point below its part again), else the lowest state
    of charge.

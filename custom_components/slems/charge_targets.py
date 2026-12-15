@@ -11,10 +11,10 @@ still chooses how many batteries run by their losses):
 3. With peak shaving and a power price, the energy up to the threshold, split
    by the power each battery delivers in a peak: the battery due for its full
    charge its whole discharge power, the others the rest of the expected peak
-   by their discharge power. Each keeps at least its part of the cushion (its
-   discharge power for one interval); what does not fit into a battery goes
-   to the others. So the batteries run empty about together, and the battery
-   due for its full charge comes close to it on the way.
+   by their discharge power. Each keeps at least its part of the cushion (see
+   peak_shaving.cushion_wh); what does not fit into a battery goes to the
+   others. So the batteries run empty about together, and the battery due for
+   its full charge comes close to it on the way.
 4. The rest: the battery due for its full charge first.
 """
 
@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+
+from .peak_shaving import cushion_wh
 
 BASE_PCT = 20.0
 
@@ -92,7 +94,7 @@ def _peak_shares(
     if total <= 0:
         return {}
     cushion = {
-        b.battery_id: min(room[b.battery_id], b.max_discharge_w * interval_s / 3600 / (b.efficiency or 1.0))
+        b.battery_id: min(room[b.battery_id], cushion_wh(b.max_discharge_w, interval_s) / (b.efficiency or 1.0))
         for b in batteries
     }
     cushion_sum = sum(cushion.values())

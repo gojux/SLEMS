@@ -29,7 +29,7 @@ def test_split_by_the_power_in_the_peak_with_a_full_charge() -> None:
     # the full charge battery 2.5 kW, the others 0.75 kW each.
     batteries = [venus("a"), venus("b"), venus("c")]
     targets = charge_targets(batteries, threshold_pct=52, peak_power_w=4000, full_charge="a")
-    cushion = 625.0
+    cushion = 2500 * 10 / 60  # 10 minutes at the discharge power
     rest = 6000 - 3 * cushion
     a = cushion + rest * 2500 / 4000
     b = cushion + rest * 750 / 4000
@@ -47,7 +47,7 @@ def test_a_full_battery_passes_the_rest_on() -> None:
 
 
 def test_only_the_cushion_when_the_threshold_is_low() -> None:
-    # 1.5 kWh above the minimum, less than the cushions (3 × 625 Wh): shared like them.
+    # 1.2 kWh above the minimum, less than the cushions (3 × 417 Wh): shared like them.
     batteries = [venus("a"), venus("b"), venus("c")]
-    targets = charge_targets(batteries, threshold_pct=22, peak_power_w=4000, full_charge="a")
-    assert all(t.target_pct == pytest.approx(22) for t in targets.values())
+    targets = charge_targets(batteries, threshold_pct=20, peak_power_w=4000, full_charge="a")
+    assert all(t.target_pct == pytest.approx(20) for t in targets.values())
