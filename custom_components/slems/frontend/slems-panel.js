@@ -45,7 +45,8 @@ const TRIAL_STATES = ["waiting", "running", "unclear", "failed"];
 
 const STRINGS = {
   en: {
-    history: "History",
+    // Name of the history tab ("history" is the link to Home Assistant's history of a consumer).
+    historyTab: "History",
     hist: {
       intro:
         "How the controls fitted on the last days and what they saved against the uncontrolled plant: the same plant whose batteries take every surplus and cover every import, without the other controls of SLEMS.",
@@ -70,6 +71,7 @@ const STRINGS = {
       totalSub: "Energy {energy}, power price {power}",
       uncertainty: "Model inaccuracy ± {amount}",
       uncertaintyUnknown: "Model inaccuracy not known yet",
+      uncertaintyNone: "Without runs of the price aware control nothing comes from the model",
       powerPrice: "Power price",
       powerPriceMonth: "{month}: ",
       powerPriceSub: "Peak {actual} instead of {usual} kW",
@@ -103,6 +105,7 @@ const STRINGS = {
       },
       ofTotal: "{met} of {total}",
       peakSub: "{highest} of {limit} kW",
+      peakQuiet: "Quiet day: {needed} of {expected} kWh expected",
       runsSub: "Runs: {count}",
       kwhAbsorbed: "{kwh} kWh absorbed",
       kwhOver: "{kwh} kWh above the limit",
@@ -1060,7 +1063,7 @@ const STRINGS = {
     },
   },
   de: {
-    history: "Historie",
+    historyTab: "Historie",
     hist: {
       intro:
         "Wie die Regelungen an den letzten Tagen gepasst haben und was sie gegenüber der ungeregelten Anlage gespart haben: dieselbe Anlage, deren Batterien jeden Überschuss laden und jeden Bezug decken, ohne die übrigen Regelungen von SLEMS.",
@@ -1085,6 +1088,7 @@ const STRINGS = {
       totalSub: "Energie {energy}, Leistungspreis {power}",
       uncertainty: "Unschärfe des Modells ± {amount}",
       uncertaintyUnknown: "Unschärfe des Modells noch nicht bekannt",
+      uncertaintyNone: "Ohne Läufe der preisbewussten Steuerung stammt nichts aus dem Modell",
       powerPrice: "Leistungspreis",
       powerPriceMonth: "{month}: ",
       powerPriceSub: "Spitze {actual} statt {usual} kW",
@@ -1118,6 +1122,7 @@ const STRINGS = {
       },
       ofTotal: "{met} von {total}",
       peakSub: "{highest} von {limit} kW",
+      peakQuiet: "Ruhiger Tag: {needed} von {expected} kWh erwartet",
       runsSub: "Läufe: {count}",
       kwhAbsorbed: "{kwh} kWh aufgenommen",
       kwhOver: "{kwh} kWh über der Grenze",
@@ -3899,7 +3904,10 @@ class SlemsPanel extends HTMLElement {
     this._setSection(
       "tabs",
       tabs
-        .map((tab) => `<button data-tab="${tab}" class="${tab === this._tab ? "active" : ""}">${t[tab]}</button>`)
+        .map(
+          (tab) =>
+            `<button data-tab="${tab}" class="${tab === this._tab ? "active" : ""}">${tab === "history" ? t.historyTab : t[tab]}</button>`
+        )
         .join("")
     );
     this.toggleAttribute("dark", Boolean(this._hass.themes?.darkMode));
@@ -6106,7 +6114,11 @@ class SlemsPanel extends HTMLElement {
     if (part === "peak") {
       return (
         chip(verdict) +
-        sub(h.peakSub.replace("{highest}", f.kw(value.highest_kw)).replace("{limit}", f.kw(value.limit_kw)))
+        sub(
+          value.quiet
+            ? h.peakQuiet.replace("{needed}", f.kwh2(value.needed_wh)).replace("{expected}", f.kwh2(value.expected_wh))
+            : h.peakSub.replace("{highest}", f.kw(value.highest_kw)).replace("{limit}", f.kw(value.limit_kw))
+        )
       );
     }
     if (part === "price") return chip(f.signed(value.saving_eur)) + sub(h.runsSub.replace("{count}", value.runs.length));
@@ -6416,7 +6428,12 @@ class SlemsPanel extends HTMLElement {
         tile(
           h.saving,
           f.money(totals.saving_eur),
-          totals.uncertainty_eur != null ? h.uncertainty.replace("{amount}", f.money(totals.uncertainty_eur)) : h.uncertaintyUnknown
+          // Only the runs of the price aware control come from the model.
+          !totals.price_eur
+            ? h.uncertaintyNone
+            : totals.uncertainty_eur != null
+              ? h.uncertainty.replace("{amount}", f.money(totals.uncertainty_eur))
+              : h.uncertaintyUnknown
         )
       );
     }

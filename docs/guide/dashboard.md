@@ -161,9 +161,13 @@ The energy saving by SLEMS is the sum of what the controls did:
 - **Holding for peaks**: the losses and the wear of the energy charged from the
   grid for peak shaving, as costs.
 
-**Model inaccuracy** says how far this can be off: on days without any action
-the battery model should give the recorded costs; its mean deviation on those
-days, for the hours of the runs. With a power price, the highest intervals of
+**Model inaccuracy** says how far the runs of the price aware control can be
+off: on days without any action the battery model should give the recorded
+costs; its mean deviation on those days, for the hours of the runs. Peak
+shaving and the feed-in cap hold their strategy for most of a day, so a day
+counts as without action as long as they moved less than 0.3 kWh. Without
+runs of the price aware control nothing comes from the model, and the tile
+says so. With a power price, the highest intervals of
 the finished days of the plants are compared month by month. Each day gets its
 share: by how much the saving of its month grew with it. The day on which the
 uncontrolled plant would have raised the month's peak gets most of it; a day
@@ -181,7 +185,7 @@ or had nothing to do:
 
 | Column | Judgement |
 |---|---|
-| **Peak shaving** | *held*: the highest quarter hour stayed below the limit; *tight*: the batteries nearly at their minimum or nearly all of the held energy needed; *held too much*: far more energy held than needed, beyond the cushion that is held for a surprise on purpose; *above the limit* / *peak rose*: the limit was exceeded, with the month's peak rising |
+| **Peak shaving** | *held*: the highest quarter hour stayed below the limit; *tight*: the batteries nearly at their minimum or nearly all of the held energy needed; *held too much*: far more energy held than needed, beyond the cushion that is held for a surprise on purpose, and also far more than the days before let expect (a day that needed little of what was expected is *held* with *quiet day*); *above the limit* / *peak rose*: the limit was exceeded, with the month's peak rising |
 | **Price aware control** | the measured saving of the runs that ended on that day; a loss in orange (mostly a forecast that was off) |
 | **Feed-in cap** | the saving, with the energy the batteries took above the limit; *above the limit* if energy still went over it |
 | **Grid friendly charging** | *full* with the time, or *not full* with the missing energy; grey if the uncontrolled plant would not have got full either |

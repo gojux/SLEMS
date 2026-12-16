@@ -64,6 +64,10 @@ INTERVENING = frozenset(
 )
 # A day with less time in them counts as without action.
 ACTED_S = 60.0
+# Controls counted by the energy they moved instead (see ``acted``), and how
+# much a day may hold to count as without action.
+BY_ENERGY = frozenset({"peak_shaving", "peak_charge", "feed_in_cap"})
+ACTED_WH = 300.0
 
 # Judging a day (``report``).
 # Peak shaving: the highest interval may exceed the limit by this (kW, rounding).
@@ -74,9 +78,12 @@ PEAK_OVER_KW = 0.02
 # keeps the import there.
 PEAK_TIGHT_SOC_PCT = 2.0
 PEAK_TIGHT_NEEDED_SHARE = 0.9
-# Held at least this (Wh) and needed less than this share of it: too much.
+# Held at least this (Wh) beyond the cushion and needed less than this share
+# of it: too much, if it was also more than this times what the days before
+# let expect (else the day was quiet: held as planned).
 PEAK_MUCH_MIN_WH = 500.0
 PEAK_MUCH_SHARE = 0.3
+PEAK_MUCH_EXPECTED = 1.5
 # Feed-in cap: energy over the limit below this (Wh) does not count.
 CAP_MIN_WH = 50.0
 # Grid friendly charging is judged with at least this time in its strategy (s).
@@ -387,10 +394,25 @@ def highest(price: PowerPrice, powers: Mapping[datetime, float]) -> list[float]:
     return values[: max(1, price.base.peak_count)]
 
 
-def acted(record: Mapping[str, Any]) -> bool:
-    """Whether a control changed the day against the usual plant."""
+def acted(record: Mapping[str, Any], peak_row: Mapping[str, Any] | None = None) -> bool:
+    """Whether a control changed the day against the usual plant noticeably.
+
+    Peak shaving and the feed-in cap hold their strategy for most of a day
+    even where they move hardly any energy, so they count by the energy they
+    moved (``ACTED_WH``: for peaks charged and delivered, see peak_history;
+    above the cap absorbed and fed in to make room); the other controls by
+    their time, a price run always."""
+    if record.get("price_runs"):
+        return True
     strategies = record.get("strategies") or {}
-    return sum(seconds for name, seconds in strategies.items() if name in INTERVENING) >= ACTED_S
+    timed = sum(seconds for name, seconds in strategies.items() if name in INTERVENING - BY_ENERGY)
+    moved = record.get("cap_absorbed_wh", 0.0) + record.get("cap_export_wh", 0.0)
+    if peak_row is not None:
+        moved += peak_row.get("charged_wh", 0.0) + peak_row.get("delivered_wh", 0.0)
+    elif any(name in strategies for name in ("peak_shaving", "peak_charge")):
+        # Without its record the energy of peak shaving is not known.
+        moved += ACTED_WH
+    return timed >= ACTED_S or moved >= ACTED_WH
 
 
 def _peak(
@@ -432,12 +454,22 @@ def _peak(
         and row.get("above_wh") is not None
         and expected_held >= PEAK_MUCH_MIN_WH
         and row["above_wh"] < expected_held * PEAK_MUCH_SHARE
+        and expected_held > (row.get("expected_wh") or 0.0) * PEAK_MUCH_EXPECTED
     ):
         verdict = "much"
     else:
         verdict = "good"
+    # Held as the days before let expect, but hardly needed: a quiet day, not a misjudgement.
+    quiet = (
+        verdict == "good"
+        and expected_held is not None
+        and row.get("above_wh") is not None
+        and expected_held >= PEAK_MUCH_MIN_WH
+        and row["above_wh"] < expected_held * PEAK_MUCH_SHARE
+    )
     return {
         "verdict": verdict,
+        "quiet": quiet,
         "highest_kw": highest_kw,
         "at": row.get("highest_quarter_start"),
         "limit_kw": round(limit_kw, 2),
@@ -679,16 +711,21 @@ def power_shares(
     return shares
 
 
-def uncertainty_per_hour(days: Mapping[str, Mapping[str, Any]], today: date) -> tuple[float | None, int]:
+def uncertainty_per_hour(
+    days: Mapping[str, Mapping[str, Any]],
+    today: date,
+    peaks: Mapping[str, Mapping[str, Any]] | None = None,
+) -> tuple[float | None, int]:
     """Mean difference (€ per hour) between the usual plant of the model and
-    the measurement on the closed days without action, and their number."""
+    the measurement on the closed days without action (``peaks``: the rows of
+    peak_history by day), and their number."""
     oldest = (today - timedelta(days=UNCERTAINTY_DAYS)).isoformat()
     differences = [
         abs(record["closed"]["model_diff_eur"])
         for day, record in days.items()
         if day >= oldest
         and (record.get("closed") or {}).get("model_diff_eur") is not None
-        and not acted(record)
+        and not acted(record, (peaks or {}).get(day))
     ]
     if not differences:
         return None, 0
@@ -780,7 +817,7 @@ def report(
     )
     saving = total(row["saving_eur"] for row in closed)
     cost = total(row["cost_eur"] for row in closed)
-    per_hour, model_days = uncertainty_per_hour(history.days, today)
+    per_hour, model_days = uncertainty_per_hour(history.days, today, peaks)
     run_hours = sum(
         _run_hours(run) for row in closed for run in (row["price"]["runs"] if row["price"] else [])
     )

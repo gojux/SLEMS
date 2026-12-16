@@ -176,9 +176,14 @@ getan haben:
 - **Vorhalten für Spitzen**: die Verluste und der Verschleiß der Energie, die
   für den Spitzenabfang aus dem Netz geladen wurde, als Kosten.
 
-**Unschärfe des Modells** sagt, wie weit das danebenliegen kann: An Tagen ohne
-Eingriff müsste das Batteriemodell die aufgezeichneten Kosten ergeben; seine
-mittlere Abweichung an diesen Tagen, für die Stunden der Läufe. Mit einem
+**Unschärfe des Modells** sagt, wie weit die Läufe der preisbewussten
+Steuerung danebenliegen können: An Tagen ohne Eingriff müsste das
+Batteriemodell die aufgezeichneten Kosten ergeben; seine mittlere Abweichung an
+diesen Tagen, für die Stunden der Läufe. Spitzenabfang und Einspeisebegrenzung
+halten ihre Strategie den größten Teil eines Tages, deshalb gilt ein Tag als
+ohne Eingriff, solange sie weniger als 0,3 kWh bewegt haben. Ohne Läufe der
+preisbewussten Steuerung stammt nichts aus dem Modell, das sagt dann auch die
+Kachel. Mit einem
 Leistungspreis werden die höchsten Intervalle der abgeschlossenen Tage der
 Anlagen Monat für Monat verglichen. Jeder Tag bekommt seinen Anteil: um wie
 viel die Ersparnis seines Monats durch ihn gewachsen ist. Der Tag, an dem die
@@ -197,7 +202,7 @@ Strich heißt, die Regelung war aus oder hatte nichts zu tun:
 
 | Spalte | Urteil |
 |---|---|
-| **Spitzenabfang** | *gehalten*: die höchste Viertelstunde blieb unter der Grenze; *knapp*: die Batterien fast am Minimum oder fast die ganze vorgehaltene Energie gebraucht; *zu viel vorgehalten*: viel mehr Energie vorgehalten als gebraucht, über das absichtlich vorgehaltene Polster für Überraschungen hinaus; *über der Grenze* / *Spitze gestiegen*: die Grenze wurde überschritten, mit gestiegener Monatsspitze |
+| **Spitzenabfang** | *gehalten*: die höchste Viertelstunde blieb unter der Grenze; *knapp*: die Batterien fast am Minimum oder fast die ganze vorgehaltene Energie gebraucht; *zu viel vorgehalten*: viel mehr Energie vorgehalten als gebraucht, über das absichtlich vorgehaltene Polster für Überraschungen hinaus, und auch viel mehr, als die Tage davor erwarten ließen (ein Tag, der wenig vom Erwarteten gebraucht hat, ist *gehalten* mit *ruhiger Tag*); *über der Grenze* / *Spitze gestiegen*: die Grenze wurde überschritten, mit gestiegener Monatsspitze |
 | **Preisbewusste Steuerung** | die gemessene Ersparnis der Läufe, die an dem Tag endeten; ein Verlust in Orange (meist eine Prognose, die danebenlag) |
 | **Einspeisebegrenzung** | die Ersparnis, mit der Energie, die die Batterien über der Grenze aufgenommen haben; *über der Grenze*, wenn trotzdem Energie darüber ging |
 | **Netzdienliches Laden** | *voll* mit der Uhrzeit oder *nicht voll* mit der fehlenden Energie; grau, wenn auch die ungeregelte Anlage nicht voll geworden wäre |

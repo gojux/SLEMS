@@ -238,6 +238,10 @@ def test_the_cushion_is_not_held_too_much() -> None:
     # A day without its own cushion takes the one of now.
     row = judge_day("2026-12-02", RECORD, _peak_row(above_wh=500), None, date(2026, 12, 5), 1250.0)
     assert row["peak"]["verdict"] == "good"
+    assert not judge_day("2026-12-02", RECORD, _peak_row(), None, date(2026, 12, 5))["peak"]["quiet"]
+    # Held as the days before let expect (2 against 1.5 kWh) but hardly needed: a quiet day.
+    row = judge_day("2026-12-02", RECORD, _peak_row(above_wh=20, expected_wh=1500), None, date(2026, 12, 5))
+    assert row["peak"]["verdict"] == "good" and row["peak"]["quiet"]
     # The cushion of the day is the largest of its cycles.
     history = ControlHistory()
     observe(history, at(2, 12, 0), peak_cushion_wh=1000.0)
@@ -296,6 +300,26 @@ def test_every_day_gets_its_share_of_the_power_price() -> None:
     assert sum(share for day, (share, _) in shares.items() if day < "2027") == pytest.approx(
         result["power_price"]["saving_eur"]
     )
+
+
+def test_peak_shaving_and_the_cap_act_by_the_energy_they_move() -> None:
+    # Peak shaving held its strategy all day but moved little: no action.
+    record = {"strategies": {"peak_shaving": 83000.0, "peak_charge": 240.0}}
+    assert not acted(record, {"charged_wh": 168, "delivered_wh": 32})
+    assert acted(record, {"charged_wh": 1047, "delivered_wh": 357})
+    # Without its record the energy of peak shaving is not known.
+    assert acted(record)
+    assert acted({"strategies": {"feed_in_cap": 3600.0}, "cap_absorbed_wh": 400.0})
+    assert not acted({"strategies": {"feed_in_cap": 3600.0}, "cap_absorbed_wh": 100.0})
+    # The other controls by their time, a price run always.
+    assert acted({"strategies": {"night_discharge": 120.0}})
+    assert acted({"strategies": {}, "price_runs": [{"saving_eur": 0.1}]})
+    days = {
+        "2026-12-14": {"strategies": record["strategies"], "closed": {"model_diff_eur": -0.07}},
+        "2026-12-13": {"strategies": record["strategies"], "closed": {"model_diff_eur": -0.11}},
+    }
+    peaks = {"2026-12-14": {"charged_wh": 168, "delivered_wh": 32}, "2026-12-13": {"charged_wh": 1047, "delivered_wh": 357}}
+    assert uncertainty_per_hour(days, date(2026, 12, 16), peaks) == (pytest.approx(0.07 / 24), 1)
 
 
 def test_the_other_controls_are_judged() -> None:

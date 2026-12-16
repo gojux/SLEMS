@@ -631,8 +631,12 @@ statistics exist (up to 9 days back, the reach of the 5 minute statistics):
   *usual plant* (batteries take every surplus and cover every deficit, as
   `price_backtest.play(prices=None)`). Its costs minus the recorded ones, with
   the energy it has left at the import price, is `model_diff_eur`: on a day
-  without action (`acted`, less than a minute in `INTERVENING` strategies) the
-  error of the model,
+  without action the error of the model. `acted`: no price run, less than a
+  minute in the other `INTERVENING` strategies and less than `ACTED_WH`
+  (300 Wh) moved by peak shaving (charged and delivered, from peak_history)
+  and the feed-in cap (absorbed, fed in to make room). Those two hold their
+  strategy for most of a day, so counted by time no day of a plant with peak
+  shaving was without action (production, December 2026),
 - `play_usual` per 5 minutes, continuing where it ended the day before (the
   measured state of charge would hand it the energy SLEMS charged for peaks):
   full or not, energy curtailed above the feed-in cap, and with a power price
