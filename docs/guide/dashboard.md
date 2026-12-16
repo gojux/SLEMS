@@ -159,7 +159,10 @@ The energy saving by SLEMS is the sum of what the controls did:
   limit, at the feed-in credit, less the losses and the wear of the battery
   energy fed in before a peak to make room for it,
 - **Holding for peaks**: the losses and the wear of the energy charged from the
-  grid for peak shaving, as costs.
+  grid for peak shaving, as costs, and the PV surplus the held energy left no
+  room for: exported with full batteries, up to what the batteries held more at
+  the start of the day than in the uncontrolled plant, at the import price it
+  would have saved less the feed-in credit it earned.
 
 **Model inaccuracy** says how far the runs of the price aware control can be
 off: on days without any action the battery model should give the recorded
@@ -179,14 +182,18 @@ within an hour do not cancel out.
 
 **Saving per day** shows the days as stacked bars, energy and the share of the
 power price in two blues, a part that cost more than uncontrolled in orange;
-the **Saving** column of the table names both parts. **Controls per day** has
+the **Saving** column of the table names both parts. **Batteries and SLEMS**
+above the chart shows the bars against the plant without batteries instead:
+below what the batteries save on their own, above what SLEMS adds. The part
+of the batteries moves between days: what is stored today and used tomorrow
+saves tomorrow. **Controls per day** has
 a line per day with a judgement per control; a dash means the control was off
 or had nothing to do:
 
 | Column | Judgement |
 |---|---|
-| **Peak shaving** | *held*: the highest quarter hour stayed below the limit; *tight*: the batteries nearly at their minimum or nearly all of the held energy needed; *held too much*: far more energy held than needed, beyond the cushion that is held for a surprise on purpose, and also far more than the days before let expect (a day that needed little of what was expected is *held* with *quiet day*); *above the limit* / *peak rose*: the limit was exceeded, with the month's peak rising |
-| **Price aware control** | the measured saving of the runs that ended on that day; a loss in orange (mostly a forecast that was off) |
+| **Peak shaving** | *held*: the highest quarter hour stayed below the limit; *tight*: the batteries nearly at their minimum or nearly all of the held energy needed; *held too much*: far more energy held than needed, beyond the cushion that is held for a surprise on purpose, and also far more than the days before let expect (a day that needed little of what was expected is *held* with *quiet day*), or at least 0.3 kWh of PV displaced; *above the limit* / *peak rose*: the limit was exceeded, with the month's peak rising |
+| **Price aware control** | the measured saving of the runs that ended on that day; a loss in orange (mostly a forecast that was off). With peak shaving the details name the energy imported during the runs while the batteries stood at its threshold: the plans do not count on the energy below it |
 | **Feed-in cap** | the saving, with the energy the batteries took above the limit; *above the limit* if energy still went over it |
 | **Grid friendly charging** | *full* with the time, or *not full* with the missing energy; grey if the uncontrolled plant would not have got full either |
 | **Morning reserve** | *fitted*, *too small* (import until the PV took over) or *too large* (energy left in the batteries) |

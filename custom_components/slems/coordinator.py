@@ -3873,6 +3873,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             peak_cushion_wh(battery.max_discharge_w, month.interval_s)
             if settings.peak_shaving and battery is not None and month is not None
             else None,
+            # The price plans do not discharge below the peak shaving threshold (see forecast_plan).
+            peak_threshold_pct
+            if settings.price_control and settings.peak_shaving and self.price_savings.run is not None
+            else None,
         )
         snapshot.distribution = self._distributor.distribute(
             allocation.battery_power_w,
@@ -5956,9 +5960,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         allocation: Allocation,
         wall_now: datetime,
         cushion_wh: float | None = None,
+        price_floor_pct: float | None = None,
     ) -> None:
         """Add this control cycle to the record of the day (see control_history);
-        ``cushion_wh``: the cushion of peak shaving, None when off."""
+        ``cushion_wh``: the cushion of peak shaving, None when off;
+        ``price_floor_pct``: the threshold below which a running price plan
+        does not discharge, None without one."""
         history = self.control_history
         enabled = [
             name
@@ -6002,6 +6009,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             },
             peak_cushion_wh=cushion_wh,
             protecting=self._protecting_now(snapshot),
+            price_floor_pct=price_floor_pct,
         ):
             self._save_control_history()
 

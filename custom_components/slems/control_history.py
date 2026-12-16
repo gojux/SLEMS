@@ -68,6 +68,8 @@ ACTED_S = 60.0
 # much a day may hold to count as without action.
 BY_ENERGY = frozenset({"peak_shaving", "peak_charge", "feed_in_cap"})
 ACTED_WH = 300.0
+# The batteries stand at the peak shaving threshold up to this above it (%).
+FLOOR_MARGIN_PCT = 0.5
 
 # Judging a day (``report``).
 # Peak shaving: the highest interval may exceed the limit by this (kW, rounding).
@@ -84,6 +86,8 @@ PEAK_TIGHT_NEEDED_SHARE = 0.9
 PEAK_MUCH_MIN_WH = 500.0
 PEAK_MUCH_SHARE = 0.3
 PEAK_MUCH_EXPECTED = 1.5
+# PV surplus the held energy left no room for (Wh): from this much too much.
+PEAK_DISPLACED_WH = 300.0
 # Feed-in cap: energy over the limit below this (Wh) does not count.
 CAP_MIN_WH = 50.0
 # Grid friendly charging is judged with at least this time in its strategy (s).
@@ -144,6 +148,7 @@ class ControlHistory:
         consumers: Mapping[str, tuple[str, float]] | None = None,
         peak_cushion_wh: float | None = None,
         protecting: Mapping[str, tuple[str, float | None]] | None = None,
+        price_floor_pct: float | None = None,
     ) -> bool:
         """The values of one control cycle at local ``moment``.
 
@@ -157,7 +162,9 @@ class ControlHistory:
         ``consumers``: subentry id -> (name, power in W); ``peak_cushion_wh``:
         the cushion of peak shaving, None when off; ``protecting``: subentry id
         -> (name, AC power in W) of the batteries in their protection charge
-        from the grid. Returns whether the record is due for saving.
+        from the grid; ``price_floor_pct``: the peak shaving threshold the
+        price aware control may not discharge below, while a run of it is
+        active (else None). Returns whether the record is due for saving.
         """
         now = moment.timestamp()
         gap = None if self._last is None else max(0.0, now - self._last)
@@ -198,6 +205,13 @@ class ControlHistory:
                 day["full_soc_pct"] = full_soc_pct
             if full and "full_at" not in day:
                 day["full_at"] = _clock(moment)
+            # Export with full batteries: the surplus they could not take (see pv_displaced).
+            if full and grid_w is not None and grid_w < 0:
+                day["export_full_wh"] = day.get("export_full_wh", 0.0) - grid_w * hours
+            # Import during a run of the price aware control while the batteries stand
+            # at the peak shaving threshold: the energy below it is held for peaks.
+            if price_floor_pct is not None and soc_pct <= price_floor_pct + FLOOR_MARGIN_PCT and (grid_w or 0.0) > 0:
+                day["price_floor_import_wh"] = day.get("price_floor_import_wh", 0.0) + grid_w * hours
         if peak_cushion_wh is not None:
             day["peak_cushion_wh"] = max(day.get("peak_cushion_wh", 0.0), peak_cushion_wh)
         if cap_limit_w is not None:
@@ -459,6 +473,11 @@ def _peak(
         verdict = "much"
     else:
         verdict = "good"
+    closed = record.get("closed") or {}
+    displaced = closed.get("pv_displaced_wh") or 0.0
+    # The held energy left no room for PV surplus: too much, whatever the peaks needed.
+    if verdict == "good" and displaced >= PEAK_DISPLACED_WH:
+        verdict = "much"
     # Held as the days before let expect, but hardly needed: a quiet day, not a misjudgement.
     quiet = (
         verdict == "good"
@@ -481,7 +500,14 @@ def _peak(
         "charged_wh": row["charged_wh"],
         "delivered_wh": row["delivered_wh"],
         "soc_min_pct": row["soc_pct_min"],
-        "hold_cost_eur": (record.get("closed") or {}).get("hold_cost_eur"),
+        "displaced_wh": round(displaced),
+        "displaced_eur": closed.get("pv_displaced_eur"),
+        # Losses and wear of the energy charged for peaks, and the PV it displaced.
+        "hold_cost_eur": (
+            None
+            if closed.get("hold_cost_eur") is None and closed.get("pv_displaced_eur") is None
+            else (closed.get("hold_cost_eur") or 0.0) + (closed.get("pv_displaced_eur") or 0.0)
+        ),
     }
 
 
@@ -494,6 +520,9 @@ def _price(record: Mapping[str, Any]) -> dict | None:
         "verdict": "good" if saving > 0.005 else "loss" if saving < -0.005 else "even",
         "saving_eur": round(saving, 2),
         "runs": [{**run, "saving_eur": round(run["saving_eur"], 2)} for run in runs],
+        # Imported during the runs while the batteries stood at the peak shaving
+        # threshold: the energy below it was held for peaks, not for the plan.
+        "floor_wh": round(record.get("price_floor_import_wh", 0.0)),
     }
 
 

@@ -64,6 +64,10 @@ const STRINGS = {
       heroTogether: "Together with the batteries {amount} against no batteries",
       legendEnergy: "Energy",
       legendPower: "Power price",
+      legendBattery: "Batteries",
+      views: { slems: "By SLEMS", all: "Batteries and SLEMS" },
+      chartHintAll:
+        "Against the plant without batteries: below what the batteries save on their own, above what SLEMS adds. A battery's part moves between days: what is stored today and used tomorrow saves tomorrow.",
       protectTitle: "Protection charges",
       protectLine: "Protection charges of the batteries from the grid: {count}, {kwh} kWh",
       protectItem: "{name}: {starts}× started, {kwh} kWh from the grid",
@@ -120,7 +124,12 @@ const STRINGS = {
       detailPeakHeld:
         "Held {held} kWh (of it the cushion for a surprise {cushion} kWh), needed {needed} kWh; the days before let expect {expected} kWh.",
       detailPeakCharged: "Charged from the grid for peaks: {charged} kWh, costs {cost}.",
+      detailPeakDisplaced:
+        "The held energy left no room for {kwh} kWh of PV surplus, exported instead with full batteries (costs {cost}).",
+      peakDisplaced: "PV displaced: {kwh} kWh",
       detailRun: "{start} – {end}: {acts}, {saving}",
+      detailPriceFloor:
+        "During the runs {kwh} kWh came from the grid while the batteries stood at the peak shaving threshold: the energy below it is held for peaks.",
       acts: { price_hold: "energy held", grid_charge: "charged from the grid", battery_export: "fed in from the batteries" },
       detailCap:
         "{absorbed} kWh above the limit went into the batteries, {over} kWh went over it. The uncontrolled plant would have lost {usual} kWh.",
@@ -1081,6 +1090,10 @@ const STRINGS = {
       heroTogether: "Zusammen mit den Batterien {amount} gegenüber ohne Batterien",
       legendEnergy: "Energie",
       legendPower: "Leistungspreis",
+      legendBattery: "Batterien",
+      views: { slems: "Durch SLEMS", all: "Batterien und SLEMS" },
+      chartHintAll:
+        "Gegenüber der Anlage ohne Batterien: unten, was die Batterien allein sparen, darüber, was SLEMS dazubringt. Der Anteil der Batterien verschiebt sich zwischen den Tagen: Was heute gespeichert und morgen verbraucht wird, spart erst morgen.",
       protectTitle: "Schutzladungen",
       protectLine: "Schutzladungen der Batterien aus dem Netz: {count}, {kwh} kWh",
       protectItem: "{name}: {starts}× gestartet, {kwh} kWh aus dem Netz",
@@ -1137,7 +1150,12 @@ const STRINGS = {
       detailPeakHeld:
         "Vorgehalten {held} kWh (davon Polster für Überraschungen {cushion} kWh), gebraucht {needed} kWh; die Tage davor ließen {expected} kWh erwarten.",
       detailPeakCharged: "Für Spitzen aus dem Netz geladen: {charged} kWh, Kosten {cost}.",
+      detailPeakDisplaced:
+        "Die vorgehaltene Energie ließ keinen Platz für {kwh} kWh PV-Überschuss, der stattdessen bei vollen Batterien eingespeist wurde (Kosten {cost}).",
+      peakDisplaced: "PV verdrängt: {kwh} kWh",
       detailRun: "{start} – {end}: {acts}, {saving}",
+      detailPriceFloor:
+        "Während der Läufe kamen {kwh} kWh aus dem Netz, während die Batterien an der Schwelle des Spitzenabfangs standen: Die Energie darunter ist für Spitzen vorgehalten.",
       acts: { price_hold: "Energie gehalten", grid_charge: "aus dem Netz geladen", battery_export: "aus den Batterien eingespeist" },
       detailCap:
         "{absorbed} kWh über der Grenze gingen in die Batterien, {over} kWh darüber hinaus. Die ungeregelte Anlage hätte {usual} kWh verloren.",
@@ -2368,6 +2386,8 @@ const TARIFF_SUM_KEY = "slems-tariff-sum";
 const SIM_VIEW_KEY = "slems-sim-view";
 // localStorage key of the period of the history tab: "7", "14", "30" or "month".
 const HISTORY_PERIOD_KEY = "slems-history-period";
+// localStorage key of the bars of the history tab: "slems" or "all" (with the batteries).
+const HISTORY_VIEW_KEY = "slems-history-view";
 const HISTORY_PERIODS = ["7", "14", "30", "month"];
 // History tab: the columns of the controls and the class of each judgement
 // ("h-ok", "h-mid", "h-bad"; others are neutral).
@@ -2478,10 +2498,12 @@ class SlemsPanel extends HTMLElement {
     // Tariff comparison (slems/tariff_comparison), loaded once per visit of the tab.
     this._tariffs = { result: null, requested: false };
     // History tab (slems/history): loaded once per visit and period; ``day``: the day shown in detail.
-    this._history = { period: "14", result: null, requested: false, day: null };
+    // ``view``: the bars per day by SLEMS ("slems") or against no batteries ("all").
+    this._history = { period: "14", result: null, requested: false, day: null, view: "slems" };
     try {
       const period = localStorage.getItem(HISTORY_PERIOD_KEY);
       if (HISTORY_PERIODS.includes(period)) this._history.period = period;
+      if (localStorage.getItem(HISTORY_VIEW_KEY) === "all") this._history.view = "all";
     } catch (err) {
       // Not readable: the default period.
     }
@@ -6115,9 +6137,11 @@ class SlemsPanel extends HTMLElement {
       return (
         chip(verdict) +
         sub(
-          value.quiet
-            ? h.peakQuiet.replace("{needed}", f.kwh2(value.needed_wh)).replace("{expected}", f.kwh2(value.expected_wh))
-            : h.peakSub.replace("{highest}", f.kw(value.highest_kw)).replace("{limit}", f.kw(value.limit_kw))
+          value.displaced_wh >= 300
+            ? h.peakDisplaced.replace("{kwh}", f.kwh2(value.displaced_wh))
+            : value.quiet
+              ? h.peakQuiet.replace("{needed}", f.kwh2(value.needed_wh)).replace("{expected}", f.kwh2(value.expected_wh))
+              : h.peakSub.replace("{highest}", f.kw(value.highest_kw)).replace("{limit}", f.kw(value.limit_kw))
         )
       );
     }
@@ -6171,12 +6195,19 @@ class SlemsPanel extends HTMLElement {
     const h = this._t.hist;
     const days = rows.filter((row) => row.total_eur != null).reverse();
     if (!days.length) return "";
-    // Energy and the share of the power price as stacked parts: positive ones
-    // up from zero, negative ones down from it.
+    // "all": against no batteries, the part of the batteries below the one of SLEMS.
+    const all = this._history.view === "all";
+    const batteryOf = (row) =>
+      row.no_battery_cost_eur != null && row.usual_cost_eur != null
+        ? row.no_battery_cost_eur - row.usual_cost_eur + (row.battery_power_eur ?? 0)
+        : null;
+    // The parts stacked: positive ones up from zero, negative ones down from it.
     const partsOf = (row) => [
+      ...(all ? [["battery", batteryOf(row) ?? 0]] : []),
       ["energy", row.saving_eur ?? 0],
       ["power", row.power_eur ?? 0],
     ];
+    const totalOf = (row) => row.total_eur + (all ? batteryOf(row) ?? 0 : 0);
     const up = (row) => partsOf(row).reduce((sum, [, value]) => sum + Math.max(0, value), 0);
     const down = (row) => partsOf(row).reduce((sum, [, value]) => sum + Math.min(0, value), 0);
     const step = 80;
@@ -6195,11 +6226,13 @@ class SlemsPanel extends HTMLElement {
         const x = index * step + 16;
         let above = zero;
         let below = zero;
+        const battery = batteryOf(row);
         const tooltip = escapeHtml(
-          `${f.day(row.day, { weekday: "short", day: "2-digit", month: "2-digit" })}: ${f.signed(row.total_eur)}` +
+          `${f.day(row.day, { weekday: "short", day: "2-digit", month: "2-digit" })}: ${f.signed(totalOf(row))}` +
             (row.power_eur != null
               ? ` (${h.totalSub.replace("{energy}", f.signed(row.saving_eur ?? 0)).replace("{power}", f.signed(row.power_eur))})`
-              : "")
+              : "") +
+            (all && battery != null ? `, ${h.legendBattery} ${f.signed(battery)}` : "")
         );
         const rects = partsOf(row)
           .filter(([, value]) => Math.abs(value) >= 0.005)
@@ -6218,20 +6251,31 @@ class SlemsPanel extends HTMLElement {
             : "";
         const value =
           days.length <= 16
-            ? `<text class="value" x="${x + 24}" y="${above - 6}" text-anchor="middle">${escapeHtml(f.kw(row.total_eur))}</text>`
+            ? `<text class="value" x="${x + 24}" y="${above - 6}" text-anchor="middle">${escapeHtml(f.kw(totalOf(row)))}</text>`
             : "";
         return `${rects}${value}${label}`;
       })
       .join("");
-    const legend = withPower
-      ? `<div class="legend"><span class="legend-item"><span class="swatch history-energy"></span>${escapeHtml(
-          h.legendEnergy
-        )}</span><span class="legend-item"><span class="swatch history-power"></span>${escapeHtml(h.legendPower)}</span></div>`
-      : "";
-    return `<section class="card"><h2>${escapeHtml(h.chartTitle)}</h2>${legend}
+    const item = (css, label) =>
+      `<span class="legend-item"><span class="swatch history-${css}"></span>${escapeHtml(label)}</span>`;
+    const legend =
+      withPower || all
+        ? `<div class="legend">${all ? item("battery", h.legendBattery) : ""}${item("energy", h.legendEnergy)}${
+            withPower ? item("power", h.legendPower) : ""
+          }</div>`
+        : "";
+    const views = `<div class="segmented" role="group">${["slems", "all"]
+      .map(
+        (key) =>
+          `<button data-action="history-view" data-key="${key}" class="${this._history.view === key ? "active" : ""}" aria-pressed="${
+            this._history.view === key
+          }">${escapeHtml(h.views[key])}</button>`
+      )
+      .join("")}</div>`;
+    return `<section class="card"><div class="chart-head"><h2>${escapeHtml(h.chartTitle)}</h2>${views}</div>${legend}
       <div class="table-wrap"><svg class="history-chart" viewBox="0 0 ${width} ${top + plot + 44}" style="min-width:${Math.round(width * 0.8)}px" role="img" aria-label="${escapeHtml(h.chartLabel)}">
         <line x1="0" y1="${zero}" x2="${width}" y2="${zero}"></line>${bars}</svg></div>
-      <p class="hint">${escapeHtml(h.chartHint)}</p></section>`;
+      <p class="hint">${escapeHtml(all ? h.chartHintAll : h.chartHint)}</p></section>`;
   }
 
   /** The chosen day of the history tab in sentences. */
@@ -6267,7 +6311,13 @@ class SlemsPanel extends HTMLElement {
         peak.charged_wh > 0
           ? fill(h.detailPeakCharged, {
               charged: f.kwh(peak.charged_wh),
-              cost: peak.hold_cost_eur != null ? f.money(peak.hold_cost_eur) : "–",
+              cost: peak.hold_cost_eur != null ? f.money(peak.hold_cost_eur - (peak.displaced_eur ?? 0)) : "–",
+            })
+          : "",
+        peak.displaced_wh > 0
+          ? fill(h.detailPeakDisplaced, {
+              kwh: f.kwh2(peak.displaced_wh),
+              cost: peak.displaced_eur != null ? f.money(peak.displaced_eur) : "–",
             })
           : "",
       ]);
@@ -6276,14 +6326,17 @@ class SlemsPanel extends HTMLElement {
       block(
         h.cols.price,
         chipOnly("price"),
-        price.runs.map((run) =>
-          fill(h.detailRun, {
-            start: f.clock(run.start),
-            end: f.clock(run.end),
-            acts: run.acts.map((act) => h.acts[act] || act).join(", ") || "–",
-            saving: f.signed(run.saving_eur),
-          })
-        )
+        [
+          ...price.runs.map((run) =>
+            fill(h.detailRun, {
+              start: f.clock(run.start),
+              end: f.clock(run.end),
+              acts: run.acts.map((act) => h.acts[act] || act).join(", ") || "–",
+              saving: f.signed(run.saving_eur),
+            })
+          ),
+          price.floor_wh > 0 ? h.detailPriceFloor.replace("{kwh}", f.kwh2(price.floor_wh)) : "",
+        ]
       );
     }
     if (cap) {
@@ -8095,6 +8148,17 @@ class SlemsPanel extends HTMLElement {
       this._render();
       return;
     }
+    const historyView = event.target.closest("[data-action='history-view']");
+    if (historyView) {
+      this._history.view = historyView.dataset.key === "all" ? "all" : "slems";
+      try {
+        localStorage.setItem(HISTORY_VIEW_KEY, this._history.view);
+      } catch (err) {
+        // Not stored: the choice lasts until the page is reloaded.
+      }
+      this._render();
+      return;
+    }
     const historyDay = event.target.closest("[data-action='history-day']");
     if (historyDay) {
       this._history.day = historyDay.dataset.key;
@@ -8407,6 +8471,7 @@ const STYLE = `
   .history-chart text { font-size: 12px; fill: var(--secondary-text-color); }
   .history-chart text.value { fill: var(--primary-text-color); }
   .history-chart .energy, .swatch.history-energy { fill: var(--primary-color); background: var(--primary-color); }
+  .history-chart .battery, .swatch.history-battery { fill: var(--c-battery); background: var(--c-battery); }
   .history-chart .power, .swatch.history-power {
     fill: color-mix(in srgb, var(--primary-color) 55%, black); background: color-mix(in srgb, var(--primary-color) 55%, black); }
   :host([dark]) .history-chart .power, :host([dark]) .swatch.history-power {

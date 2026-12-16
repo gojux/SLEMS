@@ -174,7 +174,11 @@ getan haben:
   des Verschleißes der Batterieenergie, die vor einer Spitze eingespeist
   wurde, um Platz dafür zu schaffen,
 - **Vorhalten für Spitzen**: die Verluste und der Verschleiß der Energie, die
-  für den Spitzenabfang aus dem Netz geladen wurde, als Kosten.
+  für den Spitzenabfang aus dem Netz geladen wurde, als Kosten, und der
+  PV-Überschuss, für den die vorgehaltene Energie keinen Platz ließ: bei vollen
+  Batterien eingespeist, höchstens so viel, wie die Batterien am Morgen mehr
+  enthielten als in der ungeregelten Anlage, zum Bezugspreis, den er gespart
+  hätte, abzüglich der Einspeisevergütung, die er eingebracht hat.
 
 **Unschärfe des Modells** sagt, wie weit die Läufe der preisbewussten
 Steuerung danebenliegen können: An Tagen ohne Eingriff müsste das
@@ -196,14 +200,18 @@ damit sich Bezug und Einspeisung innerhalb einer Stunde nicht aufheben.
 
 **Ersparnis je Tag** zeigt die Tage als gestapelte Balken, Energie und Anteil
 am Leistungspreis in zwei Blautönen, einen Teil, der teurer war als ungeregelt,
-in Orange; die Spalte **Ersparnis** der Tabelle nennt beide Teile.
+in Orange; die Spalte **Ersparnis** der Tabelle nennt beide Teile. **Batterien
+und SLEMS** über dem Diagramm zeigt die Balken stattdessen gegenüber der Anlage
+ohne Batterien: unten, was die Batterien allein sparen, darüber, was SLEMS
+dazubringt. Der Anteil der Batterien verschiebt sich zwischen den Tagen: Was
+heute gespeichert und morgen verbraucht wird, spart erst morgen.
 **Regelungen je Tag** hat eine Zeile je Tag mit einem Urteil je Regelung; ein
 Strich heißt, die Regelung war aus oder hatte nichts zu tun:
 
 | Spalte | Urteil |
 |---|---|
-| **Spitzenabfang** | *gehalten*: die höchste Viertelstunde blieb unter der Grenze; *knapp*: die Batterien fast am Minimum oder fast die ganze vorgehaltene Energie gebraucht; *zu viel vorgehalten*: viel mehr Energie vorgehalten als gebraucht, über das absichtlich vorgehaltene Polster für Überraschungen hinaus, und auch viel mehr, als die Tage davor erwarten ließen (ein Tag, der wenig vom Erwarteten gebraucht hat, ist *gehalten* mit *ruhiger Tag*); *über der Grenze* / *Spitze gestiegen*: die Grenze wurde überschritten, mit gestiegener Monatsspitze |
-| **Preisbewusste Steuerung** | die gemessene Ersparnis der Läufe, die an dem Tag endeten; ein Verlust in Orange (meist eine Prognose, die danebenlag) |
+| **Spitzenabfang** | *gehalten*: die höchste Viertelstunde blieb unter der Grenze; *knapp*: die Batterien fast am Minimum oder fast die ganze vorgehaltene Energie gebraucht; *zu viel vorgehalten*: viel mehr Energie vorgehalten als gebraucht, über das absichtlich vorgehaltene Polster für Überraschungen hinaus, und auch viel mehr, als die Tage davor erwarten ließen (ein Tag, der wenig vom Erwarteten gebraucht hat, ist *gehalten* mit *ruhiger Tag*), oder mindestens 0,3 kWh PV verdrängt; *über der Grenze* / *Spitze gestiegen*: die Grenze wurde überschritten, mit gestiegener Monatsspitze |
+| **Preisbewusste Steuerung** | die gemessene Ersparnis der Läufe, die an dem Tag endeten; ein Verlust in Orange (meist eine Prognose, die danebenlag). Mit Spitzenabfang nennen die Einzelheiten die Energie, die während der Läufe bezogen wurde, während die Batterien an seiner Schwelle standen: Die Pläne rechnen nicht mit der Energie darunter |
 | **Einspeisebegrenzung** | die Ersparnis, mit der Energie, die die Batterien über der Grenze aufgenommen haben; *über der Grenze*, wenn trotzdem Energie darüber ging |
 | **Netzdienliches Laden** | *voll* mit der Uhrzeit oder *nicht voll* mit der fehlenden Energie; grau, wenn auch die ungeregelte Anlage nicht voll geworden wäre |
 | **Morgenreserve** | *gepasst*, *zu klein* (Bezug, bis die PV übernommen hat) oder *zu groß* (Energie in den Batterien übrig) |

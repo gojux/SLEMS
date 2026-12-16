@@ -643,6 +643,13 @@ statistics exist (up to 9 days back, the reach of the 5 minute statistics):
   its highest intervals (`usual_peaks_kw`) next to the recorded ones,
 - `hold_cost_eur`: the energy charged for peaks (`peak_history`) times the
   round trip losses at the day's mean import price plus the wear,
+- `pv_displaced_wh` / `_eur` (`pv_displaced_wh`): the export while all
+  batteries were full (`export_full_wh`), at most what SLEMS held more at the
+  start of the day than the usual plant (`start_wh` against `usual_start_wh`),
+  only with peak shaving on and a start measured within the first 10 minutes;
+  priced import × efficiency − credit. It adds to the holding costs and from
+  `PEAK_DISPLACED_WH` (300 Wh) makes the day *held too much*. Measured, not
+  modelled: the day stays without action for the inaccuracy,
 - `cap_saving_eur`: (curtailed by the usual plant − `cap_excess_wh`) at the
   day's mean credit, less `cap_export_cost_eur`: the energy fed in to make
   room needs 1/eff² of it from the kept PV to be refilled, the difference at
@@ -667,6 +674,11 @@ up to its saving and a later day never changes an earlier one (a running
 total of the month would move the old bars, attributing it to the day of the
 uncontrolled peak would too, as that day changes). `total_eur` per day and
 for the period is energy plus that share; the headline of the tab shows it.
+With peak shaving, the price plans do not discharge below its threshold
+(`floor_pct`). What that holds back from them cannot be measured without a
+second plan, so the record only keeps a hint: the import during a run while
+the batteries stand within `FLOOR_MARGIN_PCT` of the threshold
+(`price_floor_import_wh`, in the details of the price aware control).
 Protection charges (`SlemsCoordinator.protect_charging`) are counted per
 battery and day (starts and the energy charged from the grid, from the
 measured AC power of the battery, the DC one where it gives none; the
@@ -1846,7 +1858,9 @@ field of the consumer subentry, default on). The panel is removed on unload and 
   (kept in the browser); the saving of the period as a headline (green or
   orange by sign, `--slems-good` / `--slems-bad`, darkened in light mode for
   contrast like `--slems-accent`), totals as tiles, the saving per day as
-  stacked bars (energy, share of the power price), a table
+  stacked bars (energy, share of the power price; with **Batteries and SLEMS**,
+  kept in the browser, the part of the batteries below: no batteries − usual
+  plant + their share of the power price), a table
   with a chip per control (`_historyCell`, classes in `HISTORY_CLASSES`) and
   the chosen day in sentences (`_historyDetail`). The judgements come from
   the backend (see History of the controls); the tab only words them.

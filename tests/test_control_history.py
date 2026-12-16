@@ -302,6 +302,34 @@ def test_every_day_gets_its_share_of_the_power_price() -> None:
     )
 
 
+def test_export_with_full_batteries_and_import_at_the_threshold_are_recorded() -> None:
+    history = ControlHistory()
+    observe(history, at(2, 12, 0))
+    observe(history, at(2, 12, 1), full=True, grid_w=-600.0, soc_pct=100.0)
+    observe(history, at(2, 12, 2), full=False, grid_w=-600.0)
+    # A run of the price aware control: import at the threshold (30 %) counts, above it not.
+    observe(history, at(2, 18, 0), soc_pct=30.3, grid_w=1200.0, price_floor_pct=30.0)
+    observe(history, at(2, 18, 1), soc_pct=30.3, grid_w=1200.0, price_floor_pct=30.0)
+    observe(history, at(2, 18, 2), soc_pct=45.0, grid_w=1200.0, price_floor_pct=30.0)
+    observe(history, at(2, 18, 3), soc_pct=30.0, grid_w=1200.0)
+    day = history.days["2026-12-02"]
+    assert day["export_full_wh"] == pytest.approx(10)
+    # Two minutes at 1.2 kW at the threshold.
+    assert day["price_floor_import_wh"] == pytest.approx(40)
+    record = {**day, "price_runs": [{"start": at(2, 17).isoformat(), "end": at(2, 21).isoformat(), "saving_eur": 0.2, "acts": []}]}
+    assert judge_day("2026-12-02", record, None, None, date(2026, 12, 5))["price"]["floor_wh"] == 40
+
+
+def test_displaced_pv_makes_the_holding_too_much_and_costs() -> None:
+    record = {**RECORD, "closed": {"hold_cost_eur": 0.05, "pv_displaced_wh": 800.0, "pv_displaced_eur": 0.15}}
+    peak = judge_day("2026-12-02", record, _peak_row(), None, date(2026, 12, 5))["peak"]
+    assert peak["verdict"] == "much" and peak["displaced_wh"] == 800
+    assert peak["hold_cost_eur"] == pytest.approx(0.2)
+    # Little displaced: as before.
+    record["closed"]["pv_displaced_wh"] = 100.0
+    assert judge_day("2026-12-02", record, _peak_row(), None, date(2026, 12, 5))["peak"]["verdict"] == "good"
+
+
 def test_peak_shaving_and_the_cap_act_by_the_energy_they_move() -> None:
     # Peak shaving held its strategy all day but moved little: no action.
     record = {"strategies": {"peak_shaving": 83000.0, "peak_charge": 240.0}}

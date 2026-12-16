@@ -147,6 +147,35 @@ async def test_without_batteries_import_and_export_within_an_hour_do_not_cancel_
     assert closed["no_battery_cost_eur"] == pytest.approx(20.5 * 0.30 - 11.5 * 0.08)
 
 
+def test_displaced_pv_is_at_most_what_slems_held_more_than_the_usual_plant() -> None:
+    history = ControlHistory()
+    history.days = {
+        "2026-12-01": {"closed": {"usual_end_wh": 500.0, "version": 2}},
+        "2026-12-02": {"enabled": ["peak_shaving"], "start_wh": 2000.0, "start_s": 10, "export_full_wh": 2400.0},
+    }
+    assert history_report.pv_displaced_wh(history, DAY) == 1500.0
+    history.days["2026-12-02"]["export_full_wh"] = 800.0
+    assert history_report.pv_displaced_wh(history, DAY) == 800.0
+    # Not measured from the start of the day, or without peak shaving: unknown.
+    history.days["2026-12-02"]["start_s"] = 3600
+    assert history_report.pv_displaced_wh(history, DAY) is None
+    history.days["2026-12-02"].update(start_s=10, enabled=[])
+    assert history_report.pv_displaced_wh(history, DAY) is None
+
+
+async def test_a_day_is_closed_with_the_costs_of_displaced_pv(
+    coordinator: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator.control_history.days["2026-12-02"].update(enabled=["peak_shaving"], export_full_wh=800.0)
+    coordinator.control_history.days["2026-12-01"] = {"closed": {"usual_end_wh": 0.0, "version": 2}}
+    monkeypatch.setattr(dt_util, "now", lambda: at(3, 1, 40))
+    assert await history_report.async_close_days(coordinator)
+    closed = coordinator.control_history.days["2026-12-02"]["closed"]
+    # Stored, 0.8 kWh would have saved 0.9 × 30 ct each instead of earning 8 ct.
+    assert closed["pv_displaced_wh"] == 800.0
+    assert closed["pv_displaced_eur"] == pytest.approx(0.8 * (0.9 * 0.30 - 0.08))
+
+
 async def test_the_feed_in_cap_saving_is_less_what_was_fed_in_to_make_room(
     coordinator: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:

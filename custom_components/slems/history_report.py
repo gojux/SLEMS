@@ -16,7 +16,8 @@ once their statistics exist (called every hour):
   whether it got full, what the feed-in cap would have curtailed and, with a
   power price, its highest intervals next to the recorded ones,
 * the costs of holding energy for peaks: the losses and the wear of what was
-  charged from the grid for them,
+  charged from the grid for them, and the PV surplus the held energy left no
+  room for (``pv_displaced_wh``),
 * the feed-in cap: the energy kept from curtailment at the credit, less the
   losses and the wear of the battery energy fed in to make room for it.
 
@@ -41,7 +42,7 @@ from .const import (
     CONF_GRID_POWER_INVERTED,
     DOMAIN,
 )
-from .control_history import highest, interval_powers, play_usual, report
+from .control_history import ControlHistory, highest, interval_powers, play_usual, report
 from .energy_history import async_grid_energy
 from .forecast import async_statistic_means, sum_series
 from .local_time import HOUR, next_start
@@ -187,7 +188,33 @@ async def _async_day_values(
             values["hold_cost_eur"] = (
                 peak.get("charged_wh", 0.0) / 1000 * (import_ct * losses + battery.wear_ct) / 100
             )
+        displaced = pv_displaced_wh(coordinator.control_history, day)
+        if displaced is not None:
+            values["pv_displaced_wh"] = displaced
+            if import_ct is not None and export_ct is not None:
+                # Stored, the surplus would have replaced import later; exported it earned the credit.
+                values["pv_displaced_eur"] = (
+                    displaced / 1000 * max(0.0, import_ct * battery.efficiency - export_ct) / 100
+                )
     return values
+
+
+def pv_displaced_wh(history: ControlHistory, day: date) -> float | None:
+    """PV surplus the batteries could not take because of the energy held for
+    peaks: exported with full batteries, at most what SLEMS had more in them at
+    the start of the day than the usual plant. None without peak shaving or
+    without a measured start."""
+    record = history.days.get(day.isoformat(), {})
+    start_wh = record.get("start_wh")
+    usual_wh = history.usual_start_wh(day)
+    if (
+        "peak_shaving" not in record.get("enabled", ())
+        or start_wh is None
+        or usual_wh is None
+        or record.get("start_s", START_WITHIN_S) >= START_WITHIN_S
+    ):
+        return None
+    return min(record.get("export_full_wh", 0.0), max(0.0, start_wh - usual_wh))
 
 
 def _mean_price(prices: dict[datetime, float | None], energy: dict[datetime, float]) -> float | None:
