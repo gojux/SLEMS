@@ -334,8 +334,9 @@ sections (**Operation**, **Charging from PV**, **Grid connection**,
 **Batteries** itself holds what applies to all of them. Below **Consumers**
 each consumer with settings has an entry (control, release, daily target,
 battery support, role in the feed-in cap, learning); **Consumers** opens the
-first one. On phones the navigation is shown
-above the section. **Operation** also shows the **Main functions** as tiles:
+first one. On phones the sections are shown as buttons above the section; the
+batteries or consumers appear in a second row once **Batteries** or
+**Consumers** is open. **Operation** also shows the **Main functions** as tiles:
 **Grid friendly charging**, **Feed-in cap**, **Night discharge**, **Import
 peak shaving** and, with market prices in the tariff, **Price control**, each
 on or off with its state now (e.g. the feed-in limit). Selecting a tile opens

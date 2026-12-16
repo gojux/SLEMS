@@ -7407,11 +7407,13 @@ class SlemsPanel extends HTMLElement {
       .map((b) => {
         const rows = this._batteryRows(b);
         if (!rows.length) return null;
-        const badge = this._clusterBadge("batteries", b.device_id);
+        const open = this._openCount("batteries", b.device_id);
+        const badge = this._badge(open);
         return {
           id: `battery:${b.device_id}`,
           label: b.name,
-          sub: true,
+          parent: "batteries",
+          open,
           badge,
           heading: `<h2 class="cluster-heading">${escapeHtml(b.name)}${badge}</h2>`,
           content: `<div class="settings">${rows.map((s) => this._control(s)).join("")}</div>`,
@@ -7428,7 +7430,7 @@ class SlemsPanel extends HTMLElement {
           id: `consumer:${c.device_id}`,
           device: c.device_id,
           label: c.name,
-          sub: true,
+          parent: "consumers",
           badge,
           heading: `<h2 class="cluster-heading">${escapeHtml(c.name)}${badge}</h2>`,
           content: blocks.map((block) => this._consumerBlockHtml(block)).join(""),
@@ -7441,7 +7443,7 @@ class SlemsPanel extends HTMLElement {
           id: "consumers",
           target: consumerEntries[0].id,
           label: t.consumers,
-          sub: false,
+          parent: null,
           badge: this._badge(consumerEntries.reduce((sum, entry) => sum + this._openCount("consumers", entry.device), 0)),
         }
       : null;
@@ -7463,15 +7465,32 @@ class SlemsPanel extends HTMLElement {
     const query = this._settingsSearch.trim().toLocaleLowerCase();
     // While searching the hits take the place of the section.
     const shown = query ? null : entries.find((entry) => entry.id === this._settingsSection) || entries[0];
-    const nav = entries
-      .map((entry) => {
-        const active = shown && entry.id === shown.id;
-        return `<button data-action="settings-section" data-section="${escapeHtml(entry.target || entry.id)}" class="${active ? "active" : ""}${
-          entry.sub ? " sub" : ""
-        }" aria-pressed="${active}">${escapeHtml(entry.label)}${entry.badge}</button>`;
-      })
+    const navButton = (entry, active, cls = "", badge = entry.badge) =>
+      `<button data-action="settings-section" data-section="${escapeHtml(entry.target || entry.id)}" class="${[active ? "active" : "", cls]
+        .filter(Boolean)
+        .join(" ")}" aria-pressed="${active}">${escapeHtml(entry.label)}${badge}</button>`;
+    const nav = entries.map((entry) => navButton(entry, !!shown && entry.id === shown.id, entry.parent ? "sub" : "")).join("");
+    // Phones: the sections in one row, the batteries or consumers of the open section in a row below.
+    // An entry whose section has nothing of its own (so no entry) stays in the first row.
+    const ids = new Set(entries.map((entry) => entry.id));
+    const parentOf = (entry) => (entry.parent && ids.has(entry.parent) ? entry.parent : null);
+    const group = shown ? parentOf(shown) || shown.id : null;
+    // The single batteries show only once "batteries" is open, so its badge counts theirs too (as "consumers" does).
+    const batteriesOpen = batteryEntries.reduce((sum, entry) => sum + entry.open, 0);
+    const phoneTop = entries
+      .filter((entry) => !parentOf(entry))
+      .map((entry) =>
+        navButton(entry, entry.id === group, "", entry.id === "batteries" ? this._badge(this._openCount("batteries") + batteriesOpen) : entry.badge)
+      )
       .join("");
-    const html = `<div class="settings-nav-layout"><nav class="settings-nav">${nav}</nav>${
+    const phoneSub = entries
+      .filter((entry) => parentOf(entry) && parentOf(entry) === group)
+      .map((entry) => navButton(entry, entry.id === shown.id))
+      .join("");
+    const phoneNav = `<nav class="settings-nav-phone"><div class="nav-row">${phoneTop}</div>${
+      phoneSub ? `<div class="nav-row nav-sub">${phoneSub}</div>` : ""
+    }</nav>`;
+    const html = `<div class="settings-nav-layout"><nav class="settings-nav">${nav}</nav>${phoneNav}${
       query
         ? this._searchResults(query)
         : shown
@@ -8714,6 +8733,15 @@ const STYLE = `
   .settings-nav button.active { color: var(--slems-accent); background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
   .settings-nav-layout .setting-block, .settings-cluster > .settings { max-width: 760px; }
   .settings-nav button.sub { padding-left: 28px; font-size: 13px; }
+  .settings-nav-phone { display: none; flex-direction: column; gap: 8px; }
+  .settings-nav-phone .nav-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .settings-nav-phone .nav-sub { padding-top: 8px; border-top: 1px solid var(--divider-color); }
+  .settings-nav-phone button { background: none; border: 1px solid var(--divider-color); border-radius: 16px; font: inherit;
+    font-size: 14px; padding: 4px 12px; cursor: pointer; color: var(--primary-text-color); }
+  .settings-nav-phone .nav-sub button { font-size: 13px; }
+  .settings-nav-phone button.active { color: var(--slems-accent); border-color: var(--slems-accent);
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
+  .settings-nav-phone .nav-badge { margin-left: 6px; }
   .setting-suggest { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--warning-color, #ffa600); }
   .setting-suggest.ok { display: inline-flex; margin: 0 0 0 4px; vertical-align: middle; color: var(--success-color, #43a047); }
   .setting-suggest.ok ha-icon, .setting-suggest.warn ha-icon { --mdc-icon-size: 16px; }
@@ -8753,7 +8781,8 @@ const STYLE = `
   .setting-effective { display: block; margin-top: 2px; font-size: 12px; color: var(--slems-accent); line-height: 1.35; }
   @media (max-width: 700px) {
     .settings-nav-layout { grid-template-columns: minmax(0, 1fr); }
-    .settings-nav { flex-direction: row; flex-wrap: wrap; position: static; }
+    .settings-nav { display: none; }
+    .settings-nav-phone { display: flex; }
     .settings-top { grid-template-columns: minmax(0, 1fr); }
     .settings-top > :first-child { display: none; }
     .settings-search { flex-basis: 100%; }

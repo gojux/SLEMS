@@ -366,7 +366,9 @@ Batterie einen eigenen Eintrag mit ihren Einstellungen, **Batterien** selbst
 enthält, was für alle gilt. Unter **Verbraucher** hat jeder Verbraucher mit
 Einstellungen einen Eintrag (Steuerung, Freigabe, Tagesziel,
 Batterie-Unterstützung, Einsatz in der Einspeisebegrenzung, Lernen);
-**Verbraucher** öffnet den ersten. Am Handy steht die Navigation über dem Bereich. **Betrieb** zeigt
+**Verbraucher** öffnet den ersten. Am Handy stehen die Bereiche als Schaltflächen
+über dem Bereich; die Batterien oder Verbraucher erscheinen in einer zweiten
+Zeile, sobald **Batterien** oder **Verbraucher** offen ist. **Betrieb** zeigt
 außerdem den Block **Wichtige Funktionen** mit Kacheln für **Netzdienliches
 Laden**, **Einspeisebegrenzung**, **Nachtentladung**, **Bezugsspitzen
 abfangen** und, mit Marktpreisen im Tarif, **Preisbewusste Steuerung**, jeweils
