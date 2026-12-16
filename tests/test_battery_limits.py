@@ -84,12 +84,42 @@ def test_top_taper_with_hysteresis() -> None:
     taper.update(3.43)
     assert not taper.active
     settings = BatteryLimitSettings()
-    limits = power_limits(2500, 2500, settings, SocWindow(), None, TemperatureLimit(), top_taper=True)
+    limits = power_limits(2500, 2500, settings, SocWindow(), None, TemperatureLimit(), top_taper_w=TOP_TAPER_W)
     assert limits.charge_w == TOP_TAPER_W and limits.charge_reason == "top"
     assert limits.discharge_w == 2500
     # A lower user limit stays the reason.
     low = BatteryLimitSettings(charge_limit_w=150)
-    assert power_limits(2500, 2500, low, SocWindow(), None, TemperatureLimit(), top_taper=True).charge_w == 150
+    assert power_limits(2500, 2500, low, SocWindow(), None, TemperatureLimit(), top_taper_w=200).charge_w == 150
+
+
+def test_top_taper_halves_the_power_each_time_the_voltage_is_reached() -> None:
+    from custom_components.slems.battery_limits import TOP_TAPER_W, TopTaper
+
+    taper = TopTaper()
+    taper.update(3.40, 88.0, 2500.0)
+    assert taper.limit_w is None
+    soc = 88.0
+    for released in (1250.0, 625.0, 312.5, TOP_TAPER_W, TOP_TAPER_W):
+        soc += 0.5
+        taper.update(3.48, soc, taper.limit_w or 2500.0)
+        assert taper.limit_w == TOP_TAPER_W
+        taper.update(3.50, soc, 200.0)  # the low power meanwhile does not count
+        taper.update(3.43, soc, 200.0)
+        assert taper.limit_w == released
+    # A little discharged: still limited; 2 points below the highest SoC no longer.
+    taper.update(3.35, soc - 1.9, -500.0)
+    assert taper.limit_w == TOP_TAPER_W
+    taper.update(3.35, soc - 2.0, -500.0)
+    assert taper.limit_w is None
+    # With less surplus than allowed the power reached counts.
+    taper.update(3.48, 95.0, 900.0)
+    taper.update(3.43, 95.0, 200.0)
+    assert taper.limit_w == 450
+    # Without a measured power only the voltage counts, as before.
+    taper = TopTaper()
+    taper.update(3.48)
+    taper.update(3.43)
+    assert taper.limit_w is None
 
 
 def test_bms_stop_limits_or_blocks_discharging() -> None:

@@ -48,6 +48,9 @@ MIN_REST_S = 120.0
 # 3.34 kW came with 1 kWh left of which 240 Wh were needed.
 HOLD_CUSHION_SHARE = 0.25
 KEEP_CUSHION_SHARE = 0.25
+# Mean of the house load and how long its highest value counts (see SmoothedLoad).
+LOAD_MEAN_S = 900.0
+LOAD_HOLD_S = 900.0
 # Resolution of the search for the free interval mean (kW).
 FREE_RESOLUTION_KW = 0.005
 # The mean import of an interval counts when values cover this share of it; a
@@ -198,6 +201,39 @@ def sustainable_hold_w(import_w: float, remaining_h: float, available_wh: float,
     if available_wh <= 0:
         return math.inf
     return max(hold_limit_w, import_w - available_wh / remaining_h)
+
+
+class SmoothedLoad:
+    """Load of the house for what a run still due needs (see run_reserve_wh).
+
+    The mean over about ``LOAD_MEAN_S``, and of it the highest value of the
+    last ``LOAD_HOLD_S``. With the load of the moment each defrosting or
+    kettle moved the threshold by more than the batteries need to start
+    charging from the grid, and what they charged went into the house again
+    as soon as the load was gone."""
+
+    def __init__(self) -> None:
+        self._mean: float | None = None
+        self._last = 0.0
+        self._seconds = 0.0
+        self._highest: list[tuple[float, float]] = []
+
+    def add(self, now: float, load_w: float | None) -> float:
+        """A value at unix time ``now`` (None: unknown right now); returns the load to count with."""
+        if load_w is None:
+            return self._highest[0][1] if self._highest else 0.0
+        gap = now - self._last
+        if self._mean is None or not 0 <= gap <= LOAD_MEAN_S:
+            self._mean, self._seconds, self._highest = load_w, 0.0, []
+        else:
+            # The plain mean until a whole period is covered, then a moving one.
+            self._seconds = min(LOAD_MEAN_S, self._seconds + gap)
+            if self._seconds > 0:
+                self._mean += (load_w - self._mean) * min(1.0, gap / self._seconds)
+        self._last = now
+        self._highest = [(at, w) for at, w in self._highest if at > now - LOAD_HOLD_S and w > self._mean]
+        self._highest.append((now, self._mean))
+        return self._highest[0][1]
 
 
 class RecentImport:

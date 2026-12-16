@@ -768,11 +768,13 @@ Entladeleistung** zeigen die aktuelle Grenze und ihren Grund.
 
 Kurz vor voll lädt SLEMS sanft (immer, nach Omnibattery): Sobald die höchste
 Zelle 3,48 V erreicht, lädt eine Batterie mit höchstens 200 W, bis die Zelle
-wieder unter 3,44 V fällt. Bei kleinem Strom gleicht das BMS die Zellen passiv
-aus, bevor die höchste Zelle die Ladung beendet; so werden die Batterien
-wirklich voll, mit kleinerem Zell-Delta, und die Zellen sehen weniger
-Spannungsspitze und Wärme. Das betrifft nur das letzte ein bis zwei Prozent;
-der Überschuss geht in der Zeit an die anderen Batterien oder die Verbraucher.
+wieder unter 3,44 V fällt, danach höchstens mit der Hälfte der Leistung, bei der
+sie 3,48 V erreicht hatte, und beim nächsten Mal mit der Hälfte davon. 2
+Prozentpunkte unter dem höchsten Ladezustand gilt wieder die volle Leistung. Bei
+kleinem Strom gleicht das BMS die Zellen passiv aus, bevor die höchste Zelle die
+Ladung beendet; so werden die Batterien wirklich voll, mit kleinerem Zell-Delta,
+und die Zellen sehen weniger Spannungsspitze und Wärme. Das betrifft meist nur
+die letzten Prozent, bei größerem Zell-Delta beginnt es früher; der Überschuss geht in der Zeit an die anderen Batterien oder die Verbraucher.
 Der Sensor **Erlaubte Ladeleistung** hat den Grund `top`; Batterien ohne
 Zellspannungen werden nicht begrenzt.
 

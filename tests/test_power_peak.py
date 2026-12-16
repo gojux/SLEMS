@@ -288,3 +288,34 @@ def test_a_run_still_due_keeps_the_threshold_and_is_held_evenly() -> None:
     # ... but with the run known the batteries keep 2.97 kW from its first minute.
     assert interval_limits(*args, run_hold_w=2967)[0] == pytest.approx(2967)
     assert interval_limits(*args, run_hold_w=float("inf"))[0] == pytest.approx(4000)
+
+
+def test_the_load_for_a_run_still_due_is_smoothed_and_falls_late() -> None:
+    from custom_components.slems.power_peak import SmoothedLoad
+
+    load = SmoothedLoad()
+    now = 1000.0
+    assert load.add(now, 800) == 800
+
+    def run(seconds: int, power_w: float) -> list[float]:
+        nonlocal now
+        values = []
+        for _ in range(seconds):
+            now += 1
+            values.append(load.add(now, power_w))
+        return values
+
+    assert run(1800, 800)[-1] == pytest.approx(800)
+    # One minute 3 kW more (a heat pump defrosting): not 3 kW but about 200 W.
+    peak = run(60, 3800)[-1]
+    assert 950 < peak < 1050
+    # It stays for a quarter hour, so what was charged for it is not given away at once.
+    assert min(run(880, 800)) == peak
+    # Then it falls slowly with the mean.
+    assert run(900, 800)[-1] < 900
+    # A lasting change counts after a while; unknown values change nothing.
+    high = run(2700, 2500)[-1]
+    assert high > 2400
+    assert load.add(now + 1, None) == high
+    # After a long pause it starts over.
+    assert load.add(now + 5000, 500) == 500

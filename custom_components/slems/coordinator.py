@@ -319,6 +319,7 @@ from .power_peak import (
     PowerPrice,
     KEEP_CUSHION_SHARE,
     RecentImport,
+    SmoothedLoad,
     interval_limits,
     peak_state as compute_peak_state,
     power_price,
@@ -1054,6 +1055,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.peak_history = PeakHistory()
         self._peak_trace = QuarterTrace()
         self._recent_import = RecentImport()
+        self._run_load = SmoothedLoad()
         self._price_trace = QuarterTrace()
         self._threshold_hold = ThresholdHold()
         # The block of peaks the threshold of peak shaving covers (see PeakProfile.block).
@@ -2319,7 +2321,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             battery.measured_power_w = telemetry.grid_side_power_w
             battery.measured_pv_w = telemetry.pv_w
             battery.measured_at = now
-            battery.top_taper.update(telemetry.extra.get("max_cell_voltage"))
+            battery.top_taper.update(
+                telemetry.extra.get("max_cell_voltage"), telemetry.soc_pct, telemetry.grid_side_power_w
+            )
             battery.capacity_learner.update(
                 now, telemetry.soc_pct, telemetry.power_w, battery.driver.capabilities.capacity_wh
             )
@@ -2603,7 +2607,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             use_soc_window=use_soc_window and caps.controllable,
             full_charge=battery.subentry_id == self.full_charge_battery,
             # Read-only batteries charge by their own logic.
-            top_taper=battery.top_taper.active and caps.controllable,
+            top_taper_w=battery.top_taper.limit_w if caps.controllable else None,
             bms_limit_w=battery.delivery.bms_limit_w,
             bms_full=battery.delivery.bms_full,
             own_pv_w=own_pv_w,
@@ -6035,19 +6039,20 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
     ) -> float:
         """The threshold of peak shaving does not fall while a run of a
         consumer is still due (see power_peak.threshold_with_run); only with a power price."""
-        month = self.peak_state()
-        runs = self._due_runs(snapshot) if month is not None else []
-        if not runs:
-            self._run_threshold_pct = None
-            self._log_run("threshold", None, "Peak shaving threshold: no run of a consumer due any more")
-            return threshold_pct
         # The import without the batteries and without what the consumers draw themselves now.
         drawn_now = sum(
             (state.total_power_w if state.total_power_w is not None else state.power_w) or 0.0
             for subentry_id, state in snapshot.consumers.items()
             if subentry_id in self.target_energy_wh
         )
-        other_w = (snapshot.grid_without_batteries_filtered_w or 0.0) - drawn_now
+        import_w = snapshot.grid_without_batteries_filtered_w
+        other_w = self._run_load.add(time.time(), None if import_w is None else import_w - drawn_now)
+        month = self.peak_state()
+        runs = self._due_runs(snapshot) if month is not None else []
+        if not runs:
+            self._run_threshold_pct = None
+            self._log_run("threshold", None, "Peak shaving threshold: no run of a consumer due any more")
+            return threshold_pct
         reserve_wh = sum(run_reserve_wh(power, energy, other_w, month.hold_limit_w) for power, energy, _ in runs)
         self._run_threshold_pct = max(self._run_threshold_pct or threshold_pct, threshold_pct)
         reserve_pct = reserve_wh / (battery.charge_efficiency or 1.0) / battery.capacity_wh * 100

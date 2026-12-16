@@ -725,11 +725,13 @@ power** and **Allowed discharge power** show the current limit and its reason.
 
 Near the top of the charge SLEMS charges gently (always, after Omnibattery's
 full charge voltage taper): once the highest cell reaches 3.48 V a battery
-charges with at most 200 W until the cell falls below 3.44 V again. At a low
-current the BMS balances the cells passively before the highest cell ends the
-charge, so the batteries get really full with a smaller cell delta, and the
-cells see less voltage peak and heat. It only affects the last one or two
-percent; the surplus meanwhile goes to the other batteries or the consumers.
+charges with at most 200 W until the cell falls below 3.44 V again, then with at
+most half the power it had reached 3.48 V at, and half of that the next time. 2
+percentage points below the highest state of charge the whole power returns. At a
+low current the BMS balances the cells passively before the highest cell ends
+the charge, so the batteries get really full with a smaller cell delta, and the
+cells see less voltage peak and heat. It mostly affects the last few percent, with
+a larger cell delta it begins earlier; the surplus meanwhile goes to the other batteries or the consumers.
 The sensor **Allowed charge power** has the reason `top`; batteries without cell
 voltages are not limited.
 

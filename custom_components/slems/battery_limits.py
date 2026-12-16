@@ -10,10 +10,13 @@
   for a plug-in system; never above the capability of the battery.
 * Top of the charge (after Omnibattery's full charge voltage taper): once the
   highest cell reaches ``TOP_TAPER_ON_V`` the battery charges with at most
-  ``TOP_TAPER_W`` until the cell falls below ``TOP_TAPER_OFF_V``. At a low
-  current the BMS balances the cells passively before the highest one ends
-  the charge, and the cells see less voltage peak and heat. Batteries
-  without cell voltages are not limited.
+  ``TOP_TAPER_W`` until the cell falls below ``TOP_TAPER_OFF_V``, then with
+  half the power it had reached the voltage at. The voltage of a cell rises
+  with the current: released to the whole power it was back at the limit
+  within seconds. The whole power returns ``SOC_REENTRY_MARGIN_PCT`` below the
+  highest SoC reached. At a low current the BMS balances the cells passively
+  before the highest one ends the charge, and the cells see less voltage peak
+  and heat. Batteries without cell voltages are not limited.
 * Own PV modules (batteries that feed the house only through their output):
   without charging from the grid the battery charges at most what its
   modules produce, and it discharges at most the highest output minus that
@@ -105,15 +108,34 @@ class SocWindow:
 
 
 class TopTaper:
-    """Charge power limited near the top of the charge, with hysteresis."""
+    """Charge power limited near the top of the charge, halved each time the
+    highest cell reaches the voltage again."""
 
     def __init__(self) -> None:
         self.active = False
+        # Charge power after the cell fell below the voltage again (None: not limited).
+        self._released_w: float | None = None
+        self._highest_soc: float | None = None
 
-    def update(self, max_cell_v: float | None) -> None:
+    @property
+    def limit_w(self) -> float | None:
+        """Highest charge power right now (None: not limited)."""
+        return TOP_TAPER_W if self.active else self._released_w
+
+    def update(self, max_cell_v: float | None, soc_pct: float | None = None, power_w: float | None = None) -> None:
+        """``power_w``: measured AC power (+charge)."""
         if max_cell_v is None:
             return
+        if self.limit_w is not None and soc_pct is not None:
+            self._highest_soc = max(self._highest_soc or 0.0, soc_pct)
+            if soc_pct <= self._highest_soc - SOC_REENTRY_MARGIN_PCT:
+                self._released_w = self._highest_soc = None
         if max_cell_v >= TOP_TAPER_ON_V:
+            if not self.active:
+                reached_w = max(0.0, power_w or 0.0)
+                if self._released_w is not None:
+                    reached_w = min(reached_w or self._released_w, self._released_w)
+                self._released_w = max(TOP_TAPER_W, reached_w / 2) if reached_w else None
             self.active = True
         elif max_cell_v < TOP_TAPER_OFF_V:
             self.active = False
@@ -144,7 +166,7 @@ def power_limits(
     *,
     use_soc_window: bool = True,
     full_charge: bool = False,
-    top_taper: bool = False,
+    top_taper_w: float | None = None,
     bms_limit_w: float | None = None,
     bms_full: bool = False,
     own_pv_w: float | None = None,
@@ -155,7 +177,7 @@ def power_limits(
     """Combine capability, user power limits, SoC window and temperature.
 
     ``full_charge``: the battery is due for its regular full charge and may
-    charge above its maximum SoC. ``bms_limit_w``: allowed discharge power
+    charge above its maximum SoC. ``top_taper_w``: see TopTaper. ``bms_limit_w``: allowed discharge power
     after the BMS stopped discharging (0: blocked). ``bms_full``: the BMS
     ended the charge below the maximum SoC (no charging). ``own_pv_w``:
     production of the battery's own PV modules (None: it has none), with
@@ -168,8 +190,8 @@ def power_limits(
     factor = temperature_factor(temperature_c, temperature)
     if factor < 1.0:
         charge, charge_reason = charge * factor, "temperature"
-    if top_taper and charge > TOP_TAPER_W:
-        charge, charge_reason = TOP_TAPER_W, "top"
+    if top_taper_w is not None and charge > top_taper_w:
+        charge, charge_reason = top_taper_w, "top"
     pv = max(0.0, own_pv_w) if own_pv_w is not None else None
     if pv is not None and not ac_charge and pv < charge:
         charge, charge_reason = pv, "pv"
