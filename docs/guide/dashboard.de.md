@@ -204,9 +204,14 @@ Spitzenabfang nur seine Kosten (die dafür aus dem Netz geladene Energie). Die
 Anlage ohne Batterien wird je 5 Minuten gerechnet,
 damit sich Bezug und Einspeisung innerhalb einer Stunde nicht aufheben.
 
-**Ersparnis je Tag** zeigt die Tage als gestapelte Balken, Energie und Anteil
-am Leistungspreis in zwei Blautönen, einen Teil, der teurer war als ungeregelt,
-in Orange; die Spalte **Ersparnis** der Tabelle nennt beide Teile. **Batterien
+**Ersparnis je Tag** zeigt die Tage als gestapelte Balken je Regelung: über der
+Linie, was sie gespart hat, darunter, was sie gekostet hat. Die Legende nennt
+die Regelungen mit einem Geldbetrag, die im Zeitraum eingeschaltet waren, auch
+wenn sie nichts gespart haben; ihr Symbol zeigt die Farbe für einen Gewinn
+(Plus) und für einen Verlust (Minus). Wähle einen Eintrag aus, um ihn auszublenden: Die Zahlen über den
+Balken zeigen dann nur die sichtbaren Teile, der Rest des Reiters bleibt gleich,
+und beim nächsten Öffnen ist wieder alles zu sehen. Die Spalte **Ersparnis** der
+Tabelle nennt Energie und Leistungspreis. **Batterien
 und SLEMS** über dem Diagramm zeigt die Balken stattdessen gegenüber der Anlage
 ohne Batterien: unten, was die Batterien allein sparen, darüber, was SLEMS
 dazubringt. Der Anteil der Batterien verschiebt sich zwischen den Tagen: Was

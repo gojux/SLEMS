@@ -420,6 +420,7 @@ def test_the_other_controls_are_judged() -> None:
     }
     row = judge_day("2026-12-02", record, None, None, date(2026, 12, 5))
     assert row["peak"] is None and not row["running"]
+    assert row["enabled"] == ["feed_in_cap", "night_discharge"]
     assert row["price"]["verdict"] == "loss" and row["price"]["saving_eur"] == -0.12
     assert row["cap"] == {
         "verdict": "good", "absorbed_wh": 1600, "over_wh": 20, "export_wh": 300, "export_cost_eur": 0.01,

@@ -654,6 +654,8 @@ def judge_day(
         "running": day == today.isoformat(),
         "observed_h": round(record.get("observed_s", 0.0) / 3600, 1),
         "pauses": record.get("pauses", 0),
+        # The controls switched on that day (see ``observe``).
+        "enabled": list(record.get("enabled") or ()),
         "cost_eur": closed.get("cost_eur"),
         "no_battery_cost_eur": closed.get("no_battery_cost_eur"),
         "peak": _peak(record, peak_row, peak_before, cushion_wh),

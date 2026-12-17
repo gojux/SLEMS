@@ -184,9 +184,13 @@ peak shaving only shows its costs (the energy charged for it from the grid).
 The plant without batteries is reckoned per 5 minutes, so import and export
 within an hour do not cancel out.
 
-**Saving per day** shows the days as stacked bars, energy and the share of the
-power price in two blues, a part that cost more than uncontrolled in orange;
-the **Saving** column of the table names both parts. **Batteries and SLEMS**
+**Saving per day** shows the days as stacked bars by control: above the line
+what it saved, below what it cost. The legend lists the controls with an amount
+in money that were switched on in the period, also those that saved nothing;
+its symbol shows the colour of a gain (plus) and of a loss (minus). Select an entry to hide
+it: the numbers above the bars then only hold the visible parts, the rest of
+the tab stays as it is, and the next visit shows everything again. The
+**Saving** column of the table names energy and power price. **Batteries and SLEMS**
 above the chart shows the bars against the plant without batteries instead:
 below what the batteries save on their own, above what SLEMS adds. The part
 of the batteries moves between days: what is stored today and used tomorrow

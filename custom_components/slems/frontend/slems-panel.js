@@ -62,8 +62,9 @@ const STRINGS = {
       heroLabel: "Saving by SLEMS {period}",
       heroPeriods: { 7: "in the last 7 days", 14: "in the last 14 days", 30: "in the last 30 days", month: "this month" },
       heroTogether: "Together with the batteries {amount} against no batteries",
-      legendEnergy: "Energy",
       legendPower: "Power price",
+      legendPowerPeak: "Peak shaving (power price)",
+      hiddenNote: "Hidden: {names}. The numbers only hold the visible parts.",
       legendBattery: "Batteries",
       views: { slems: "By SLEMS", all: "Batteries and SLEMS", peaks: "Peaks" },
       peaksTitle: "Prevented peaks",
@@ -98,7 +99,7 @@ const STRINGS = {
       partCap: "Feed-in cap",
       partHold: "Holding for peaks",
       chartTitle: "Saving per day",
-      chartHint: "Energy (import minus feed-in credit) and the share of the power price per day. Orange: more expensive than uncontrolled.",
+      chartHint: "Above the line saved, below it more expensive than uncontrolled, by control. The legend lists the controls switched on in this period; select an entry to hide it.",
       chartLabel: "Bar chart of the saving per day",
       tableTitle: "Controls per day",
       tableHint: "Select a day to see its details.",
@@ -1102,8 +1103,9 @@ const STRINGS = {
       heroLabel: "Ersparnis durch SLEMS {period}",
       heroPeriods: { 7: "in den letzten 7 Tagen", 14: "in den letzten 14 Tagen", 30: "in den letzten 30 Tagen", month: "in diesem Monat" },
       heroTogether: "Zusammen mit den Batterien {amount} gegenüber ohne Batterien",
-      legendEnergy: "Energie",
       legendPower: "Leistungspreis",
+      legendPowerPeak: "Spitzenabfang (Leistungspreis)",
+      hiddenNote: "Ausgeblendet: {names}. Die Zahlen zeigen nur die sichtbaren Teile.",
       legendBattery: "Batterien",
       views: { slems: "Durch SLEMS", all: "Batterien und SLEMS", peaks: "Spitzen" },
       peaksTitle: "Verhinderte Spitzen",
@@ -1138,7 +1140,7 @@ const STRINGS = {
       partCap: "Einspeisebegrenzung",
       partHold: "Vorhalten für Spitzen",
       chartTitle: "Ersparnis je Tag",
-      chartHint: "Energie (Bezug minus Einspeisevergütung) und Anteil am Leistungspreis je Tag. Orange: teurer als ungeregelt.",
+      chartHint: "Über der Linie gespart, darunter teurer als ungeregelt, je Regelung. Die Legende nennt die Regelungen, die in diesem Zeitraum eingeschaltet waren; wähle einen Eintrag aus, um ihn auszublenden.",
       chartLabel: "Balkendiagramm der Ersparnis je Tag",
       tableTitle: "Regelungen je Tag",
       tableHint: "Wähle einen Tag aus, um die Einzelheiten zu sehen.",
@@ -2528,7 +2530,7 @@ class SlemsPanel extends HTMLElement {
     this._tariffs = { result: null, requested: false };
     // History tab (slems/history): loaded once per visit and period; ``day``: the day shown in detail.
     // ``view``: the bars per day by SLEMS ("slems"), against no batteries ("all") or the prevented peaks ("peaks").
-    this._history = { period: "14", result: null, requested: false, day: null, view: "slems" };
+    this._history = { period: "14", result: null, requested: false, day: null, view: "slems", hidden: new Set() };
     try {
       const period = localStorage.getItem(HISTORY_PERIOD_KEY);
       if (HISTORY_PERIODS.includes(period)) this._history.period = period;
@@ -3891,7 +3893,11 @@ class SlemsPanel extends HTMLElement {
           this._hw = { key: null, result: null, last: null, serial: this._hw.serial + 1, timer: null };
         }
         // Every visit loads the current record.
-        if (tab === "history" && this._tab !== "history") this._history.requested = false;
+        if (tab === "history" && this._tab !== "history") {
+          this._history.requested = false;
+          // Parts hidden in the bars are shown again: forgotten, they would make the saving look wrong.
+          this._history.hidden.clear();
+        }
         this._tab = tab;
         this._sections = {};
         this._render();
@@ -6243,21 +6249,45 @@ class SlemsPanel extends HTMLElement {
       row.no_battery_cost_eur != null && row.usual_cost_eur != null
         ? row.no_battery_cost_eur - row.usual_cost_eur + (row.battery_power_eur ?? 0)
         : null;
+    // The parts of the bars by what saved or cost (€ of a day). A control is
+    // listed where it was switched on in the period, also if it saved nothing.
+    const on = (key) => days.some((row) => row.enabled?.includes(key));
+    const parts = [
+      { key: "battery", label: h.legendBattery, shown: all, of: batteryOf },
+      { key: "price", label: h.cols.price, shown: on("price_control"), of: (row) => row.price?.saving_eur },
+      { key: "cap", label: h.cols.cap, shown: on("feed_in_cap"), of: (row) => row.cap?.saving_eur },
+      {
+        key: "power",
+        label: h.legendPowerPeak,
+        shown: on("peak_shaving") && days.some((row) => row.power_eur != null),
+        of: (row) => row.power_eur,
+      },
+      {
+        key: "hold",
+        label: h.partHold,
+        shown: on("peak_shaving"),
+        of: (row) => -(row.peak?.hold_cost_eur ?? 0),
+        cost: true,
+      },
+    ].filter((part) => part.shown || (part.key !== "battery" && days.some((row) => Math.abs(part.of(row) ?? 0) >= 0.005)));
+    const hidden = this._history.hidden;
+    const visible = parts.filter((part) => !hidden.has(part.key));
+    const partly = visible.length < parts.length;
     // The parts stacked: positive ones up from zero, negative ones down from it.
-    const partsOf = (row) => [
-      ...(all ? [["battery", batteryOf(row) ?? 0]] : []),
-      ["energy", row.saving_eur ?? 0],
-      ["power", row.power_eur ?? 0],
-    ];
-    const totalOf = (row) => row.total_eur + (all ? batteryOf(row) ?? 0 : 0);
+    const partsOf = (row) => visible.map((part) => [part, part.of(row) ?? 0]);
+    // With parts hidden the sum of the visible ones, else as in the table.
+    const totalOf = (row) =>
+      partly
+        ? partsOf(row).reduce((sum, [, value]) => sum + value, 0)
+        : row.total_eur + (all ? batteryOf(row) ?? 0 : 0);
     // The peaks of the day for the tooltip: measured, uncontrolled, without batteries.
     const peaksText = (row) => {
-      const parts = [
+      const peaks = [
         row.peak?.highest_kw != null ? h.tipPeak.replace("{kw}", f.kw(row.peak.highest_kw)) : "",
         row.peaks?.usual_kw != null ? h.tipPeakUsual.replace("{kw}", f.kw(row.peaks.usual_kw)) : "",
         all && row.peaks?.no_battery_kw != null ? h.tipPeakNoBattery.replace("{kw}", f.kw(row.peaks.no_battery_kw)) : "",
       ].filter(Boolean);
-      return parts.length ? `\n${parts.join(", ")}` : "";
+      return peaks.length ? `\n${peaks.join(", ")}` : "";
     };
     const up = (row) => partsOf(row).reduce((sum, [, value]) => sum + Math.max(0, value), 0);
     const down = (row) => partsOf(row).reduce((sum, [, value]) => sum + Math.min(0, value), 0);
@@ -6271,27 +6301,26 @@ class SlemsPanel extends HTMLElement {
     const scale = plot / (highest - lowest);
     const zero = top + highest * scale;
     const every = Math.ceil(days.length / 16);
-    const withPower = days.some((row) => row.power_eur);
     const bars = days
       .map((row, index) => {
         const x = index * step + 16;
         let above = zero;
         let below = zero;
-        const battery = batteryOf(row);
         const tooltip = escapeHtml(
           `${f.day(row.day, { weekday: "short", day: "2-digit", month: "2-digit" })}: ${f.signed(totalOf(row))}` +
-            (row.power_eur != null
-              ? ` (${h.totalSub.replace("{energy}", f.signed(row.saving_eur ?? 0)).replace("{power}", f.signed(row.power_eur))})`
-              : "") +
-            (all && battery != null ? `, ${h.legendBattery} ${f.signed(battery)}` : "") +
+            partsOf(row)
+              .filter(([, value]) => Math.abs(value) >= 0.005)
+              .map(([part, value]) => `\n${part.label} ${f.signed(value)}`)
+              .join("") +
             peaksText(row)
         );
         const rects = partsOf(row)
           .filter(([, value]) => Math.abs(value) >= 0.005)
           .map(([part, value]) => {
-            const size = Math.max(1, Math.abs(value) * scale);
+            // A small loss stays visible.
+            const size = Math.max(value > 0 ? 1 : 3, Math.abs(value) * scale);
             const y = value > 0 ? (above -= size) : ((below += size), below - size);
-            const css = value > 0 ? part : "minus";
+            const css = `part-${part.key} ${value > 0 ? "gain" : "loss"}`;
             return `<rect class="${css}${row.running ? " running" : ""}" x="${x}" y="${y}" width="48" height="${size}"><title>${tooltip}</title></rect>`;
           })
           .join("");
@@ -6308,18 +6337,40 @@ class SlemsPanel extends HTMLElement {
         return `${rects}${value}${label}`;
       })
       .join("");
-    const item = (css, label) =>
-      `<span class="legend-item"><span class="swatch history-${css}"></span>${escapeHtml(label)}</span>`;
-    const legend =
-      withPower || all
-        ? `<div class="legend">${all ? item("battery", h.legendBattery) : ""}${item("energy", h.legendEnergy)}${
-            withPower ? item("power", h.legendPower) : ""
-          }</div>`
-        : "";
+    // Every entry hides and shows its part. Its swatch is split diagonally: the colour
+    // of the gain with a plus, the one of the loss with a minus; costs only have the minus.
+    const swatch = (part) =>
+      `<svg class="swatch-pair part-${part.key}" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">${
+        part.cost
+          ? `<rect class="loss" width="22" height="22"></rect><path class="loss-sign" d="M7 11H15"></path>`
+          : `<rect class="gain" width="22" height="22"></rect><path class="loss" d="M0 0V22H22Z"></path>
+            <path class="gain-sign" d="M12.2 6.6H18.6M15.4 3.4V9.8"></path><path class="loss-sign" d="M3.2 15.6H9.6"></path>`
+      }</svg>`;
+    const legend = parts.length
+      ? `<div class="legend">${parts
+          .map((part) => {
+            const off = hidden.has(part.key);
+            return `<button class="legend-item${off ? " off" : ""}" data-action="history-part" data-key="${
+              part.key
+            }" aria-pressed="${!off}">${swatch(part)}${escapeHtml(part.label)}</button>`;
+          })
+          .join("")}</div>`
+      : "";
+    const hiddenNote = partly
+      ? `<p class="hint">${escapeHtml(
+          h.hiddenNote.replace(
+            "{names}",
+            parts
+              .filter((part) => hidden.has(part.key))
+              .map((part) => part.label)
+              .join(", ")
+          )
+        )}</p>`
+      : "";
     return `<section class="card"><div class="chart-head"><h2>${escapeHtml(h.chartTitle)}</h2>${views}</div>${legend}
       <div class="table-wrap"><svg class="history-chart" data-end="${(days.length * step + 16) / width}" viewBox="0 0 ${width} ${top + plot + 44}" style="min-width:${Math.round(width * 0.8)}px" role="img" aria-label="${escapeHtml(h.chartLabel)}">
         <line x1="0" y1="${zero}" x2="${width}" y2="${zero}"></line>${bars}</svg></div>
-      <p class="hint">${escapeHtml(all ? h.chartHintAll : h.chartHint)}</p></section>`;
+      ${hiddenNote}<p class="hint">${escapeHtml(all ? h.chartHintAll : h.chartHint)}</p></section>`;
   }
 
   /** The highest import per day: measured, and what SLEMS prevented above it. */
@@ -8301,8 +8352,18 @@ class SlemsPanel extends HTMLElement {
       this._render();
       return;
     }
+    const historyPart = event.target.closest("[data-action='history-part']");
+    if (historyPart) {
+      const hidden = this._history.hidden;
+      const shown = historyPart.parentElement.querySelectorAll(".legend-item:not(.off)").length;
+      // The last visible part stays.
+      if (!hidden.delete(historyPart.dataset.key) && shown > 1) hidden.add(historyPart.dataset.key);
+      this._render();
+      return;
+    }
     const historyView = event.target.closest("[data-action='history-view']");
     if (historyView) {
+      this._history.hidden.clear();
       this._history.view = HISTORY_VIEWS.includes(historyView.dataset.key) ? historyView.dataset.key : "slems";
       try {
         localStorage.setItem(HISTORY_VIEW_KEY, this._history.view);
@@ -8624,19 +8685,25 @@ const STYLE = `
   .history-chart { display: block; width: 100%; }
   .history-chart text { font-size: 12px; fill: var(--secondary-text-color); }
   .history-chart text.value { fill: var(--primary-text-color); }
-  .history-chart .energy, .swatch.history-energy { fill: var(--primary-color); background: var(--primary-color); }
-  .history-chart .battery, .swatch.history-battery { fill: var(--c-battery); background: var(--c-battery); }
-  .history-chart .power, .swatch.history-power {
-    fill: color-mix(in srgb, var(--primary-color) 55%, black); background: color-mix(in srgb, var(--primary-color) 55%, black); }
-  :host([dark]) .history-chart .power, :host([dark]) .swatch.history-power {
-    fill: color-mix(in srgb, var(--primary-color) 50%, white); background: color-mix(in srgb, var(--primary-color) 50%, white); }
+  /* Parts of the bars: a loss in another colour than the gain of the same part, small ones would be lost. */
+  .part-battery { --gain: var(--c-battery); --loss: #e0343c; }
+  .part-price { --gain: var(--primary-color); --loss: #d6409f; }
+  .part-cap { --gain: #8479e0; --loss: #a8693a; }
+  .part-power { --gain: color-mix(in srgb, var(--primary-color) 55%, black); --loss: #7d8794; }
+  :host([dark]) .part-power { --gain: color-mix(in srgb, var(--primary-color) 50%, white); }
+  .part-hold { --gain: #f59e0b; --loss: #f59e0b; }
+  .history-chart .gain, .swatch-pair .gain { fill: var(--gain); }
+  .history-chart .loss, .swatch-pair .loss { fill: var(--loss); }
+  .swatch-pair { border-radius: 4px; overflow: hidden; flex: none; }
+  .gain-sign, .loss-sign { fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; }
+  /* Dark signs on the light colours. */
+  .part-hold .loss-sign, :host([dark]) .part-power .gain-sign { stroke: #10202b; }
   .history-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin: 4px 0 16px; }
   .history-hero-value { font-size: 40px; line-height: 1.1; font-weight: 500; font-variant-numeric: tabular-nums; }
   .history-hero-value.good { color: var(--slems-good); }
   .history-hero-value.bad { color: var(--slems-bad); }
   .history-hero-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .history-hero-label { font-size: 16px; }
-  .history-chart .minus { fill: var(--warning-color, #c2570a); }
   .history-chart .running { opacity: 0.45; }
   .history-chart line { stroke: var(--divider-color); }
   .history-chart .peak, .swatch.history-peak { fill: var(--primary-color); background: var(--primary-color); }
@@ -8806,6 +8873,7 @@ const STYLE = `
   .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 4px; font-size: 12px; color: var(--primary-text-color); }
   .legend-item { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; padding: 2px 0;
     font: inherit; color: inherit; cursor: pointer; }
+  span.legend-item { cursor: default; }
   .legend-item.off { opacity: 0.4; text-decoration: line-through; }
   .chart-wrap { position: relative; }
   .lanes { margin-top: 8px; }

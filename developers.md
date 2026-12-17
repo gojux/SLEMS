@@ -1867,7 +1867,10 @@ field of the consumer subentry, default on). The panel is removed on unload and 
   (kept in the browser); the saving of the period as a headline (green or
   orange by sign, `--slems-good` / `--slems-bad`, darkened in light mode for
   contrast like `--slems-accent`), totals as tiles, the saving per day as
-  stacked bars (energy, share of the power price; with **Batteries and SLEMS**,
+  stacked bars by control (price runs, feed-in cap, share of the power price,
+  holding costs; the legend lists those `enabled` in the period, its entries
+  hide a part until the next visit, colours per part for gain and loss in
+  `.part-*`; with **Batteries and SLEMS**,
   kept in the browser, the part of the batteries below: no batteries − usual
   plant + their share of the power price; **Peaks**, `_historyPeaks`: the
   highest counting interval per day, measured and prevented, against the
