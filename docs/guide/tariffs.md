@@ -339,7 +339,10 @@ The sensor **Saving price control** adds up per month what
 the price aware control saved: after every night (or other run until PV takes
 over) in which it held, charged or fed in, SLEMS compares the recorded costs
 with the same hours played *as usual* through the battery model, starting from
-the measured state of charge. Nights without such an action count nothing.
+the measured state of charge. Both include the wear of the batteries. If more
+or less energy is left in them at the end than as usual, SLEMS follows what it
+is worth over the next hours, so the value can take up to a day to appear.
+Nights without such an action count nothing.
 The tariff comparison shows the value next to the estimate.
 
 ## Costs in the energy dashboard

@@ -288,7 +288,7 @@ from .grid_charge import (
     slot_start,
 )
 from .energy_history import async_grid_energy, async_hourly_changes
-from .price_backtest import BacktestBattery, measured_saving
+from .price_backtest import SETTLE, BacktestBattery, measured_saving
 from .peak_history import PeakHistory, QuarterTrace
 from .control_history import FORECAST_UNTIL_HOUR, ControlHistory
 from .history_report import async_close_days
@@ -1756,7 +1756,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         config = self._config
         for run in due:
             start, end = run.start, run.end
-            means = await async_statistic_means(self.hass, [*sources.house, *sources.pv], start, end)
+            # The hours after the run show what the energy left in the batteries is worth.
+            complete = dt_util.as_local(wall_now - STATISTICS_DELAY).replace(minute=0, second=0, microsecond=0)
+            until = max(end, min(complete, dt_util.as_local(dt_util.as_utc(end) + SETTLE)))
+            means = await async_statistic_means(self.hass, [*sources.house, *sources.pv], start, until)
             load = next((means[i] for i in sources.house if means.get(i)), None)
             if not load:
                 continue
@@ -1775,10 +1778,11 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 for moment, wh in series.items():
                     hour = dt_util.as_local(moment).replace(minute=0, second=0, microsecond=0)
                     target[hour] = target.get(hour, 0.0) + wh
-            hours = []
+            hours: list[datetime] = []
+            after: list[datetime] = []
             hour = start
-            while hour < end:
-                hours.append(hour)
+            while hour < until:
+                (hours if hour < end else after).append(hour)
                 hour = next_start(hour, HOUR)
             saving = measured_saving(
                 hours,
@@ -1788,9 +1792,14 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 run.start_wh,
                 imported,
                 exported,
-                hourly_import_prices(tariff, self.market_prices, start, end),
-                hourly_import_prices(tariff, self.market_prices, start, end, Side.EXPORT),
+                hourly_import_prices(tariff, self.market_prices, start, until),
+                hourly_import_prices(tariff, self.market_prices, start, until, Side.EXPORT),
+                run.end_wh,
+                after,
             )
+            if saving is None:
+                # Not settled yet: tried again in the next hour.
+                continue
             self.price_savings.add(run, saving)
             self.control_history.add_price_run(start, end, saving, sorted(run.acts))
             self._save_control_history()

@@ -87,6 +87,52 @@ def test_measured_saving_of_a_held_night() -> None:
     assert saving == pytest.approx((usual_cost - real_cost) / 100, abs=0.01)
 
 
+def held_night(**changes):
+    """A night the batteries were held through (0–8 at 20 ct): with 1 kWh more than as usual."""
+    from custom_components.slems.price_backtest import measured_saving
+
+    hours = day_hours(2)
+    after = hours[8 : 8 + changes.get("after", 24)]
+    load = {h: changes.get("load_after", 500.0) if h in after else 500.0 for h in hours}
+    pv = {h: changes.get("pv_after", 0.0) if h in after else 0.0 for h in hours}
+    prices = {h: changes.get("price_after", 40.0) if h in after else 20.0 for h in hours}
+    end_wh = changes.get("end_wh", 500 + 1000 / 0.95)
+    return measured_saving(
+        hours[:8], load, pv, battery(), 500 + 1000 / 0.95, {h: 500.0 for h in hours[:8]}, {},
+        prices, dict.fromkeys(hours, 8.0), end_wh, after,
+    )
+
+
+def test_energy_left_at_the_end_counts_by_what_follows() -> None:
+    # Left out, holding only costs: 8 instead of 6 hours at 20 ct (and 1 kWh less discharged, 0.5 ct of wear).
+    assert held_night(end_wh=None) == pytest.approx(-0.195)
+    # It replaces import at 40 ct in the morning; discharged all the same, so no difference in wear.
+    assert held_night() == pytest.approx(0.20, abs=0.001)
+    # With PV from the morning it only leaves less room: 1.1 kWh more are fed in at 8 ct.
+    assert held_night(pv_after=3000.0) == pytest.approx(-0.20 + 0.089 + 0.0105, abs=0.002)
+    # Never needed for a day: at the mean import price.
+    assert held_night(load_after=0.0, price_after=30.0) == pytest.approx(-0.20 + 0.30 + 0.005, abs=0.001)
+
+
+def test_a_run_waits_until_the_energy_left_is_settled() -> None:
+    assert held_night(after=0) is None
+    assert held_night(after=1) is None
+    assert held_night(after=2) == pytest.approx(0.20, abs=0.001)
+    # Nothing left over: judged at once.
+    assert held_night(after=0, end_wh=500.0) is not None
+
+
+def test_charging_from_the_grid_counts_its_wear() -> None:
+    from custom_components.slems.price_backtest import measured_saving
+
+    hours = day_hours(1)[:2]
+    load = dict.fromkeys(hours, 500.0)
+    prices = {hours[0]: 10.0, hours[1]: 40.0}
+    # Charged 500 Wh in the first hour, given back in the second (lossless here).
+    saving = measured_saving(hours, load, {}, battery(), 500.0, {hours[0]: 1000.0}, {}, prices, {})
+    assert saving == pytest.approx((500 * 40 - 500 * 10 - 500 * 1.0) / 1000 / 100)
+
+
 def export_scenario():
     hours, load, pv, prices = scenario()
     # A credit following the market: very high at 18, low otherwise.

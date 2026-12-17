@@ -366,8 +366,11 @@ Monat, was die preisbewusste Steuerung gespart hat: Nach jeder Nacht (oder
 anderen Phase bis zur PV-Übernahme), in der sie gehalten, geladen oder
 eingespeist hat, vergleicht SLEMS die aufgezeichneten Kosten mit denselben
 Stunden *wie üblich*, gerechnet mit dem Batteriemodell ab dem gemessenen
-Ladezustand. Nächte ohne solche Aktion zählen nichts. Der Tarifvergleich
-zeigt den Wert neben der Schätzung.
+Ladezustand. Beide enthalten den Verschleiß der Batterien. Ist am Ende mehr oder
+weniger Energie in ihnen übrig als üblich, verfolgt SLEMS über die nächsten
+Stunden, was sie wert ist; der Wert kann deshalb bis zu einen Tag brauchen, bis
+er erscheint. Nächte ohne solche Aktion zählen nichts. Der Tarifvergleich zeigt
+den Wert neben der Schätzung.
 
 ## Kosten im Energie-Dashboard
 

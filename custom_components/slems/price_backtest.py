@@ -30,6 +30,10 @@ from .grid_charge import HOUR, ChargeBattery, plan_grid_charge
 
 MAX_RUN = timedelta(hours=36)
 PERIOD = timedelta(hours=1)
+# Judging a run (``measured_saving``): stored energies this close count as the
+# same (Wh), and how long after the run they are followed until they are.
+SAME_WH = 50.0
+SETTLE = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -59,14 +63,17 @@ def play(
     min_gain_ct: float,
     start_wh: float | None = None,
     export_prices: Mapping[datetime, float | None] | None = None,
+    stored_wh: dict[datetime, float] | None = None,
 ) -> tuple[dict[datetime, float], dict[datetime, float]]:
     """Grid import and export (Wh) per hour; ``prices`` None: as usual.
 
     ``hours`` are consecutive local hour starts; ``export_prices``: the feed-in
-    credit per hour (only used with ``battery.battery_export``).
+    credit per hour (only used with ``battery.battery_export``);
+    ``stored_wh``: filled with the stored energy at the end of every hour.
     """
     eff = battery.efficiency or 1.0
     stored = (battery.min_wh + battery.full_wh) / 2 if start_wh is None else start_wh
+    levels = stored_wh if stored_wh is not None else {}
     imported: dict[datetime, float] = {}
     exported: dict[datetime, float] = {}
     charge: Mapping[datetime, float] = {}
@@ -81,6 +88,7 @@ def play(
             # Surplus: the batteries take what fits, the rest is exported.
             take = min(-net, battery.max_charge_w, max(0.0, battery.full_wh - stored) / eff)
             stored += take * eff
+            levels[hour] = stored
             imported[hour], exported[hour] = 0.0, -net - take
             planned_until = None
             continue
@@ -91,6 +99,7 @@ def play(
         if hour in charge:
             charged = min(charge[hour], max(0.0, battery.full_wh - stored) / eff)
             stored += charged * eff
+            levels[hour] = stored
             imported[hour], exported[hour] = net + charged, 0.0
             continue
         wanted = net + exports.get(hour, 0.0)
@@ -98,6 +107,7 @@ def play(
         if hour in limits:
             deliver = min(deliver, limits[hour])
         stored -= deliver / eff
+        levels[hour] = stored
         imported[hour], exported[hour] = max(0.0, net - deliver), max(0.0, deliver - net)
     return imported, exported
 
@@ -169,6 +179,26 @@ def run_cost(
     return total
 
 
+def _cost_with_wear(
+    hours: Sequence[datetime],
+    load_wh: Mapping[datetime, float],
+    pv_wh: Mapping[datetime, float],
+    grid: tuple[Mapping[datetime, float], Mapping[datetime, float]],
+    battery: BacktestBattery,
+    import_prices: Mapping[datetime, float | None],
+    export_prices: Mapping[datetime, float | None],
+) -> float:
+    """Costs (ct) of ``grid`` (import, export) with the wear of the batteries: half a
+    cycle for what they take and half for what they give, from the balance of each hour."""
+    imported, exported = grid
+    moved = sum(
+        abs(load_wh[hour] - pv_wh.get(hour, 0.0) - imported.get(hour, 0.0) + exported.get(hour, 0.0))
+        for hour in hours
+        if hour in load_wh
+    )
+    return run_cost(imported, exported, import_prices, export_prices) + moved / 2 * battery.wear_ct / 1000
+
+
 def measured_saving(
     hours: Sequence[datetime],
     load_wh: Mapping[datetime, float],
@@ -179,8 +209,51 @@ def measured_saving(
     actual_export: Mapping[datetime, float],
     import_prices: Mapping[datetime, float | None],
     export_prices: Mapping[datetime, float | None],
-) -> float:
-    """Saving (€) of a run: its costs *as usual* (model) minus the recorded ones."""
-    usual = play(hours, load_wh, pv_wh, battery, None, 0.0, start_wh=start_wh)
+    end_wh: float | None = None,
+    after: Sequence[datetime] = (),
+) -> float | None:
+    """Saving (€) of a run: its costs *as usual* (model) minus the recorded ones,
+    both with the wear of the batteries.
+
+    ``end_wh``: the stored energy at its end. The batteries of the usual plant
+    hold another amount then, and what that is worth depends on what follows
+    (a sunny day fills both, on a dull one the energy replaces import). So
+    both go on as usual over the hours ``after`` the run until they hold the
+    same, and those costs count, too. None: ``after`` does not reach that far
+    yet. After ``SETTLE`` the rest is valued at the mean import price.
+    """
+    stored: dict[datetime, float] = {}
+    usual = play(hours, load_wh, pv_wh, battery, None, 0.0, start_wh=start_wh, stored_wh=stored)
     real = {hour: actual_import.get(hour, 0.0) for hour in hours}, {hour: actual_export.get(hour, 0.0) for hour in hours}
-    return (run_cost(*usual, import_prices, export_prices) - run_cost(*real, import_prices, export_prices)) / 100
+
+    def cost(period: Sequence[datetime], grid: tuple[Mapping[datetime, float], Mapping[datetime, float]]) -> float:
+        return _cost_with_wear(period, load_wh, pv_wh, grid, battery, import_prices, export_prices)
+
+    saving = cost(hours, usual) - cost(hours, real)
+    usual_end_wh = stored[max(stored)] if stored else start_wh
+    if end_wh is None or abs(end_wh - usual_end_wh) < SAME_WH:
+        return saving / 100
+    levels: list[dict[datetime, float]] = [{}, {}]
+    grids = [
+        play(after, load_wh, pv_wh, battery, None, 0.0, start_wh=level, stored_wh=levels[index])
+        for index, level in enumerate((usual_end_wh, end_wh))
+    ]
+    period: list[datetime] = []
+    difference = end_wh - usual_end_wh
+    for hour in after:
+        if hour not in load_wh:
+            continue
+        period.append(hour)
+        difference = levels[1][hour] - levels[0][hour]
+        if abs(difference) < SAME_WH:
+            break
+    else:
+        if not after or after[-1].timestamp() + 3600 - after[0].timestamp() < SETTLE.total_seconds():
+            return None
+        prices = [price for hour in after if (price := import_prices.get(hour)) is not None]
+        if prices:
+            saving += difference / 1000 * (battery.efficiency or 1.0) * sum(prices) / len(prices)
+    for sign, (imported, exported) in zip((1, -1), grids, strict=True):
+        part = {h: imported[h] for h in period}, {h: exported[h] for h in period}
+        saving += sign * cost(period, part)
+    return saving / 100

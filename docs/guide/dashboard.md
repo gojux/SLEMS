@@ -155,7 +155,8 @@ details of the day per battery.
 The energy saving by SLEMS is the sum of what the controls did:
 
 - **Price aware control**: the measured saving of every run in which it acted
-  (energy held, charged from the grid, fed in from the batteries),
+  (energy held, charged from the grid, fed in from the batteries), with the
+  wear and the energy left at its end; it can take up to a day to appear,
 - **Feed-in cap**: the energy the uncontrolled plant would have lost above the
   limit, at the feed-in credit, less the losses and the wear of the battery
   energy fed in before a peak to make room for it,

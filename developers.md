@@ -592,7 +592,16 @@ with the stored energy at the start; `acted` once the strategy was
 with an action wait until their hourly statistics exist (evaluated at :40);
 `price_backtest.measured_saving` compares the recorded import / export
 (`async_grid_energy`, quarter hours summed per hour) priced with the current
-tariff against `play(..., prices=None)` from the start energy. The monthly
+tariff against `play(..., prices=None)` from the start energy. Both sides
+hold the wear (`wear_ct`, half for what the batteries take and half for what
+they give, from the balance of each hour). The energy left at the end
+(`PriceRun.end_wh`) differs from the one of the model, with peak shaving by all
+it holds back, and is worth what follows: import saved on a dull day, only the
+credit when PV fills the batteries anyway. So both go on as usual after the
+run until they hold the same (`SAME_WH`), and those costs count too; the run
+waits for that, at most a day (`SETTLE`), then the rest is valued at the mean
+import price. A fixed price for it would be wrong on one kind of day or the
+other. The monthly
 total is kept in the coordinator store (`price_savings`), sensor
 `price_saving`.
 

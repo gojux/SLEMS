@@ -170,7 +170,8 @@ getan haben:
 
 - **Preisbewusste Steuerung**: die gemessene Ersparnis jedes Laufs, in dem sie
   eingegriffen hat (Energie gehalten, aus dem Netz geladen, aus den Batterien
-  eingespeist),
+  eingespeist), mit dem Verschleiß und der Energie, die am Ende übrig ist; sie
+  kann bis zu einen Tag brauchen, bis sie erscheint,
 - **Einspeisebegrenzung**: die Energie, die die ungeregelte Anlage über der
   Grenze verloren hätte, zur Einspeisevergütung, abzüglich der Verluste und
   des Verschleißes der Batterieenergie, die vor einer Spitze eingespeist

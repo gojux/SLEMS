@@ -5,8 +5,9 @@ ends when it is gone (PV takes over) or after ``MAX_RUN``. Only runs in which
 the control acted (strategy price hold, grid charging or feed-in from the
 batteries in active mode) are evaluated: once the hourly statistics of their
 hours exist, their recorded costs are compared with the same hours played *as
-usual* from the measured state of charge at their start (see
-``price_backtest.measured_saving``). Runs without an action count nothing, so
+usual* from the measured state of charge at their start, with the wear of the
+batteries and what the energy left at their end is worth (see
+``price_backtest.measured_saving``); that shows up to a day after the run. Runs without an action count nothing, so
 the battery model's inaccuracy does not add up on ordinary days.
 """
 
@@ -32,6 +33,8 @@ class PriceRun:
     start: datetime
     start_wh: float
     end: datetime | None = None
+    # Stored energy at its end (the last known one).
+    end_wh: float | None = None
     acted: bool = False
     # The strategies of the price aware control that acted in it.
     acts: set[str] = field(default_factory=set)
@@ -41,6 +44,7 @@ class PriceRun:
             "start": self.start.isoformat(),
             "start_wh": round(self.start_wh),
             "end": self.end.isoformat() if self.end else None,
+            "end_wh": None if self.end_wh is None else round(self.end_wh),
             "acted": self.acted,
             "acts": sorted(self.acts),
         }
@@ -51,6 +55,7 @@ class PriceRun:
             start=dt_util.parse_datetime(data["start"]),
             start_wh=float(data["start_wh"]),
             end=dt_util.parse_datetime(data["end"]) if data.get("end") else None,
+            end_wh=float(data["end_wh"]) if data.get("end_wh") is not None else None,
             acted=bool(data.get("acted")),
             acts={str(act) for act in data.get("acts") or ()},
         )
@@ -72,6 +77,8 @@ class PriceSavings:
         ``strategy``: the one that acts, kept with the run."""
         hour = _hour(now)
         ended = False
+        if self.run is not None and stored_wh is not None:
+            self.run.end_wh = stored_wh
         if self.run is not None and (not plan_active or hour >= self.run.start + MAX_RUN):
             ended = self._finish(hour)
         if plan_active and self.run is None and stored_wh is not None:
