@@ -133,15 +133,16 @@ every surplus and cover every import, without price aware control, peak
 shaving, feed-in cap, grid friendly charging and morning reserve. Choose the
 period at the top: 7, 14 or 30 days or the current month.
 
-**Costs and saving** starts with what SLEMS saved in the period, energy and
-power price together, in large type: green with a plus, orange with a minus if
-it cost more. Below it, what SLEMS and the batteries saved together against no
-batteries. Then the energy costs of the finished days in three steps:
-**without batteries**, **uncontrolled** and **with SLEMS**, and the parts:
+**Costs and saving** starts with what SLEMS and the batteries saved together in
+the period against a plant without batteries, energy and power price, in large
+type: green with a plus, orange with a minus if it cost more. Below it the two
+parts: **SLEMS**, the uncontrolled plant against SLEMS, and **Batteries**, what
+they save on their own, the uncontrolled plant against the plant without
+batteries. If the costs without batteries are not known for every day, it shows
+the saving by SLEMS alone. Then the energy costs of the finished days in three
+steps: **without batteries**, **uncontrolled** and **with SLEMS**, and the
+saving by SLEMS in detail:
 
-- **Saving by the batteries**: what the batteries save on their own, the
-  uncontrolled plant against the plant without batteries; with a power price
-  including its part,
 - **Saving energy by SLEMS**: the uncontrolled plant against SLEMS,
 - **Saving power price** with the month: what peak shaving saved in the power
   price of the month so far, with the month's peak with and without SLEMS (see
@@ -161,7 +162,8 @@ The energy saving by SLEMS is the sum of what the controls did:
   limit, at the feed-in credit, less the losses and the wear of the battery
   energy fed in before a peak to make room for it,
 - **Holding for peaks**: the losses and the wear of the energy charged from the
-  grid for peak shaving, as costs, and the PV surplus the held energy left no
+  grid for peak shaving, as costs (charged during a run of the price aware
+  control, they are in its saving), and the PV surplus the held energy left no
   room for: exported with full batteries, up to what the batteries held more at
   the start of the day than in the uncontrolled plant, at the import price it
   would have saved less the feed-in credit it earned.

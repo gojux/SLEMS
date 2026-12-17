@@ -38,6 +38,9 @@ class PriceRun:
     acted: bool = False
     # The strategies of the price aware control that acted in it.
     acts: set[str] = field(default_factory=set)
+    # Energy charged for peaks while it ran, per local day (ISO date): its
+    # losses and wear are in the recorded costs of the run.
+    peak_charged_wh: dict[str, float] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -47,6 +50,7 @@ class PriceRun:
             "end_wh": None if self.end_wh is None else round(self.end_wh),
             "acted": self.acted,
             "acts": sorted(self.acts),
+            "peak_charged_wh": {day: round(wh, 1) for day, wh in self.peak_charged_wh.items()},
         }
 
     @classmethod
@@ -58,6 +62,7 @@ class PriceRun:
             end_wh=float(data["end_wh"]) if data.get("end_wh") is not None else None,
             acted=bool(data.get("acted")),
             acts={str(act) for act in data.get("acts") or ()},
+            peak_charged_wh={str(day): float(wh) for day, wh in (data.get("peak_charged_wh") or {}).items()},
         )
 
 
@@ -69,14 +74,29 @@ class PriceSavings:
     last: dict[str, Any] | None = None
     run: PriceRun | None = None
     pending: list[PriceRun] = field(default_factory=list)
+    # Day and energy charged for peaks on it at the last observation.
+    _peak_charged: tuple[str, float] | None = field(default=None, repr=False, compare=False)
 
     def observe(
-        self, now: datetime, plan_active: bool, stored_wh: float | None, acted: bool, strategy: str | None = None
+        self,
+        now: datetime,
+        plan_active: bool,
+        stored_wh: float | None,
+        acted: bool,
+        strategy: str | None = None,
+        peak_charged_wh: float = 0.0,
     ) -> bool:
         """Follow the current run; True when a run ended (to be saved).
-        ``strategy``: the one that acts, kept with the run."""
+        ``strategy``: the one that acts, kept with the run;
+        ``peak_charged_wh``: energy charged for peaks on this day so far."""
         hour = _hour(now)
         ended = False
+        day = hour.date().isoformat()
+        before, self._peak_charged = self._peak_charged, (day, peak_charged_wh)
+        if self.run is not None and before is not None:
+            added = peak_charged_wh - (before[1] if before[0] == day else 0.0)
+            if added > 0:
+                self.run.peak_charged_wh[day] = self.run.peak_charged_wh.get(day, 0.0) + added
         if self.run is not None and stored_wh is not None:
             self.run.end_wh = stored_wh
         if self.run is not None and (not plan_active or hour >= self.run.start + MAX_RUN):

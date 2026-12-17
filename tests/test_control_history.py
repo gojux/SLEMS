@@ -368,6 +368,22 @@ def test_displaced_pv_makes_the_holding_too_much_and_costs() -> None:
     assert judge_day("2026-12-02", record, _peak_row(), None, date(2026, 12, 5))["peak"]["verdict"] == "good"
 
 
+def test_energy_charged_for_peaks_during_a_price_run_costs_only_once() -> None:
+    history = ControlHistory()
+    history.days["2026-12-02"] = {**RECORD, "closed": {"hold_cost_eur": 0.07, "pv_displaced_eur": 0.02}}
+
+    def cost() -> float:
+        record = history.days["2026-12-02"]
+        return judge_day("2026-12-02", record, _peak_row(), None, date(2026, 12, 5))["peak"]["hold_cost_eur"]
+
+    assert cost() == pytest.approx(0.09)
+    # 400 of the 700 Wh charged during a run that ended on the next day.
+    history.add_price_run(at(2, 20), at(3, 8), 0.3, ["price_hold"], {"2026-12-02": 400.0})
+    assert cost() == pytest.approx(0.03 + 0.02)
+    history.add_price_run(at(2, 10), at(2, 14), 0.1, ["price_hold"], {"2026-12-02": 350.0})
+    assert cost() == pytest.approx(0.02)
+
+
 def test_peak_shaving_and_the_cap_act_by_the_energy_they_move() -> None:
     # Peak shaving held its strategy all day but moved little: no action.
     record = {"strategies": {"peak_shaving": 83000.0, "peak_charge": 240.0}}

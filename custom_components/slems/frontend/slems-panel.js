@@ -56,12 +56,11 @@ const STRINGS = {
       noBatteryCost: "Energy costs without batteries",
       usualCost: "Energy costs uncontrolled",
       cost: "Energy costs with SLEMS",
-      batterySaving: "Saving by the batteries",
-      batterySavingSub: "Uncontrolled against without batteries",
       saving: "Saving energy by SLEMS",
       heroLabel: "Saving by SLEMS {period}",
       heroPeriods: { 7: "in the last 7 days", 14: "in the last 14 days", 30: "in the last 30 days", month: "this month" },
-      heroTogether: "Together with the batteries {amount} against no batteries",
+      heroBoth: "Saving by SLEMS and the batteries {period}",
+      heroAgainst: "Against a plant without batteries",
       legendPower: "Power price",
       legendPowerPeak: "Peak shaving (power price)",
       hiddenNote: "Hidden: {names}. The numbers only hold the visible parts.",
@@ -1099,12 +1098,11 @@ const STRINGS = {
       noBatteryCost: "Energiekosten ohne Batterien",
       usualCost: "Energiekosten ungeregelt",
       cost: "Energiekosten mit SLEMS",
-      batterySaving: "Ersparnis durch die Batterien",
-      batterySavingSub: "Ungeregelt gegenüber ohne Batterien",
       saving: "Ersparnis Energie durch SLEMS",
       heroLabel: "Ersparnis durch SLEMS {period}",
       heroPeriods: { 7: "in den letzten 7 Tagen", 14: "in den letzten 14 Tagen", 30: "in den letzten 30 Tagen", month: "in diesem Monat" },
-      heroTogether: "Zusammen mit den Batterien {amount} gegenüber ohne Batterien",
+      heroBoth: "Ersparnis durch SLEMS und die Batterien {period}",
+      heroAgainst: "Gegenüber einer Anlage ohne Batterien",
       legendPower: "Leistungspreis",
       legendPowerPeak: "Spitzenabfang (Leistungspreis)",
       hiddenNote: "Ausgeblendet: {names}. Die Zahlen zeigen nur die sichtbaren Teile.",
@@ -6647,18 +6645,6 @@ class SlemsPanel extends HTMLElement {
     if (totals?.days) {
       if (totals.no_battery_cost_eur != null) costs.push(tile(h.noBatteryCost, f.money(totals.no_battery_cost_eur)));
       costs.push(tile(h.usualCost, f.money(totals.usual_cost_eur)), tile(h.cost, f.money(totals.cost_eur)));
-      if (totals.battery_eur != null) {
-        const batteryPower = totals.battery_power_eur;
-        savings.push(
-          tile(
-            h.batterySaving,
-            f.money(totals.battery_eur + (batteryPower ?? 0)),
-            batteryPower != null
-              ? powerPart(batteryPower).replace("{energy}", f.signed(totals.battery_eur))
-              : h.batterySavingSub
-          )
-        );
-      }
       savings.push(
         tile(
           h.saving,
@@ -6691,24 +6677,30 @@ class SlemsPanel extends HTMLElement {
         )
       );
     }
-    // The headline: what SLEMS saved in the period, energy and power price.
+    // The headline: what SLEMS and the batteries saved in the period, energy and
+    // power price, and the part of each; without the plant without batteries SLEMS alone.
     let hero = "";
     if (totals?.days) {
-      const together =
-        totals.battery_eur != null ? totals.total_eur + totals.battery_eur + (totals.battery_power_eur ?? 0) : null;
-      hero = `<div class="history-hero"><span class="history-hero-value ${totals.total_eur < -0.004 ? "bad" : "good"}">${escapeHtml(
-        f.signed(totals.total_eur)
+      const battery = totals.battery_eur != null ? totals.battery_eur + (totals.battery_power_eur ?? 0) : null;
+      const sum = totals.total_eur + (battery ?? 0);
+      const split = (energy, powerEur) =>
+        powerEur != null
+          ? `<span class="hint">${escapeHtml(powerPart(powerEur).replace("{energy}", f.signed(energy)))}</span>`
+          : "";
+      const line = (label, eur, hint) =>
+        `<div><span class="history-hero-part">${escapeHtml(label)}${hint}</span><b>${escapeHtml(f.signed(eur))}</b></div>`;
+      const slemsSplit = split(totals.saving_eur, totals.power_eur);
+      hero = `<div class="history-hero"><span class="history-hero-value ${sum < -0.004 ? "bad" : "good"}">${escapeHtml(
+        f.signed(sum)
       )}</span><div class="history-hero-text"><span class="history-hero-label">${escapeHtml(
-        h.heroLabel.replace("{period}", h.heroPeriods[state.period])
-      )}</span>${
-        totals.power_eur != null
-          ? `<span class="hint">${escapeHtml(powerPart(totals.power_eur).replace("{energy}", f.signed(totals.saving_eur)))}</span>`
+        (battery != null ? h.heroBoth : h.heroLabel).replace("{period}", h.heroPeriods[state.period])
+      )}</span>${battery != null ? `<span class="hint">${escapeHtml(h.heroAgainst)}</span>` : slemsSplit}</div></div>${
+        battery != null
+          ? `<div class="history-hero-parts">${line("SLEMS", totals.total_eur, slemsSplit)}${line(
+              h.legendBattery, battery, split(totals.battery_eur, totals.battery_power_eur)
+            )}</div>`
           : ""
-      }${
-        together != null
-          ? `<span class="hint">${escapeHtml(h.heroTogether.replace("{amount}", f.signed(together)))}</span>`
-          : ""
-      }</div></div>`;
+      }`;
     }
     // Protection charges of the batteries in the period, per battery.
     const protect = {};
@@ -8725,6 +8717,10 @@ const STYLE = `
   .history-hero-value.bad { color: var(--slems-bad); }
   .history-hero-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .history-hero-label { font-size: 16px; }
+  .history-hero-parts { border-top: 1px solid var(--divider-color); margin: 0 0 16px; padding-top: 8px; }
+  .history-hero-parts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; max-width: 460px; padding: 3px 0; }
+  .history-hero-parts b { font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .history-hero-part { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
   .history-chart .running { opacity: 0.45; }
   .history-chart line { stroke: var(--divider-color); }
   .history-chart .peak, .swatch.history-peak { fill: var(--primary-color); background: var(--primary-color); }

@@ -1801,7 +1801,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 # Not settled yet: tried again in the next hour.
                 continue
             self.price_savings.add(run, saving)
-            self.control_history.add_price_run(start, end, saving, sorted(run.acts))
+            self.control_history.add_price_run(start, end, saving, sorted(run.acts), run.peak_charged_wh)
             self._save_control_history()
             _LOGGER.debug("Price aware control %s – %s: saved %.2f €", start, end, saving)
         self._schedule_save(BALANCING_SAVE_DELAY_S)
@@ -3879,6 +3879,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             settings.operating_mode is OperatingMode.ACTIVE
             and allocation.strategy in (Strategy.PRICE_HOLD, Strategy.GRID_CHARGE, Strategy.BATTERY_EXPORT),
             allocation.strategy.value,
+            self.peak_history.days.get(dt_util.as_local(wall_now).date().isoformat(), {}).get("charged_wh", 0.0),
         ):
             self._schedule_save(BALANCING_SAVE_DELAY_S)
         self._observe_control_history(

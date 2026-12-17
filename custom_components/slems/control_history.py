@@ -271,9 +271,20 @@ class ControlHistory:
         self.days.setdefault(local.date().isoformat(), {}).setdefault("cap_expected_wh", excess_wh)
 
     def add_price_run(
-        self, start: datetime, end: datetime, saving_eur: float, acts: Sequence[str]
+        self,
+        start: datetime,
+        end: datetime,
+        saving_eur: float,
+        acts: Sequence[str],
+        peak_charged_wh: Mapping[str, float] | None = None,
     ) -> None:
-        """A finished run of the price aware control, on the day it ended."""
+        """A finished run of the price aware control, on the day it ended.
+        ``peak_charged_wh``: energy charged for peaks while it ran, per day;
+        ``saving_eur`` holds its losses and wear, so the costs of holding for
+        peaks leave it out."""
+        for key, energy_wh in (peak_charged_wh or {}).items():
+            charged = self.days.setdefault(key, {})
+            charged["peak_charged_in_runs_wh"] = charged.get("peak_charged_in_runs_wh", 0.0) + energy_wh
         day = self.days.setdefault(dt_util.as_local(end).date().isoformat(), {})
         day.setdefault("price_runs", []).append(
             {
@@ -486,6 +497,9 @@ def _peak(
         and expected_held >= PEAK_MUCH_MIN_WH
         and row["above_wh"] < expected_held * PEAK_MUCH_SHARE
     )
+    # What was charged during a run of the price aware control is in the costs of the run.
+    in_runs = record.get("peak_charged_in_runs_wh", 0.0)
+    hold_share = max(0.0, 1 - in_runs / row["charged_wh"]) if row["charged_wh"] > 0 else 1.0
     return {
         "verdict": verdict,
         "quiet": quiet,
@@ -506,7 +520,7 @@ def _peak(
         "hold_cost_eur": (
             None
             if closed.get("hold_cost_eur") is None and closed.get("pv_displaced_eur") is None
-            else (closed.get("hold_cost_eur") or 0.0) + (closed.get("pv_displaced_eur") or 0.0)
+            else (closed.get("hold_cost_eur") or 0.0) * hold_share + (closed.get("pv_displaced_eur") or 0.0)
         ),
     }
 

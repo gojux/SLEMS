@@ -144,16 +144,16 @@ preisbewusste Steuerung, Spitzenabfang, Einspeisebegrenzung, netzdienliches
 Laden und Morgenreserve. Den Zeitraum wählst du oben aus: 7, 14 oder 30 Tage
 oder der laufende Monat.
 
-**Kosten und Ersparnis** beginnt mit dem, was SLEMS im Zeitraum gespart hat,
-Energie und Leistungspreis zusammen, in großer Schrift: grün mit Plus, orange
-mit Minus, wenn es mehr gekostet hat. Darunter, was SLEMS und die Batterien
-zusammen gegenüber ohne Batterien gespart haben. Dann die Energiekosten der
-abgeschlossenen Tage in drei Stufen: **ohne Batterien**, **ungeregelt** und
-**mit SLEMS**, und die Anteile:
+**Kosten und Ersparnis** beginnt mit dem, was SLEMS und die Batterien im
+Zeitraum zusammen gegenüber einer Anlage ohne Batterien gespart haben, Energie
+und Leistungspreis, in großer Schrift: grün mit Plus, orange mit Minus, wenn es
+mehr gekostet hat. Darunter die beiden Teile: **SLEMS**, die ungeregelte Anlage
+gegenüber SLEMS, und **Batterien**, was sie allein sparen, die ungeregelte
+Anlage gegenüber der Anlage ohne Batterien. Sind die Kosten ohne Batterien nicht
+für jeden Tag bekannt, steht dort die Ersparnis durch SLEMS allein. Dann die
+Energiekosten der abgeschlossenen Tage in drei Stufen: **ohne Batterien**,
+**ungeregelt** und **mit SLEMS**, und die Ersparnis durch SLEMS im Einzelnen:
 
-- **Ersparnis durch die Batterien**: was die Batterien allein sparen, die
-  ungeregelte Anlage gegenüber der Anlage ohne Batterien; mit einem
-  Leistungspreis samt seinem Anteil,
 - **Ersparnis Energie durch SLEMS**: die ungeregelte Anlage gegenüber SLEMS,
 - **Ersparnis Leistungspreis** mit dem Monat: was der Spitzenabfang beim
   Leistungspreis des Monats bisher gespart hat, mit der Monatsspitze mit und
@@ -177,7 +177,8 @@ getan haben:
   des Verschleißes der Batterieenergie, die vor einer Spitze eingespeist
   wurde, um Platz dafür zu schaffen,
 - **Vorhalten für Spitzen**: die Verluste und der Verschleiß der Energie, die
-  für den Spitzenabfang aus dem Netz geladen wurde, als Kosten, und der
+  für den Spitzenabfang aus dem Netz geladen wurde, als Kosten (während eines
+  Laufs der preisbewussten Steuerung stecken sie in deren Ersparnis), und der
   PV-Überschuss, für den die vorgehaltene Energie keinen Platz ließ: bei vollen
   Batterien eingespeist, höchstens so viel, wie die Batterien am Morgen mehr
   enthielten als in der ungeregelten Anlage, zum Bezugspreis, den er gespart

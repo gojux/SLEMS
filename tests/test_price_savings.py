@@ -33,6 +33,20 @@ def test_only_runs_with_an_action_are_kept() -> None:
     assert savings.due(at(5, 9, 30), timedelta(hours=1)) == [run]
 
 
+def test_a_run_keeps_what_was_charged_for_peaks_while_it_ran() -> None:
+    savings = PriceSavings()
+    savings.observe(at(3, 17), False, 3000.0, False, None, 400.0)
+    savings.observe(at(3, 18), True, 3000.0, True, "price_hold", 500.0)  # charged before the run
+    savings.observe(at(3, 23, 59), True, 3000.0, True, "price_hold", 800.0)
+    savings.observe(at(4, 0), True, 3000.0, True, "price_hold", 10.0)  # a new day counts from zero
+    savings = PriceSavings.from_dict(savings.as_dict())
+    savings.observe(at(4, 1), True, 3000.0, True, "price_hold", 50.0)  # first one after a restart
+    savings.observe(at(4, 2), True, 3000.0, True, "price_hold", 70.0)
+    assert savings.observe(at(4, 8), False, 3000.0, False, None, 70.0)
+    savings.observe(at(4, 9), False, 3000.0, False, None, 200.0)
+    assert savings.pending[0].peak_charged_wh == {"2026-11-03": 300.0, "2026-11-04": 30.0}
+
+
 def test_monthly_total_and_round_trip() -> None:
     savings = PriceSavings()
     savings.observe(at(29, 18), True, 3000.0, True)

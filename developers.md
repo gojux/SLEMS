@@ -651,7 +651,10 @@ statistics exist (up to 9 days back, the reach of the 5 minute statistics):
   full or not, energy curtailed above the feed-in cap, and with a power price
   its highest intervals (`usual_peaks_kw`) next to the recorded ones,
 - `hold_cost_eur`: the energy charged for peaks (`peak_history`) times the
-  round trip losses at the day's mean import price plus the wear,
+  round trip losses at the day's mean import price plus the wear. The report
+  leaves out what was charged during an evaluated price run
+  (`PriceRun.peak_charged_wh`, kept per day as `peak_charged_in_runs_wh`): the
+  measured costs of the run already hold it,
 - `pv_displaced_wh` / `_eur` (`pv_displaced_wh`): the export while all
   batteries were full (`export_full_wh`), at most what SLEMS held more at the
   start of the day than the usual plant (`start_wh` against `usual_start_wh`),
@@ -691,7 +694,8 @@ later, higher peak showed as a loss), the whole saving on the day of the
 uncontrolled peak (hides other days that would have raised the bill, too) and
 equal parts for the calendar days (equal bars that say nothing, and only a part
 of the saving shown). `total_eur` per day and for the period is energy plus
-that share; the headline of the tab shows it.
+that share; the headline of the tab shows it together with what the batteries
+saved, and below it the part of each.
 With peak shaving, the price plans do not discharge below its threshold
 (`floor_pct`). What that holds back from them cannot be measured without a
 second plan, so the record only keeps a hint: the import during a run while
@@ -1873,7 +1877,7 @@ field of the consumer subentry, default on). The panel is removed on unload and 
 - Forecast accuracy: accuracy and the expected deviation of tomorrow only
   from `MIN_ACCURACY_DAYS` (7) compared days, before that *collecting data*.
 - History tab (`_renderHistory`): `slems/history` once per visit and period
-  (kept in the browser); the saving of the period as a headline (green or
+  (kept in the browser); the saving by SLEMS and the batteries as a headline (green or
   orange by sign, `--slems-good` / `--slems-bad`, darkened in light mode for
   contrast like `--slems-accent`), totals as tiles, the saving per day as
   stacked bars by control (price runs, feed-in cap, share of the power price,
