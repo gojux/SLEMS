@@ -77,7 +77,9 @@ const STRINGS = {
       peaksHint:
         "The highest import of each day. Only what lies above the month's peak with SLEMS would have cost more (below the date); by that the saving of the month is shared out to the days.",
       chartHintAll:
-        "Against the plant without batteries: below what the batteries save on their own, above what SLEMS adds. A battery's part moves between days: what is stored today and used tomorrow saves tomorrow.",
+        "What batteries and SLEMS together save against a plant without batteries (above the line) or cost (below it). What the batteries store today and you use tomorrow counts tomorrow.",
+      chartHintBattery:
+        "What the batteries save on their own against a plant without batteries (above the line) or cost (below it). What they store today and you use tomorrow counts tomorrow.",
       protectTitle: "Protection charges",
       protectLine: "Protection charges of the batteries from the grid: {count}, {kwh} kWh",
       protectItem: "{name}: {starts}× started, {kwh} kWh from the grid",
@@ -99,7 +101,7 @@ const STRINGS = {
       partCap: "Feed-in cap",
       partHold: "Holding for peaks",
       chartTitle: "Saving per day",
-      chartHint: "Above the line saved, below it more expensive than uncontrolled, by control. The legend lists the controls switched on in this period; select an entry to hide it.",
+      chartHint: "What SLEMS saves against the uncontrolled plant (above the line) or costs (below it). The uncontrolled plant has the same batteries, but none of the controls.",
       chartLabel: "Bar chart of the saving per day",
       tableTitle: "Controls per day",
       tableHint: "Select a day to see its details.",
@@ -1118,7 +1120,9 @@ const STRINGS = {
       peaksHint:
         "Der höchste Bezug jedes Tages. Nur was über der Monatsspitze mit SLEMS liegt, hätte mehr gekostet (steht unter dem Datum); danach wird die Ersparnis des Monats auf die Tage verteilt.",
       chartHintAll:
-        "Gegenüber der Anlage ohne Batterien: unten, was die Batterien allein sparen, darüber, was SLEMS dazubringt. Der Anteil der Batterien verschiebt sich zwischen den Tagen: Was heute gespeichert und morgen verbraucht wird, spart erst morgen.",
+        "Was Batterien und SLEMS zusammen gegenüber einer Anlage ohne Batterien sparen (über der Linie) oder kosten (darunter). Was die Batterien heute speichern und du erst morgen verbrauchst, zählt morgen.",
+      chartHintBattery:
+        "Was die Batterien allein gegenüber einer Anlage ohne Batterien sparen (über der Linie) oder kosten (darunter). Was sie heute speichern und du erst morgen verbrauchst, zählt morgen.",
       protectTitle: "Schutzladungen",
       protectLine: "Schutzladungen der Batterien aus dem Netz: {count}, {kwh} kWh",
       protectItem: "{name}: {starts}× gestartet, {kwh} kWh aus dem Netz",
@@ -1140,7 +1144,7 @@ const STRINGS = {
       partCap: "Einspeisebegrenzung",
       partHold: "Vorhalten für Spitzen",
       chartTitle: "Ersparnis je Tag",
-      chartHint: "Über der Linie gespart, darunter teurer als ungeregelt, je Regelung. Die Legende nennt die Regelungen, die in diesem Zeitraum eingeschaltet waren; wähle einen Eintrag aus, um ihn auszublenden.",
+      chartHint: "Was SLEMS gegenüber der ungeregelten Anlage spart (über der Linie) oder kostet (darunter). Die ungeregelte Anlage hat dieselben Batterien, aber keine der Regelungen.",
       chartLabel: "Balkendiagramm der Ersparnis je Tag",
       tableTitle: "Regelungen je Tag",
       tableHint: "Wähle einen Tag aus, um die Einzelheiten zu sehen.",
@@ -6253,7 +6257,8 @@ class SlemsPanel extends HTMLElement {
     // listed where it was switched on in the period, also if it saved nothing.
     const on = (key) => days.some((row) => row.enabled?.includes(key));
     const parts = [
-      { key: "battery", label: h.legendBattery, shown: all, of: batteryOf },
+      // Always listed: its entry is the view with or without the batteries.
+      { key: "battery", label: h.legendBattery, shown: all || days.some((row) => batteryOf(row) != null), of: batteryOf },
       { key: "price", label: h.cols.price, shown: on("price_control"), of: (row) => row.price?.saving_eur },
       { key: "cap", label: h.cols.cap, shown: on("feed_in_cap"), of: (row) => row.cap?.saving_eur },
       {
@@ -6271,8 +6276,13 @@ class SlemsPanel extends HTMLElement {
       },
     ].filter((part) => part.shown || (part.key !== "battery" && days.some((row) => Math.abs(part.of(row) ?? 0) >= 0.005)));
     const hidden = this._history.hidden;
-    const visible = parts.filter((part) => !hidden.has(part.key));
-    const partly = visible.length < parts.length;
+    const slems = parts.filter((part) => part.key !== "battery");
+    const onlyBattery = slems.every((part) => hidden.has(part.key));
+    // Without the batteries something of SLEMS has to be left to see.
+    if (!all && onlyBattery) hidden.clear();
+    const isOff = (part) => (part.key === "battery" ? !all : hidden.has(part.key));
+    const visible = parts.filter((part) => !isOff(part));
+    const partly = slems.some(isOff);
     // The parts stacked: positive ones up from zero, negative ones down from it.
     const partsOf = (row) => visible.map((part) => [part, part.of(row) ?? 0]);
     // With parts hidden the sum of the visible ones, else as in the table.
@@ -6349,28 +6359,31 @@ class SlemsPanel extends HTMLElement {
     const legend = parts.length
       ? `<div class="legend">${parts
           .map((part) => {
-            const off = hidden.has(part.key);
-            return `<button class="legend-item${off ? " off" : ""}" data-action="history-part" data-key="${
+            const off = isOff(part);
+            return `<button class="legend-item${off ? " part-off" : ""}" data-action="history-part" data-key="${
               part.key
             }" aria-pressed="${!off}">${swatch(part)}${escapeHtml(part.label)}</button>`;
           })
           .join("")}</div>`
       : "";
-    const hiddenNote = partly
-      ? `<p class="hint">${escapeHtml(
-          h.hiddenNote.replace(
-            "{names}",
-            parts
-              .filter((part) => hidden.has(part.key))
-              .map((part) => part.label)
-              .join(", ")
-          )
-        )}</p>`
-      : "";
+    // What the bars compare depends on what is shown.
+    const hint = all ? (onlyBattery ? h.chartHintBattery : h.chartHintAll) : h.chartHint;
+    const hiddenNote =
+      partly && !(all && onlyBattery)
+        ? `<p class="hint">${escapeHtml(
+            h.hiddenNote.replace(
+              "{names}",
+              slems
+                .filter(isOff)
+                .map((part) => part.label)
+                .join(", ")
+            )
+          )}</p>`
+        : "";
     return `<section class="card"><div class="chart-head"><h2>${escapeHtml(h.chartTitle)}</h2>${views}</div>${legend}
       <div class="table-wrap"><svg class="history-chart" data-end="${(days.length * step + 16) / width}" viewBox="0 0 ${width} ${top + plot + 44}" style="min-width:${Math.round(width * 0.8)}px" role="img" aria-label="${escapeHtml(h.chartLabel)}">
         <line x1="0" y1="${zero}" x2="${width}" y2="${zero}"></line>${bars}</svg></div>
-      ${hiddenNote}<p class="hint">${escapeHtml(all ? h.chartHintAll : h.chartHint)}</p></section>`;
+      <p class="hint">${escapeHtml(hint)}</p>${hiddenNote}</section>`;
   }
 
   /** The highest import per day: measured, and what SLEMS prevented above it. */
@@ -8353,18 +8366,26 @@ class SlemsPanel extends HTMLElement {
       return;
     }
     const historyPart = event.target.closest("[data-action='history-part']");
-    if (historyPart) {
-      const hidden = this._history.hidden;
-      const shown = historyPart.parentElement.querySelectorAll(".legend-item:not(.off)").length;
-      // The last visible part stays.
-      if (!hidden.delete(historyPart.dataset.key) && shown > 1) hidden.add(historyPart.dataset.key);
-      this._render();
-      return;
-    }
     const historyView = event.target.closest("[data-action='history-view']");
-    if (historyView) {
-      this._history.hidden.clear();
-      this._history.view = HISTORY_VIEWS.includes(historyView.dataset.key) ? historyView.dataset.key : "slems";
+    let newView = historyView?.dataset.key;
+    if (historyPart) {
+      const key = historyPart.dataset.key;
+      const hidden = this._history.hidden;
+      const off = historyPart.classList.contains("part-off");
+      const shown = historyPart.parentElement.querySelectorAll(".legend-item:not(.part-off)").length;
+      // The last visible part stays; the batteries switch the view.
+      if (off || shown > 1) {
+        if (key === "battery") newView = off ? "all" : "slems";
+        else if (off) hidden.delete(key);
+        else hidden.add(key);
+      }
+      if (!newView) {
+        this._render();
+        return;
+      }
+    }
+    if (newView) {
+      this._history.view = HISTORY_VIEWS.includes(newView) ? newView : "slems";
       try {
         localStorage.setItem(HISTORY_VIEW_KEY, this._history.view);
       } catch (err) {
@@ -8874,6 +8895,8 @@ const STYLE = `
   .legend-item { display: inline-flex; align-items: center; gap: 6px; background: none; border: none; padding: 2px 0;
     font: inherit; color: inherit; cursor: pointer; }
   span.legend-item { cursor: default; }
+  .legend-item.part-off { color: var(--secondary-text-color); }
+  .legend-item.part-off .swatch-pair { opacity: 0.4; }
   .legend-item.off { opacity: 0.4; text-decoration: line-through; }
   .chart-wrap { position: relative; }
   .lanes { margin-top: 8px; }

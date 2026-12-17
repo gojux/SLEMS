@@ -210,7 +210,10 @@ die Regelungen mit einem Geldbetrag, die im Zeitraum eingeschaltet waren, auch
 wenn sie nichts gespart haben; ihr Symbol zeigt die Farbe für einen Gewinn
 (Plus) und für einen Verlust (Minus). Wähle einen Eintrag aus, um ihn auszublenden: Die Zahlen über den
 Balken zeigen dann nur die sichtbaren Teile, der Rest des Reiters bleibt gleich,
-und beim nächsten Öffnen ist wieder alles zu sehen. Die Spalte **Ersparnis** der
+und beim nächsten Öffnen ist wieder alles zu sehen. **Batterien** in der Legende
+ist dasselbe wie der Wechsel zwischen **Durch SLEMS** und **Batterien und
+SLEMS**; sind alle Teile von SLEMS ausgeblendet, siehst du die Batterien allein.
+Die Spalte **Ersparnis** der
 Tabelle nennt Energie und Leistungspreis. **Batterien
 und SLEMS** über dem Diagramm zeigt die Balken stattdessen gegenüber der Anlage
 ohne Batterien: unten, was die Batterien allein sparen, darüber, was SLEMS

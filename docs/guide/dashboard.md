@@ -189,7 +189,9 @@ what it saved, below what it cost. The legend lists the controls with an amount
 in money that were switched on in the period, also those that saved nothing;
 its symbol shows the colour of a gain (plus) and of a loss (minus). Select an entry to hide
 it: the numbers above the bars then only hold the visible parts, the rest of
-the tab stays as it is, and the next visit shows everything again. The
+the tab stays as it is, and the next visit shows everything again. **Batteries**
+in the legend is the same as switching between **By SLEMS** and **Batteries and
+SLEMS**; with all parts of SLEMS hidden you see the batteries alone. The
 **Saving** column of the table names energy and power price. **Batteries and SLEMS**
 above the chart shows the bars against the plant without batteries instead:
 below what the batteries save on their own, above what SLEMS adds. The part
