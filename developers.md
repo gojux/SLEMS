@@ -667,18 +667,22 @@ closed days of the month of the plants (without batteries only when every one
 of those days has it). `battery_eur` is the plant without batteries against
 the usual plant: what the batteries save on their own. Peak shaving earns
 only in the power price; its days carry the holding costs in the energy
-saving. So that a day and any period show both, `power_shares` spreads what a
-month saved so far evenly over its calendar days, like a monthly fee: a day's
-share changes only with the month's saving, and all days of the month
-together. The days whose intervals the uncontrolled plant (and the plant
-without batteries) would have been billed for are named with their peaks
-(`peak_mark`, a dashed frame in the chart). Rejected: the growth of the
-month's saving by each day (a provisional saving taken back by a later, higher
-peak showed as a loss on that day, 2026-12-13 in production) and the whole
-saving on the day of the uncontrolled peak (one spike, moving when a later day
-sets a higher one). `total_eur` per day and for the period is energy plus that
-share; the headline of the tab shows it. Days before the record of a month
-started have no row, so their share is not shown.
+saving. So that a day and any period show both, `power_shares` shares out what
+a month saved so far to its days, in proportion to how far their uncontrolled
+intervals lie above the lowest interval billed with SLEMS, less what the
+measured ones do (`_by_prevented`; the batteries likewise, the plant without
+them against the uncontrolled one). Days of the month that were not closed,
+mostly those before the record started, count for every plant with their
+measured peaks from the recorded quarter hours (`measured_peaks`): they are
+billed in any case, and left out they made the saving too large. The shares add up to the month's saving; they change when a later day
+raises the billed power of either plant. A month SLEMS made dearer counts on
+the days of its own peaks above the uncontrolled billed power. Rejected: the
+growth of the month's saving by each day (a provisional saving taken back by a
+later, higher peak showed as a loss), the whole saving on the day of the
+uncontrolled peak (hides other days that would have raised the bill, too) and
+equal parts for the calendar days (equal bars that say nothing, and only a part
+of the saving shown). `total_eur` per day and for the period is energy plus
+that share; the headline of the tab shows it.
 With peak shaving, the price plans do not discharge below its threshold
 (`floor_pct`). What that holds back from them cannot be measured without a
 second plan, so the record only keeps a hint: the import during a run while
@@ -1865,7 +1869,9 @@ field of the consumer subentry, default on). The panel is removed on unload and 
   contrast like `--slems-accent`), totals as tiles, the saving per day as
   stacked bars (energy, share of the power price; with **Batteries and SLEMS**,
   kept in the browser, the part of the batteries below: no batteries − usual
-  plant + their share of the power price), a table
+  plant + their share of the power price; **Peaks**, `_historyPeaks`: the
+  highest counting interval per day, measured and prevented, against the
+  billed power of the month), a table
   with a chip per control (`_historyCell`, classes in `HISTORY_CLASSES`) and
   the chosen day in sentences (`_historyDetail`). The judgements come from
   the backend (see History of the controls); the tab only words them.

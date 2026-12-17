@@ -47,7 +47,7 @@ from .energy_history import async_grid_energy
 from .forecast import async_statistic_means, sum_series
 from .local_time import HOUR, next_start
 from .peak_shaving import cushion_wh
-from .power_peak import power_price, recorded_powers
+from .power_peak import PowerPrice, power_price, recorded_powers
 from .price_backtest import BacktestBattery, run_cost
 from .price_chart import hourly_import_prices
 from .pv_forecast import hourly
@@ -310,6 +310,31 @@ async def _async_usual_steps(
         values["peaks_kw"] = peaks
 
 
+def measured_peaks(
+    coordinator: SlemsCoordinator, price: PowerPrice | None, first: date, today: date
+) -> dict[str, list[float]]:
+    """The highest measured intervals (kW) of the days from the start of the
+    month of ``first`` until yesterday that were not closed with theirs, from
+    the recorded quarter hours (kept longer than the record of the tab)."""
+    result: dict[str, list[float]] = {}
+    day = first.replace(day=1)
+    while price is not None and day < today:
+        closed = coordinator.control_history.days.get(day.isoformat(), {}).get("closed") or {}
+        if not (closed.get("usual_peaks_kw") and closed.get("peaks_kw")):
+            start = dt_util.start_of_local_day(day)
+            end = dt_util.start_of_local_day(day + timedelta(days=1))
+            peaks = highest(
+                price,
+                recorded_powers(
+                    coordinator.grid_quarters, int(start.timestamp()), int(end.timestamp()), price.interval_s
+                ),
+            )
+            if peaks:
+                result[day.isoformat()] = peaks
+        day += timedelta(days=1)
+    return result
+
+
 def history_report(coordinator: SlemsCoordinator, period: str) -> dict[str, Any]:
     """The report for ``period``: "7", "14", "30" (days until today) or "month"."""
     today = dt_util.now().date()
@@ -324,6 +349,7 @@ def history_report(coordinator: SlemsCoordinator, period: str) -> dict[str, Any]
         price,
         # For the days recorded before the cushion was.
         cushion_wh(battery.max_discharge_w, price.interval_s) if price is not None and battery is not None else 0.0,
+        measured_peaks(coordinator, price, first, today),
     )
     result["period"] = period
     result["has_tariff"] = _tariff(coordinator) is not None

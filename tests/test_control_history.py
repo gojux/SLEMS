@@ -276,7 +276,7 @@ def test_every_day_gets_its_share_of_the_power_price() -> None:
     history.days = {
         # The uncontrolled plant would have reached 5 kW, SLEMS held 4.
         "2026-12-01": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [5.0], "peaks_kw": [4.0], "no_battery_peaks_kw": [6.0]}},
-        # Nothing higher: no share.
+        # Uncontrolled above what SLEMS is billed for in the month (4.1 kW), too.
         "2026-12-02": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [4.5], "peaks_kw": [4.0], "no_battery_peaks_kw": [5.0]}},
         # The uncontrolled plant would have raised it to 7 kW.
         "2026-12-03": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [7.0], "peaks_kw": [4.1], "no_battery_peaks_kw": [8.0]}},
@@ -284,30 +284,60 @@ def test_every_day_gets_its_share_of_the_power_price() -> None:
         "2027-01-01": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [5.0], "peaks_kw": [4.0]}},
     }
     shares = power_shares(history.days, _power_price())
-    # December: 7 instead of 4.1 kW at 6 € per kW with VAT, 17.40 €, spread over its 31 days;
-    # the batteries 8 against 7 kW, 6 €.
-    for day in ("2026-12-01", "2026-12-02", "2026-12-03"):
-        assert shares[day].slems_eur == pytest.approx(17.4 / 31)
-        assert shares[day].battery_eur == pytest.approx(6.0 / 31)
-    # The day the month's peaks would have come is named with them.
-    assert (shares["2026-12-03"].usual_peak_kw, shares["2026-12-03"].no_battery_peak_kw) == (7.0, 8.0)
-    assert shares["2026-12-01"].usual_peak_kw is None and shares["2026-12-01"].no_battery_peak_kw is None
+    # December: 7 instead of 4.1 kW at 6 € per kW with VAT, 17.40 €, shared out by how
+    # far the uncontrolled peaks lie above 4.1 kW: 0.9, 0.4 and 2.9 kW.
+    assert [shares[f"2026-12-0{day}"].slems_eur for day in (1, 2, 3)] == pytest.approx(
+        [17.4 * 0.9 / 4.2, 17.4 * 0.4 / 4.2, 17.4 * 2.9 / 4.2]
+    )
+    # The batteries 8 against 7 kW: only the 3rd lies above what the uncontrolled plant is billed for.
+    assert [shares[f"2026-12-0{day}"].battery_eur for day in (1, 2, 3)] == pytest.approx([0.0, 0.0, 6.0])
+    assert (shares["2026-12-01"].month_actual_kw, shares["2026-12-01"].month_usual_kw) == (4.1, 7.0)
     # A new month starts anew; without the plant without batteries on every day, no share of them.
-    assert shares["2027-01-01"].slems_eur == pytest.approx(6.0 / 31) and shares["2027-01-01"].battery_eur is None
-    result = report(history, [], date(2026, 12, 4), date(2026, 12, 2), _power_price())
-    assert [(row["day"], row["power_eur"]) for row in result["days"]] == [
-        ("2026-12-03", pytest.approx(0.5613)), ("2026-12-02", pytest.approx(0.5613)),
-    ]
-    assert result["days"][0]["peak_mark"] == {"usual_kw": 7.0, "no_battery_kw": 8.0}
-    assert result["days"][1]["peak_mark"] is None
-    assert result["days"][1]["peaks"] == {"usual_kw": 4.5, "no_battery_kw": 5.0}
-    assert result["totals"]["power_eur"] == 1.12 and result["totals"]["total_eur"] == 1.12
-    assert result["totals"]["battery_power_eur"] == 0.39
-    # A later, higher peak prevented raises every day of the month alike.
-    history.days["2026-12-04"] = {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [8.0], "peaks_kw": [4.1], "no_battery_peaks_kw": [8.5]}}
-    later = power_shares(history.days, _power_price())
-    assert later["2026-12-01"].slems_eur == pytest.approx(23.4 / 31)
-    assert later["2026-12-03"].usual_peak_kw is None and later["2026-12-04"].usual_peak_kw == 8.0
+    assert shares["2027-01-01"].slems_eur == pytest.approx(6.0) and shares["2027-01-01"].battery_eur is None
+    result = report(history, [], date(2026, 12, 4), date(2026, 12, 1), _power_price())
+    assert result["totals"]["power_eur"] == result["power_price"]["saving_eur"] == 17.4
+    assert result["totals"]["battery_power_eur"] == 6.0
+    assert result["days"][1]["peaks"] == {
+        "actual_kw": 4.0, "usual_kw": 4.5, "no_battery_kw": 5.0, "month_actual_kw": 4.1, "month_usual_kw": 7.0,
+    }
+
+
+def test_days_before_the_record_count_with_their_measured_peak() -> None:
+    history = ControlHistory()
+    history.days = {
+        "2026-12-12": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [4.2], "peaks_kw": [2.6], "no_battery_peaks_kw": [4.4]}},
+        "2026-12-13": {"closed": {"cost_eur": 3.0, "usual_peaks_kw": [4.8], "peaks_kw": [4.1], "no_battery_peaks_kw": [4.8]}},
+    }
+    # 4.3 kW on the 10th are billed in any case: 4.8 instead of 4.3 kW, not instead of 4.1.
+    measured = {"2026-12-10": [4.3], "2026-11-30": [9.0], "2026-12-13": [9.0]}
+    result = report(history, [], date(2026, 12, 14), date(2026, 12, 8), _power_price(), 0.0, measured)
+    assert (result["power_price"]["usual_kw"], result["power_price"]["actual_kw"]) == (4.8, 4.3)
+    assert result["power_price"]["saving_eur"] == result["totals"]["power_eur"] == 3.0
+    # The 12th stays below 4.3 kW without SLEMS, too.
+    assert [row["power_eur"] for row in result["days"]] == pytest.approx([3.0, 0.0])
+
+
+def test_with_several_billed_peaks_a_peak_both_plants_have_gets_nothing() -> None:
+    days = {
+        "2026-12-01": {"closed": {"usual_peaks_kw": [10.0], "peaks_kw": [10.0]}},
+        "2026-12-02": {"closed": {"usual_peaks_kw": [5.0], "peaks_kw": [1.0]}},
+        "2026-12-03": {"closed": {"usual_peaks_kw": [3.0], "peaks_kw": [3.0]}},
+    }
+    # The mean of the two highest: 7.5 instead of 6.5 kW, all by the 2nd.
+    shares = power_shares(days, _power_price(2))
+    assert [share.slems_eur for share in shares.values()] == pytest.approx([0.0, 6.0, 0.0])
+
+
+def test_a_month_slems_made_dearer_counts_on_the_days_of_its_own_peaks() -> None:
+    days = {
+        "2026-12-01": {"closed": {"usual_peaks_kw": [4.0], "peaks_kw": [3.0]}},
+        "2026-12-02": {"closed": {"usual_peaks_kw": [3.5], "peaks_kw": [4.5]}},
+    }
+    shares = power_shares(days, _power_price())
+    assert [share.slems_eur for share in shares.values()] == pytest.approx([0.0, -3.0])
+    # Equal bills: nothing to share out.
+    days["2026-12-02"]["closed"]["peaks_kw"] = [4.0]
+    assert [share.slems_eur for share in power_shares(days, _power_price()).values()] == [0.0, 0.0]
 
 
 def test_export_with_full_batteries_and_import_at_the_threshold_are_recorded() -> None:
@@ -450,8 +480,8 @@ def test_the_report_adds_up_the_period_and_the_power_price() -> None:
     assert result["totals"] == {
         "days": 2, "cost_eur": 5.5, "usual_cost_eur": 6.2, "saving_eur": 0.7, "price_eur": 0.8, "cap_eur": 0.0,
         "hold_eur": 0.1, "no_battery_cost_eur": 8.5, "battery_eur": 2.3, "uncertainty_eur": 0.1, "model_days": 1,
-        # 6.1 instead of 5.0 kW saved 6.60 € in December: 1/31 of it on each of the two days.
-        "power_eur": 0.43, "battery_power_eur": None, "total_eur": 1.13, "protect_starts": 0, "protect_wh": 0,
+        # 6.1 instead of 5.0 kW saved 6.60 € in December, all of it on the 3rd.
+        "power_eur": 6.6, "battery_power_eur": None, "total_eur": 7.3, "protect_starts": 0, "protect_wh": 0,
     }
     # The higher of the two days counts on both sides: 6.1 against 5.0 kW; without
     # batteries only once every day has it.

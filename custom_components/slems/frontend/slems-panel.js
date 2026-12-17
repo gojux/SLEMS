@@ -65,7 +65,16 @@ const STRINGS = {
       legendEnergy: "Energy",
       legendPower: "Power price",
       legendBattery: "Batteries",
-      views: { slems: "By SLEMS", all: "Batteries and SLEMS" },
+      views: { slems: "By SLEMS", all: "Batteries and SLEMS", peaks: "Peaks" },
+      peaksTitle: "Prevented peaks",
+      peaksLabel: "Bar chart of the highest import per day, measured and without SLEMS",
+      legendPeak: "Measured peak",
+      legendPrevented: "Prevented, would have raised the month's peak",
+      legendHarmless: "Prevented, without effect on the bill",
+      legendMonthActual: "Month's peak with SLEMS: {kw} kW",
+      legendMonthUsual: "without SLEMS: {kw} kW",
+      peaksHint:
+        "The highest import of each day. Only what lies above the month's peak with SLEMS would have cost more (below the date); by that the saving of the month is shared out to the days.",
       chartHintAll:
         "Against the plant without batteries: below what the batteries save on their own, above what SLEMS adds. A battery's part moves between days: what is stored today and used tomorrow saves tomorrow.",
       protectTitle: "Protection charges",
@@ -76,18 +85,15 @@ const STRINGS = {
       uncertainty: "Model inaccuracy ± {amount}",
       uncertaintyUnknown: "Model inaccuracy not known yet",
       uncertaintyNone: "Without runs of the price aware control nothing comes from the model",
-      powerPrice: "Power price",
-      powerPriceMonth: "{month} to date {amount}: ",
-      powerPriceSub: "peak {actual} instead of {usual} kW",
+      powerPrice: "Saving power price",
+      powerPriceMonth: "Saving power price, {month}",
+      powerPriceSub: "Month's peak {actual} kW instead of {usual} kW without SLEMS",
+      powerPricePeriod: "in this period {amount}",
       peakUsual: ", uncontrolled {kw} kW",
-      peakMarkTip: "On this day the uncontrolled plant would have set the month's peak of {kw} kW.",
-      peakMarkBatteryTip: "On this day the plant without batteries would have set the month's peak of {kw} kW.",
-      peakMarkHeld: "With SLEMS the month's peak is {kw} kW.",
       tipPeak: "peak {kw} kW",
       tipPeakUsual: "uncontrolled {kw} kW",
       tipPeakNoBattery: "without batteries {kw} kW",
-      detailPowerShare: "Share of the month's power price: {amount} (spread evenly over its days).",
-      powerPriceNoBattery: ", without batteries {kw} kW",
+      detailPowerShare: "Share of what the month saved in the power price: {amount}.",
       partPrice: "Price aware control",
       partCap: "Feed-in cap",
       partHold: "Holding for peaks",
@@ -163,7 +169,7 @@ const STRINGS = {
       noTariff: "Costs and savings need a tariff: add yours with **Add tariff** on the page of the SLEMS integration.",
       explain: [
         "The saving is the sum of what the controls did: the measured saving of every run of the price aware control, the energy the feed-in cap kept from being curtailed, minus the losses of the energy held for peaks. Days without any action show how far the battery model is off; that is the inaccuracy.",
-        "Power price: from the highest intervals of the finished days of the plants; only days recorded here count. Like a monthly fee, what a month saved so far is spread evenly over all its days; a dashed frame marks the day the month's peak would have come without SLEMS. In the energy alone, peak shaving shows only its costs.",
+        "Power price: from the highest intervals of the finished days of the plants; days before this record count with their measured peak for all of them. What a month saved so far is shared out to its days by how far their peaks without SLEMS would have been above the month's peak with SLEMS (see **Peaks**), so earlier days can still change. In the energy alone, peak shaving shows only its costs.",
         "The values of a day appear in the night after it. Days before this record started only show peak shaving.",
       ],
     },
@@ -1099,7 +1105,16 @@ const STRINGS = {
       legendEnergy: "Energie",
       legendPower: "Leistungspreis",
       legendBattery: "Batterien",
-      views: { slems: "Durch SLEMS", all: "Batterien und SLEMS" },
+      views: { slems: "Durch SLEMS", all: "Batterien und SLEMS", peaks: "Spitzen" },
+      peaksTitle: "Verhinderte Spitzen",
+      peaksLabel: "Balkendiagramm des höchsten Bezugs je Tag, gemessen und ohne SLEMS",
+      legendPeak: "Gemessene Spitze",
+      legendPrevented: "Verhindert, hätte die Monatsspitze erhöht",
+      legendHarmless: "Verhindert, ohne Einfluss auf die Abrechnung",
+      legendMonthActual: "Monatsspitze mit SLEMS: {kw} kW",
+      legendMonthUsual: "ohne SLEMS: {kw} kW",
+      peaksHint:
+        "Der höchste Bezug jedes Tages. Nur was über der Monatsspitze mit SLEMS liegt, hätte mehr gekostet (steht unter dem Datum); danach wird die Ersparnis des Monats auf die Tage verteilt.",
       chartHintAll:
         "Gegenüber der Anlage ohne Batterien: unten, was die Batterien allein sparen, darüber, was SLEMS dazubringt. Der Anteil der Batterien verschiebt sich zwischen den Tagen: Was heute gespeichert und morgen verbraucht wird, spart erst morgen.",
       protectTitle: "Schutzladungen",
@@ -1110,18 +1125,15 @@ const STRINGS = {
       uncertainty: "Unschärfe des Modells ± {amount}",
       uncertaintyUnknown: "Unschärfe des Modells noch nicht bekannt",
       uncertaintyNone: "Ohne Läufe der preisbewussten Steuerung stammt nichts aus dem Modell",
-      powerPrice: "Leistungspreis",
-      powerPriceMonth: "{month} bisher {amount}: ",
-      powerPriceSub: "Spitze {actual} statt {usual} kW",
+      powerPrice: "Ersparnis Leistungspreis",
+      powerPriceMonth: "Ersparnis Leistungspreis, {month}",
+      powerPriceSub: "Monatsspitze {actual} kW statt {usual} kW ohne SLEMS",
+      powerPricePeriod: "in diesem Zeitraum {amount}",
       peakUsual: ", ungeregelt {kw} kW",
-      peakMarkTip: "An diesem Tag hätte die ungeregelte Anlage die Monatsspitze von {kw} kW gesetzt.",
-      peakMarkBatteryTip: "An diesem Tag hätte die Anlage ohne Batterien die Monatsspitze von {kw} kW gesetzt.",
-      peakMarkHeld: "Mit SLEMS liegt die Monatsspitze bei {kw} kW.",
       tipPeak: "Spitze {kw} kW",
       tipPeakUsual: "ungeregelt {kw} kW",
       tipPeakNoBattery: "ohne Batterien {kw} kW",
-      detailPowerShare: "Anteil am Leistungspreis des Monats: {amount} (gleichmäßig auf seine Tage verteilt).",
-      powerPriceNoBattery: ", ohne Batterien {kw} kW",
+      detailPowerShare: "Anteil an der Ersparnis des Monats beim Leistungspreis: {amount}.",
       partPrice: "Preisbewusste Steuerung",
       partCap: "Einspeisebegrenzung",
       partHold: "Vorhalten für Spitzen",
@@ -1197,7 +1209,7 @@ const STRINGS = {
       noTariff: "Kosten und Ersparnis brauchen einen Tarif: Lege deinen mit **Tarif hinzufügen** auf der Seite der SLEMS-Integration an.",
       explain: [
         "Die Ersparnis ist die Summe dessen, was die Regelungen getan haben: die gemessene Ersparnis jedes Laufs der preisbewussten Steuerung, die Energie, die die Einspeisebegrenzung vor dem Abregeln bewahrt hat, abzüglich der Verluste der für Spitzen vorgehaltenen Energie. Tage ohne Eingriff zeigen, wie weit das Batteriemodell danebenliegt; das ist die Unschärfe.",
-        "Leistungspreis: aus den höchsten Intervallen der abgeschlossenen Tage der Anlagen; nur hier aufgezeichnete Tage zählen. Wie bei einer Monatsgebühr wird die bisherige Ersparnis eines Monats gleichmäßig auf alle seine Tage verteilt; ein gestrichelter Rahmen markiert den Tag, an dem ohne SLEMS die Monatsspitze gekommen wäre. In der Energie allein zeigt der Spitzenabfang nur seine Kosten.",
+        "Leistungspreis: aus den höchsten Intervallen der abgeschlossenen Tage der Anlagen; Tage vor dieser Aufzeichnung zählen mit ihrer gemessenen Spitze für alle gleich. Die bisherige Ersparnis eines Monats wird danach auf seine Tage verteilt, wie weit ihre Spitzen ohne SLEMS über der Monatsspitze mit SLEMS gelegen wären (siehe **Spitzen**); frühere Tage können sich deshalb noch ändern. In der Energie allein zeigt der Spitzenabfang nur seine Kosten.",
         "Die Werte eines Tages erscheinen in der Nacht danach. Tage vor Beginn dieser Aufzeichnung zeigen nur den Spitzenabfang.",
       ],
     },
@@ -2402,8 +2414,9 @@ const TARIFF_SUM_KEY = "slems-tariff-sum";
 const SIM_VIEW_KEY = "slems-sim-view";
 // localStorage key of the period of the history tab: "7", "14", "30" or "month".
 const HISTORY_PERIOD_KEY = "slems-history-period";
-// localStorage key of the bars of the history tab: "slems" or "all" (with the batteries).
+// localStorage key of the bars of the history tab: "slems", "all" (with the batteries) or "peaks".
 const HISTORY_VIEW_KEY = "slems-history-view";
+const HISTORY_VIEWS = ["slems", "all", "peaks"];
 const HISTORY_PERIODS = ["7", "14", "30", "month"];
 // History tab: the columns of the controls and the class of each judgement
 // ("h-ok", "h-mid", "h-bad"; others are neutral).
@@ -2514,12 +2527,13 @@ class SlemsPanel extends HTMLElement {
     // Tariff comparison (slems/tariff_comparison), loaded once per visit of the tab.
     this._tariffs = { result: null, requested: false };
     // History tab (slems/history): loaded once per visit and period; ``day``: the day shown in detail.
-    // ``view``: the bars per day by SLEMS ("slems") or against no batteries ("all").
+    // ``view``: the bars per day by SLEMS ("slems"), against no batteries ("all") or the prevented peaks ("peaks").
     this._history = { period: "14", result: null, requested: false, day: null, view: "slems" };
     try {
       const period = localStorage.getItem(HISTORY_PERIOD_KEY);
       if (HISTORY_PERIODS.includes(period)) this._history.period = period;
-      if (localStorage.getItem(HISTORY_VIEW_KEY) === "all") this._history.view = "all";
+      const view = localStorage.getItem(HISTORY_VIEW_KEY);
+      if (HISTORY_VIEWS.includes(view)) this._history.view = view;
     } catch (err) {
       // Not readable: the default period.
     }
@@ -6208,12 +6222,23 @@ class SlemsPanel extends HTMLElement {
   }
 
   /** The bars of the saving per day (oldest left). */
-  _historyChart(rows, f, power = null) {
+  _historyChart(rows, f) {
     const h = this._t.hist;
+    const withPeaks = rows.some((row) => row.peaks?.actual_kw != null && row.peaks.month_actual_kw != null);
+    const view = this._history.view === "peaks" && !withPeaks ? "slems" : this._history.view;
+    const views = `<div class="segmented" role="group">${HISTORY_VIEWS.filter((key) => key !== "peaks" || withPeaks)
+      .map(
+        (key) =>
+          `<button data-action="history-view" data-key="${key}" class="${view === key ? "active" : ""}" aria-pressed="${
+            view === key
+          }">${escapeHtml(h.views[key])}</button>`
+      )
+      .join("")}</div>`;
+    if (view === "peaks") return this._historyPeaks(rows, f, views);
     const days = rows.filter((row) => row.total_eur != null).reverse();
     if (!days.length) return "";
     // "all": against no batteries, the part of the batteries below the one of SLEMS.
-    const all = this._history.view === "all";
+    const all = view === "all";
     const batteryOf = (row) =>
       row.no_battery_cost_eur != null && row.usual_cost_eur != null
         ? row.no_battery_cost_eur - row.usual_cost_eur + (row.battery_power_eur ?? 0)
@@ -6241,17 +6266,7 @@ class SlemsPanel extends HTMLElement {
     const width = Math.max(days.length, 14) * step;
     const highest = Math.max(0.01, ...days.map(up));
     const lowest = Math.min(0, ...days.map(down));
-    // The day the month's peak would have come without SLEMS (or without batteries): a dashed frame.
-    const markOf = (row) => {
-      const mark = row.peak_mark;
-      if (!mark) return null;
-      if (mark.usual_kw != null) return { kw: mark.usual_kw, tip: h.peakMarkTip.replace("{kw}", f.kw(mark.usual_kw)) };
-      return all && mark.no_battery_kw != null
-        ? { kw: mark.no_battery_kw, tip: h.peakMarkBatteryTip.replace("{kw}", f.kw(mark.no_battery_kw)) }
-        : null;
-    };
-    const marked = days.some((row) => markOf(row));
-    const top = marked ? 40 : 24;
+    const top = 24;
     const plot = 110;
     const scale = plot / (highest - lowest);
     const zero = top + highest * scale;
@@ -6271,14 +6286,6 @@ class SlemsPanel extends HTMLElement {
             (all && battery != null ? `, ${h.legendBattery} ${f.signed(battery)}` : "") +
             peaksText(row)
         );
-        const mark = markOf(row);
-        const frame = mark
-          ? `<rect class="peak-frame" x="${x - 8}" y="4" width="64" height="${top + plot + 16}"><title>${escapeHtml(
-              mark.tip + (power ? ` ${h.peakMarkHeld.replace("{kw}", f.kw(power.actual_kw))}` : "")
-            )}</title></rect><text class="peak-label" x="${x + 24}" y="18" text-anchor="middle">${escapeHtml(
-              `${f.kw(mark.kw)} kW`
-            )}</text>`
-          : "";
         const rects = partsOf(row)
           .filter(([, value]) => Math.abs(value) >= 0.005)
           .map(([part, value]) => {
@@ -6298,7 +6305,7 @@ class SlemsPanel extends HTMLElement {
           days.length <= 16
             ? `<text class="value" x="${x + 24}" y="${above - 6}" text-anchor="middle">${escapeHtml(f.kw(totalOf(row)))}</text>`
             : "";
-        return `${frame}${rects}${value}${label}`;
+        return `${rects}${value}${label}`;
       })
       .join("");
     const item = (css, label) =>
@@ -6309,18 +6316,83 @@ class SlemsPanel extends HTMLElement {
             withPower ? item("power", h.legendPower) : ""
           }</div>`
         : "";
-    const views = `<div class="segmented" role="group">${["slems", "all"]
-      .map(
-        (key) =>
-          `<button data-action="history-view" data-key="${key}" class="${this._history.view === key ? "active" : ""}" aria-pressed="${
-            this._history.view === key
-          }">${escapeHtml(h.views[key])}</button>`
-      )
-      .join("")}</div>`;
     return `<section class="card"><div class="chart-head"><h2>${escapeHtml(h.chartTitle)}</h2>${views}</div>${legend}
       <div class="table-wrap"><svg class="history-chart" data-end="${(days.length * step + 16) / width}" viewBox="0 0 ${width} ${top + plot + 44}" style="min-width:${Math.round(width * 0.8)}px" role="img" aria-label="${escapeHtml(h.chartLabel)}">
         <line x1="0" y1="${zero}" x2="${width}" y2="${zero}"></line>${bars}</svg></div>
       <p class="hint">${escapeHtml(all ? h.chartHintAll : h.chartHint)}</p></section>`;
+  }
+
+  /** The highest import per day: measured, and what SLEMS prevented above it. */
+  _historyPeaks(rows, f, views) {
+    const h = this._t.hist;
+    const days = rows.filter((row) => row.peaks?.actual_kw != null && row.peaks.month_actual_kw != null).reverse();
+    const step = 80;
+    const width = Math.max(days.length, 14) * step;
+    const top = 28;
+    const plot = 170;
+    const zero = top + plot;
+    const highest = Math.max(
+      0.1,
+      ...days.flatMap(({ peaks }) => [peaks.actual_kw, peaks.usual_kw ?? 0, peaks.month_actual_kw, peaks.month_usual_kw])
+    );
+    const yOf = (kw) => zero - (kw / highest) * plot;
+    const few = days.length <= 16;
+    const every = Math.ceil(days.length / 16);
+    const rect = (css, x, from, to) =>
+      to - from >= 0.005
+        ? `<rect class="${css}" x="${x}" y="${yOf(to)}" width="48" height="${yOf(from) - yOf(to)}"${
+            css === "peak-prevented" ? ' fill="url(#history-hatch)"' : ""
+          }></rect>`
+        : "";
+    const bars = days
+      .map((row, index) => {
+        const x = index * step + 16;
+        const { actual_kw: actual, month_actual_kw: month } = row.peaks;
+        const usual = row.peaks.usual_kw ?? actual;
+        const prevented = Math.max(0, usual - Math.max(actual, month));
+        const raised = Math.max(0, usual - month);
+        const tooltip = `${f.day(row.day, { weekday: "short", day: "2-digit", month: "2-digit" })}: ${[
+          h.tipPeak.replace("{kw}", f.kw(actual)),
+          h.tipPeakUsual.replace("{kw}", f.kw(usual)),
+        ].join(", ")}${row.power_eur != null ? `\n${h.legendPower} ${f.signed(row.power_eur)}` : ""}`;
+        const middle = x + 24;
+        const date = f.day(row.day, { day: "2-digit", month: "2-digit" });
+        return `<g><title>${escapeHtml(tooltip)}</title>${rect("peak", x, 0, actual)}${rect(
+          "peak-harmless", x, actual, Math.min(usual, month)
+        )}${rect("peak-prevented", x, usual - prevented, usual)}${
+          few
+            ? `<text class="value" x="${middle}" y="${yOf(Math.max(usual, actual)) - 6}" text-anchor="middle">${escapeHtml(
+                f.kw(Math.max(usual, actual))
+              )}</text>`
+            : ""
+        }${index % every === 0 ? `<text x="${middle}" y="${zero + 18}" text-anchor="middle">${escapeHtml(date)}</text>` : ""}${
+          few && raised >= 0.005
+            ? `<text class="prevented" x="${middle}" y="${zero + 35}" text-anchor="middle">${escapeHtml(`−${f.kw(raised)} kW`)}</text>`
+            : ""
+        }</g>`;
+      })
+      .join("");
+    // The month's peaks as lines over the days of each month.
+    const lines = days
+      .map((row, index) => {
+        const line = (css, kw) =>
+          `<line class="${css}" x1="${index * step}" y1="${yOf(kw)}" x2="${(index + 1) * step}" y2="${yOf(kw)}"></line>`;
+        return line("month-usual", row.peaks.month_usual_kw) + line("month-actual", row.peaks.month_actual_kw);
+      })
+      .join("");
+    const newest = days[days.length - 1].peaks;
+    const item = (css, label) =>
+      `<span class="legend-item"><span class="swatch history-${css}"></span>${escapeHtml(label)}</span>`;
+    return `<section class="card"><div class="chart-head"><h2>${escapeHtml(h.peaksTitle)}</h2>${views}</div>
+      <div class="legend">${item("peak", h.legendPeak)}${item("prevented", h.legendPrevented)}${item(
+        "harmless", h.legendHarmless
+      )}${item("month-actual", h.legendMonthActual.replace("{kw}", f.kw(newest.month_actual_kw)))}${item(
+        "month-usual", h.legendMonthUsual.replace("{kw}", f.kw(newest.month_usual_kw))
+      )}</div>
+      <div class="table-wrap"><svg class="history-chart" data-end="${(days.length * step + 16) / width}" viewBox="0 0 ${width} ${zero + 44}" style="min-width:${Math.round(width * 0.8)}px" role="img" aria-label="${escapeHtml(h.peaksLabel)}">
+        <defs><pattern id="history-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch" width="3.5" height="7"></rect></pattern></defs>
+        <line x1="0" y1="${zero}" x2="${width}" y2="${zero}"></line>${lines}${bars}</svg></div>
+      <p class="hint">${escapeHtml(h.peaksHint)}</p></section>`;
   }
 
   /** The chosen day of the history tab in sentences. */
@@ -6499,9 +6571,9 @@ class SlemsPanel extends HTMLElement {
     }
     const totals = result.totals;
     const power = result.power_price;
-    const tile = (label, main, sub = "", accent = false) =>
+    const tile = (label, main, sub = "", css = "") =>
       `<div class="tile"><span class="label">${escapeHtml(label)}</span><span class="history-tile-main${
-        accent ? " accent" : ""
+        css ? ` ${css}` : ""
       }">${escapeHtml(main)}</span>${sub ? `<span class="hint">${escapeHtml(sub)}</span>` : ""}</div>`;
     // First row: the energy costs of the three plants; second: the savings.
     const costs = [];
@@ -6536,16 +6608,22 @@ class SlemsPanel extends HTMLElement {
         )
       );
     }
-    // The power price of the days in the period; the peaks are those of the month so far.
-    if (totals?.days && totals.power_eur != null) {
+    // What the month saved in the power price so far; the part of the period where that differs.
+    const periodPower = totals?.days ? totals.power_eur : null;
+    if (power || periodPower != null) {
+      const value = power ? power.saving_eur : periodPower;
+      const notes = [
+        power ? h.powerPriceSub.replace("{actual}", f.kw(power.actual_kw)).replace("{usual}", f.kw(power.usual_kw)) : "",
+        power && periodPower != null && Math.abs(periodPower - value) >= 0.01
+          ? h.powerPricePeriod.replace("{amount}", f.signed(periodPower))
+          : "",
+      ].filter(Boolean);
       savings.push(
         tile(
-          h.powerPrice,
-          f.money(totals.power_eur),
-          (power
-            ? h.powerPriceMonth.replace("{month}", monthName).replace("{amount}", f.money(power.saving_eur)) +
-              h.powerPriceSub.replace("{actual}", f.kw(power.actual_kw)).replace("{usual}", f.kw(power.usual_kw))
-            : "") + (power?.no_battery_kw != null ? h.powerPriceNoBattery.replace("{kw}", f.kw(power.no_battery_kw)) : "")
+          power ? h.powerPriceMonth.replace("{month}", monthName) : h.powerPrice,
+          f.signed(value),
+          notes.join("; "),
+          value >= 0.005 ? "good" : value <= -0.005 ? "bad" : ""
         )
       );
     }
@@ -6666,8 +6744,8 @@ class SlemsPanel extends HTMLElement {
       <tbody>${body}<tr class="sum"><th scope="row">${escapeHtml(h.total)}</th><td>${
         totals?.days ? escapeHtml(f.money(totals.total_eur)) : ""
       }</td>${HISTORY_PARTS.map((part) => `<td>${escapeHtml(sums[part])}</td>`).join("")}</tr></tbody></table></div>
-      ${h.explain.map((note) => `<p class="hint">${escapeHtml(note)}</p>`).join("")}</section>`;
-    this._setSection("history", head + summary + this._historyChart(rows, f, power) + table + this._historyDetail(selected, f));
+      ${h.explain.map((note) => `<p class="hint">${hintHtml(note)}</p>`).join("")}</section>`;
+    this._setSection("history", head + summary + this._historyChart(rows, f) + table + this._historyDetail(selected, f));
     // On a narrow screen the bars scroll sideways: start at the newest day (right).
     // A redrawn section has a new element, so this runs once per drawing.
     const chart = this.shadowRoot.querySelector(".history-chart");
@@ -8225,7 +8303,7 @@ class SlemsPanel extends HTMLElement {
     }
     const historyView = event.target.closest("[data-action='history-view']");
     if (historyView) {
-      this._history.view = historyView.dataset.key === "all" ? "all" : "slems";
+      this._history.view = HISTORY_VIEWS.includes(historyView.dataset.key) ? historyView.dataset.key : "slems";
       try {
         localStorage.setItem(HISTORY_VIEW_KEY, this._history.view);
       } catch (err) {
@@ -8541,7 +8619,8 @@ const STYLE = `
   .history-head .hint { flex: 1 1 320px; margin: 0; }
   .history-parts { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 12px; font-size: 13px; }
   .history-tile-main { font-size: 20px; }
-  .history-tile-main.accent { color: var(--slems-accent); font-weight: 500; }
+  .history-tile-main.good { color: var(--slems-good); font-weight: 500; }
+  .history-tile-main.bad { color: var(--slems-bad); font-weight: 500; }
   .history-chart { display: block; width: 100%; }
   .history-chart text { font-size: 12px; fill: var(--secondary-text-color); }
   .history-chart text.value { fill: var(--primary-text-color); }
@@ -8560,8 +8639,20 @@ const STYLE = `
   .history-chart .minus { fill: var(--warning-color, #c2570a); }
   .history-chart .running { opacity: 0.45; }
   .history-chart line { stroke: var(--divider-color); }
-  .history-chart .peak-frame { fill: none; stroke: var(--secondary-text-color); stroke-dasharray: 5 4; stroke-width: 1.5; }
-  .history-chart text.peak-label { fill: var(--primary-text-color); font-weight: 500; }
+  .history-chart .peak, .swatch.history-peak { fill: var(--primary-color); background: var(--primary-color); }
+  .history-chart .hatch { fill: var(--slems-good); }
+  .history-chart .peak-prevented { stroke: var(--slems-good); }
+  .swatch.history-prevented { background: repeating-linear-gradient(45deg, var(--slems-good) 0 2px, transparent 2px 4px);
+    border: 1px solid var(--slems-good); box-sizing: border-box; }
+  .history-chart .peak-harmless { fill: none; stroke: var(--secondary-text-color); stroke-dasharray: 4 3; }
+  .swatch.history-harmless { border: 1px dashed var(--secondary-text-color); box-sizing: border-box; }
+  .history-chart line.month-actual { stroke: var(--primary-text-color); stroke-width: 1.5; }
+  .history-chart line.month-usual { stroke: var(--slems-good); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .swatch.history-month-actual, .swatch.history-month-usual { width: 18px; height: 0; border-radius: 0; border-top: 2px solid var(--primary-text-color); }
+  .swatch.history-month-usual { border-top: 2px dashed var(--slems-good); }
+  .history-chart text.prevented { fill: var(--slems-good); }
+  /* Over a line the values stay readable. */
+  .history-chart text.value { paint-order: stroke; stroke: var(--card-background-color); stroke-width: 4px; }
   .history-table th, .history-table td { text-align: left; vertical-align: top; white-space: normal; padding: 8px; }
   .history-table thead th { vertical-align: bottom; }
   /* Narrow screens scroll the table sideways instead of breaking its chips. */

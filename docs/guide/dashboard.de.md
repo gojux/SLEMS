@@ -155,8 +155,10 @@ abgeschlossenen Tage in drei Stufen: **ohne Batterien**, **ungeregelt** und
   ungeregelte Anlage gegenüber der Anlage ohne Batterien; mit einem
   Leistungspreis samt seinem Anteil,
 - **Ersparnis Energie durch SLEMS**: die ungeregelte Anlage gegenüber SLEMS,
-- **Leistungspreis**: was der Spitzenabfang an den Tagen des Zeitraums gespart
-  hat (siehe unten), mit der Ersparnis und den Spitzen des Monats bisher.
+- **Ersparnis Leistungspreis** mit dem Monat: was der Spitzenabfang beim
+  Leistungspreis des Monats bisher gespart hat, mit der Monatsspitze mit und
+  ohne SLEMS (siehe unten); enthält der Zeitraum nur einen Teil davon, auch
+  dieser Teil.
 
 Gab es eine Schutzladung (eine Batterie fiel unter ihren Mindest-Ladezustand
 und wurde aus dem Netz zurückgeladen), sagt eine Zeile, wie oft je Batterie
@@ -189,15 +191,15 @@ ohne Eingriff, solange sie weniger als 0,3 kWh bewegt haben. Ohne Läufe der
 preisbewussten Steuerung stammt nichts aus dem Modell, das sagt dann auch die
 Kachel. Mit einem
 Leistungspreis werden die höchsten Intervalle der abgeschlossenen Tage der
-Anlagen Monat für Monat verglichen. Der Leistungspreis ist eine Monatsgebühr,
-deshalb wird die bisherige Ersparnis eines Monats gleichmäßig auf alle seine
-Kalendertage verteilt: In einem Monat mit 31 Tagen bekommt jeder Tag ein
-Einunddreißigstel. Die Tage ändern sich nur gemeinsam, wenn ein späterer Tag
-eine noch höhere Spitze verhindert. Der Tag, an dem ohne SLEMS die Monatsspitze
-gekommen wäre, hat im Diagramm einen gestrichelten Rahmen mit der Höhe dieser
-Spitze; bei **Batterien und SLEMS** auch der Tag, an dem sie ohne Batterien
-gekommen wäre. Der Tooltip jedes Balkens und die Spalte Spitzenabfang der
-Tabelle nennen die Spitzen des Tages. In der Energie allein zeigt der
+Anlagen Monat für Monat verglichen. Abgerechnet wird der höchste Bezug des
+Monats, deshalb zählt von der Spitze eines Tages nur der Teil, der über der
+Monatsspitze mit SLEMS gelegen wäre. Nach diesem Teil wird die Ersparnis des
+Monats auf seine Tage verteilt: Je weiter eine verhinderte Spitze darüber
+gelegen wäre, desto mehr bekommt der Tag. Die Tage eines Monats ergeben
+zusammen seine Ersparnis. Frühere Tage können sich noch ändern, wenn ein
+späterer Tag eine höhere Spitze bringt. Tage des Monats vor Beginn dieser
+Aufzeichnung zählen mit ihrer gemessenen Spitze, für alle Anlagen gleich. In
+der Energie allein zeigt der
 Spitzenabfang nur seine Kosten (die dafür aus dem Netz geladene Energie). Die
 Anlage ohne Batterien wird je 5 Minuten gerechnet,
 damit sich Bezug und Einspeisung innerhalb einer Stunde nicht aufheben.
@@ -208,7 +210,11 @@ in Orange; die Spalte **Ersparnis** der Tabelle nennt beide Teile. **Batterien
 und SLEMS** über dem Diagramm zeigt die Balken stattdessen gegenüber der Anlage
 ohne Batterien: unten, was die Batterien allein sparen, darüber, was SLEMS
 dazubringt. Der Anteil der Batterien verschiebt sich zwischen den Tagen: Was
-heute gespeichert und morgen verbraucht wird, spart erst morgen.
+heute gespeichert und morgen verbraucht wird, spart erst morgen. **Spitzen**
+(mit einem Leistungspreis) zeigt den höchsten Bezug jedes Tages: gemessen, und
+darüber, was SLEMS verhindert hat. Grün schraffiert hätte die Monatsspitze
+erhöht, gestrichelt hatte keinen Einfluss auf die Abrechnung; die Linien sind
+die Monatsspitze mit und ohne SLEMS.
 **Regelungen je Tag** hat eine Zeile je Tag mit einem Urteil je Regelung; ein
 Strich heißt, die Regelung war aus oder hatte nichts zu tun:
 

@@ -210,3 +210,21 @@ def test_the_report_covers_the_period(coordinator: SimpleNamespace, monkeypatch:
     assert [row["day"] for row in result["days"]] == ["2026-12-02"]
     assert history_report.history_report(coordinator, "7")["days"] == []
     assert history_report.history_report(coordinator, "month")["first"] == "2026-12-01"
+
+
+def test_the_measured_peaks_fill_the_days_without_a_record(
+    coordinator: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+
+    def powers(_quarters, start, end, _interval):
+        asked.append(dt_util.as_local(dt_util.utc_from_timestamp(start)).date())
+        return {at(1, 18): 4.3, at(1, 19): 2.0} if asked[-1] == date(2026, 12, 1) else {}
+
+    monkeypatch.setattr(history_report, "recorded_powers", powers)
+    coordinator.control_history.days["2026-12-02"]["closed"] = {"usual_peaks_kw": [5.0], "peaks_kw": [4.0]}
+    price = history_report.power_price(object(), DAY)
+    # From the start of the month until yesterday, without the closed day.
+    assert history_report.measured_peaks(coordinator, price, DAY, date(2026, 12, 4)) == {"2026-12-01": [4.3]}
+    assert asked == [date(2026, 12, 1), date(2026, 12, 3)]
+    assert history_report.measured_peaks(coordinator, None, DAY, date(2026, 12, 4)) == {}
