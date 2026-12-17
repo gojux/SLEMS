@@ -77,8 +77,16 @@ const STRINGS = {
       uncertaintyUnknown: "Model inaccuracy not known yet",
       uncertaintyNone: "Without runs of the price aware control nothing comes from the model",
       powerPrice: "Power price",
-      powerPriceMonth: "{month}: ",
-      powerPriceSub: "Peak {actual} instead of {usual} kW",
+      powerPriceMonth: "{month} to date {amount}: ",
+      powerPriceSub: "peak {actual} instead of {usual} kW",
+      peakUsual: ", uncontrolled {kw} kW",
+      peakMarkTip: "On this day the uncontrolled plant would have set the month's peak of {kw} kW.",
+      peakMarkBatteryTip: "On this day the plant without batteries would have set the month's peak of {kw} kW.",
+      peakMarkHeld: "With SLEMS the month's peak is {kw} kW.",
+      tipPeak: "peak {kw} kW",
+      tipPeakUsual: "uncontrolled {kw} kW",
+      tipPeakNoBattery: "without batteries {kw} kW",
+      detailPowerShare: "Share of the month's power price: {amount} (spread evenly over its days).",
       powerPriceNoBattery: ", without batteries {kw} kW",
       partPrice: "Price aware control",
       partCap: "Feed-in cap",
@@ -155,7 +163,7 @@ const STRINGS = {
       noTariff: "Costs and savings need a tariff: add yours with **Add tariff** on the page of the SLEMS integration.",
       explain: [
         "The saving is the sum of what the controls did: the measured saving of every run of the price aware control, the energy the feed-in cap kept from being curtailed, minus the losses of the energy held for peaks. Days without any action show how far the battery model is off; that is the inaccuracy.",
-        "Power price: from the highest intervals of the finished days of the plants; only days recorded here count. Each day gets its share: by how much the saving of its month grew with it. In the energy alone, peak shaving shows only its costs.",
+        "Power price: from the highest intervals of the finished days of the plants; only days recorded here count. Like a monthly fee, what a month saved so far is spread evenly over all its days; a dashed frame marks the day the month's peak would have come without SLEMS. In the energy alone, peak shaving shows only its costs.",
         "The values of a day appear in the night after it. Days before this record started only show peak shaving.",
       ],
     },
@@ -1103,8 +1111,16 @@ const STRINGS = {
       uncertaintyUnknown: "Unschärfe des Modells noch nicht bekannt",
       uncertaintyNone: "Ohne Läufe der preisbewussten Steuerung stammt nichts aus dem Modell",
       powerPrice: "Leistungspreis",
-      powerPriceMonth: "{month}: ",
+      powerPriceMonth: "{month} bisher {amount}: ",
       powerPriceSub: "Spitze {actual} statt {usual} kW",
+      peakUsual: ", ungeregelt {kw} kW",
+      peakMarkTip: "An diesem Tag hätte die ungeregelte Anlage die Monatsspitze von {kw} kW gesetzt.",
+      peakMarkBatteryTip: "An diesem Tag hätte die Anlage ohne Batterien die Monatsspitze von {kw} kW gesetzt.",
+      peakMarkHeld: "Mit SLEMS liegt die Monatsspitze bei {kw} kW.",
+      tipPeak: "Spitze {kw} kW",
+      tipPeakUsual: "ungeregelt {kw} kW",
+      tipPeakNoBattery: "ohne Batterien {kw} kW",
+      detailPowerShare: "Anteil am Leistungspreis des Monats: {amount} (gleichmäßig auf seine Tage verteilt).",
       powerPriceNoBattery: ", ohne Batterien {kw} kW",
       partPrice: "Preisbewusste Steuerung",
       partCap: "Einspeisebegrenzung",
@@ -1181,7 +1197,7 @@ const STRINGS = {
       noTariff: "Kosten und Ersparnis brauchen einen Tarif: Lege deinen mit **Tarif hinzufügen** auf der Seite der SLEMS-Integration an.",
       explain: [
         "Die Ersparnis ist die Summe dessen, was die Regelungen getan haben: die gemessene Ersparnis jedes Laufs der preisbewussten Steuerung, die Energie, die die Einspeisebegrenzung vor dem Abregeln bewahrt hat, abzüglich der Verluste der für Spitzen vorgehaltenen Energie. Tage ohne Eingriff zeigen, wie weit das Batteriemodell danebenliegt; das ist die Unschärfe.",
-        "Leistungspreis: aus den höchsten Intervallen der abgeschlossenen Tage der Anlagen; nur hier aufgezeichnete Tage zählen. Jeder Tag bekommt seinen Anteil: um wie viel die Ersparnis seines Monats durch ihn gewachsen ist. In der Energie allein zeigt der Spitzenabfang nur seine Kosten.",
+        "Leistungspreis: aus den höchsten Intervallen der abgeschlossenen Tage der Anlagen; nur hier aufgezeichnete Tage zählen. Wie bei einer Monatsgebühr wird die bisherige Ersparnis eines Monats gleichmäßig auf alle seine Tage verteilt; ein gestrichelter Rahmen markiert den Tag, an dem ohne SLEMS die Monatsspitze gekommen wäre. In der Energie allein zeigt der Spitzenabfang nur seine Kosten.",
         "Die Werte eines Tages erscheinen in der Nacht danach. Tage vor Beginn dieser Aufzeichnung zeigen nur den Spitzenabfang.",
       ],
     },
@@ -6141,7 +6157,8 @@ class SlemsPanel extends HTMLElement {
             ? h.peakDisplaced.replace("{kwh}", f.kwh2(value.displaced_wh))
             : value.quiet
               ? h.peakQuiet.replace("{needed}", f.kwh2(value.needed_wh)).replace("{expected}", f.kwh2(value.expected_wh))
-              : h.peakSub.replace("{highest}", f.kw(value.highest_kw)).replace("{limit}", f.kw(value.limit_kw))
+              : h.peakSub.replace("{highest}", f.kw(value.highest_kw)).replace("{limit}", f.kw(value.limit_kw)) +
+                (value.usual_kw != null ? h.peakUsual.replace("{kw}", f.kw(value.usual_kw)) : "")
         )
       );
     }
@@ -6191,7 +6208,7 @@ class SlemsPanel extends HTMLElement {
   }
 
   /** The bars of the saving per day (oldest left). */
-  _historyChart(rows, f) {
+  _historyChart(rows, f, power = null) {
     const h = this._t.hist;
     const days = rows.filter((row) => row.total_eur != null).reverse();
     if (!days.length) return "";
@@ -6208,6 +6225,15 @@ class SlemsPanel extends HTMLElement {
       ["power", row.power_eur ?? 0],
     ];
     const totalOf = (row) => row.total_eur + (all ? batteryOf(row) ?? 0 : 0);
+    // The peaks of the day for the tooltip: measured, uncontrolled, without batteries.
+    const peaksText = (row) => {
+      const parts = [
+        row.peak?.highest_kw != null ? h.tipPeak.replace("{kw}", f.kw(row.peak.highest_kw)) : "",
+        row.peaks?.usual_kw != null ? h.tipPeakUsual.replace("{kw}", f.kw(row.peaks.usual_kw)) : "",
+        all && row.peaks?.no_battery_kw != null ? h.tipPeakNoBattery.replace("{kw}", f.kw(row.peaks.no_battery_kw)) : "",
+      ].filter(Boolean);
+      return parts.length ? `\n${parts.join(", ")}` : "";
+    };
     const up = (row) => partsOf(row).reduce((sum, [, value]) => sum + Math.max(0, value), 0);
     const down = (row) => partsOf(row).reduce((sum, [, value]) => sum + Math.min(0, value), 0);
     const step = 80;
@@ -6215,7 +6241,17 @@ class SlemsPanel extends HTMLElement {
     const width = Math.max(days.length, 14) * step;
     const highest = Math.max(0.01, ...days.map(up));
     const lowest = Math.min(0, ...days.map(down));
-    const top = 24;
+    // The day the month's peak would have come without SLEMS (or without batteries): a dashed frame.
+    const markOf = (row) => {
+      const mark = row.peak_mark;
+      if (!mark) return null;
+      if (mark.usual_kw != null) return { kw: mark.usual_kw, tip: h.peakMarkTip.replace("{kw}", f.kw(mark.usual_kw)) };
+      return all && mark.no_battery_kw != null
+        ? { kw: mark.no_battery_kw, tip: h.peakMarkBatteryTip.replace("{kw}", f.kw(mark.no_battery_kw)) }
+        : null;
+    };
+    const marked = days.some((row) => markOf(row));
+    const top = marked ? 40 : 24;
     const plot = 110;
     const scale = plot / (highest - lowest);
     const zero = top + highest * scale;
@@ -6232,8 +6268,17 @@ class SlemsPanel extends HTMLElement {
             (row.power_eur != null
               ? ` (${h.totalSub.replace("{energy}", f.signed(row.saving_eur ?? 0)).replace("{power}", f.signed(row.power_eur))})`
               : "") +
-            (all && battery != null ? `, ${h.legendBattery} ${f.signed(battery)}` : "")
+            (all && battery != null ? `, ${h.legendBattery} ${f.signed(battery)}` : "") +
+            peaksText(row)
         );
+        const mark = markOf(row);
+        const frame = mark
+          ? `<rect class="peak-frame" x="${x - 8}" y="4" width="64" height="${top + plot + 16}"><title>${escapeHtml(
+              mark.tip + (power ? ` ${h.peakMarkHeld.replace("{kw}", f.kw(power.actual_kw))}` : "")
+            )}</title></rect><text class="peak-label" x="${x + 24}" y="18" text-anchor="middle">${escapeHtml(
+              `${f.kw(mark.kw)} kW`
+            )}</text>`
+          : "";
         const rects = partsOf(row)
           .filter(([, value]) => Math.abs(value) >= 0.005)
           .map(([part, value]) => {
@@ -6253,7 +6298,7 @@ class SlemsPanel extends HTMLElement {
           days.length <= 16
             ? `<text class="value" x="${x + 24}" y="${above - 6}" text-anchor="middle">${escapeHtml(f.kw(totalOf(row)))}</text>`
             : "";
-        return `${rects}${value}${label}`;
+        return `${frame}${rects}${value}${label}`;
       })
       .join("");
     const item = (css, label) =>
@@ -6273,7 +6318,7 @@ class SlemsPanel extends HTMLElement {
       )
       .join("")}</div>`;
     return `<section class="card"><div class="chart-head"><h2>${escapeHtml(h.chartTitle)}</h2>${views}</div>${legend}
-      <div class="table-wrap"><svg class="history-chart" viewBox="0 0 ${width} ${top + plot + 44}" style="min-width:${Math.round(width * 0.8)}px" role="img" aria-label="${escapeHtml(h.chartLabel)}">
+      <div class="table-wrap"><svg class="history-chart" data-end="${(days.length * step + 16) / width}" viewBox="0 0 ${width} ${top + plot + 44}" style="min-width:${Math.round(width * 0.8)}px" role="img" aria-label="${escapeHtml(h.chartLabel)}">
         <line x1="0" y1="${zero}" x2="${width}" y2="${zero}"></line>${bars}</svg></div>
       <p class="hint">${escapeHtml(all ? h.chartHintAll : h.chartHint)}</p></section>`;
   }
@@ -6410,6 +6455,7 @@ class SlemsPanel extends HTMLElement {
           usual: row.usual_cost_eur != null ? f.money(row.usual_cost_eur) : "–",
           noBattery: row.no_battery_cost_eur != null ? f.money(row.no_battery_cost_eur) : "–",
         }),
+        row.power_eur != null ? h.detailPowerShare.replace("{amount}", f.money(row.power_eur)) : "",
       ]);
     }
     if (row.protect) {
@@ -6497,7 +6543,7 @@ class SlemsPanel extends HTMLElement {
           h.powerPrice,
           f.money(totals.power_eur),
           (power
-            ? h.powerPriceMonth.replace("{month}", monthName) +
+            ? h.powerPriceMonth.replace("{month}", monthName).replace("{amount}", f.money(power.saving_eur)) +
               h.powerPriceSub.replace("{actual}", f.kw(power.actual_kw)).replace("{usual}", f.kw(power.usual_kw))
             : "") + (power?.no_battery_kw != null ? h.powerPriceNoBattery.replace("{kw}", f.kw(power.no_battery_kw)) : "")
         )
@@ -6621,7 +6667,17 @@ class SlemsPanel extends HTMLElement {
         totals?.days ? escapeHtml(f.money(totals.total_eur)) : ""
       }</td>${HISTORY_PARTS.map((part) => `<td>${escapeHtml(sums[part])}</td>`).join("")}</tr></tbody></table></div>
       ${h.explain.map((note) => `<p class="hint">${escapeHtml(note)}</p>`).join("")}</section>`;
-    this._setSection("history", head + summary + this._historyChart(rows, f) + table + this._historyDetail(selected, f));
+    this._setSection("history", head + summary + this._historyChart(rows, f, power) + table + this._historyDetail(selected, f));
+    // On a narrow screen the bars scroll sideways: start at the newest day (right).
+    // A redrawn section has a new element, so this runs once per drawing.
+    const chart = this.shadowRoot.querySelector(".history-chart");
+    const wrap = chart?.parentElement;
+    if (wrap && !wrap.dataset.scrolled) {
+      wrap.dataset.scrolled = "1";
+      // The newest bar ends at this share of the width (fewer days leave room on the right).
+      const end = parseFloat(chart.dataset.end) * wrap.scrollWidth;
+      wrap.scrollLeft = Math.max(0, end - wrap.clientWidth + 24);
+    }
   }
 
   /** Input for a simulation value; entity keys take name, unit and limits from the real setting. */
@@ -8504,6 +8560,8 @@ const STYLE = `
   .history-chart .minus { fill: var(--warning-color, #c2570a); }
   .history-chart .running { opacity: 0.45; }
   .history-chart line { stroke: var(--divider-color); }
+  .history-chart .peak-frame { fill: none; stroke: var(--secondary-text-color); stroke-dasharray: 5 4; stroke-width: 1.5; }
+  .history-chart text.peak-label { fill: var(--primary-text-color); font-weight: 500; }
   .history-table th, .history-table td { text-align: left; vertical-align: top; white-space: normal; padding: 8px; }
   .history-table thead th { vertical-align: bottom; }
   /* Narrow screens scroll the table sideways instead of breaking its chips. */

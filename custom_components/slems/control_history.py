@@ -23,13 +23,14 @@ costs of holding energy for peaks), not the difference between the model and
 the measurement of whole days: the model's inaccuracy would add up on
 ordinary days. The days without any action show that inaccuracy
 (``uncertainty_eur``). The power price is compared per month, from the
-highest intervals of each closed day of the plants; each day gets its share
-of it (``power_shares``), so the saving of a day and of any period holds
-energy and power price.
+highest intervals of each closed day of the plants; its saving is spread over
+the calendar days of the month like a monthly fee (``power_shares``), so the
+saving of a day and of any period holds energy and power price.
 """
 
 from __future__ import annotations
 
+from calendar import monthrange
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -699,44 +700,71 @@ def _protect(record: Mapping[str, Any]) -> dict | None:
     }
 
 
-def power_shares(
-    days: Mapping[str, Mapping[str, Any]], price: PowerPrice | None
-) -> dict[str, tuple[float, float | None]]:
-    """Per closed day with intervals: its share of the power price saved by
-    SLEMS and by the batteries (None while a day of the month lacks the plant
-    without batteries). A day's share is how much the saving of its month,
-    with the days until it, grew by it: the shares of a month add up to its
-    saving, and a later day does not change an earlier one."""
+@dataclass(frozen=True)
+class PowerShare:
+    """A closed day's share of the power price its month saved (€), by SLEMS
+    and by the batteries (None while a day of the month lacks the plant without
+    batteries), and the peaks (kW) that made the month's saving, when the day
+    set them."""
+
+    slems_eur: float
+    battery_eur: float | None
+    usual_peak_kw: float | None
+    no_battery_peak_kw: float | None
+
+
+def power_shares(days: Mapping[str, Mapping[str, Any]], price: PowerPrice | None) -> dict[str, PowerShare]:
+    """The power price is a monthly fee: what a month saved so far is spread
+    evenly over its calendar days, so a day's share only changes when the
+    month's saving does (a higher peak prevented later raises every day of it).
+    The days whose intervals the uncontrolled plant (and the plant without
+    batteries) would have been billed for are named with their peaks."""
     if price is None:
         return {}
 
     def billed(values: list[float]) -> float:
         return price.billed_kw(dict(enumerate(values)))  # type: ignore[arg-type]
 
-    shares: dict[str, tuple[float, float | None]] = {}
-    month = None
-    usual: list[float] = []
-    actual: list[float] = []
-    no_battery: list[float] | None = []
-    saved = battery_saved = 0.0
+    def top(peaks: list[tuple[float, str]]) -> dict[str, float]:
+        """The billed intervals (as many as the power price counts) by day."""
+        result: dict[str, float] = {}
+        for power, day in sorted(peaks, reverse=True)[: max(1, price.base.peak_count)]:
+            result[day] = max(result.get(day, 0.0), power)
+        return result
+
+    months: dict[str, list[str]] = {}
     for day in sorted(days):
         closed = days[day].get("closed") or {}
-        if not (closed.get("usual_peaks_kw") and closed.get("peaks_kw")):
+        if closed:
+            months.setdefault(day[:7], []).append(day)
+    shares: dict[str, PowerShare] = {}
+    for month, month_days in months.items():
+        with_peaks = [
+            day for day in month_days
+            if (days[day]["closed"].get("usual_peaks_kw") and days[day]["closed"].get("peaks_kw"))
+        ]
+        if not with_peaks:
             continue
-        if day[:7] != month:
-            month, usual, actual, no_battery, saved, battery_saved = day[:7], [], [], [], 0.0, 0.0
-        usual += closed["usual_peaks_kw"]
-        actual += closed["peaks_kw"]
-        now_saved = price.cost(billed(usual)) - price.cost(billed(actual))
-        battery_share = None
-        if no_battery is not None and closed.get("no_battery_peaks_kw"):
-            no_battery += closed["no_battery_peaks_kw"]
-            now_battery = price.cost(billed(no_battery)) - price.cost(billed(usual))
-            battery_share, battery_saved = now_battery - battery_saved, now_battery
-        else:
-            no_battery = None
-        shares[day] = (now_saved - saved, battery_share)
-        saved = now_saved
+        usual = [(power, day) for day in with_peaks for power in days[day]["closed"]["usual_peaks_kw"]]
+        actual = [power for day in with_peaks for power in days[day]["closed"]["peaks_kw"]]
+        usual_kw = billed([power for power, _ in usual])
+        saved = price.cost(usual_kw) - price.cost(billed(actual))
+        complete = all(days[day]["closed"].get("no_battery_peaks_kw") for day in with_peaks)
+        no_battery = [
+            (power, day) for day in with_peaks for power in days[day]["closed"].get("no_battery_peaks_kw") or []
+        ]
+        battery_saved = price.cost(billed([power for power, _ in no_battery])) - price.cost(usual_kw) if complete else None
+        year, number = (int(part) for part in month.split("-"))
+        calendar_days = monthrange(year, number)[1]
+        usual_top = top(usual)
+        no_battery_top = top(no_battery) if complete else {}
+        for day in month_days:
+            shares[day] = PowerShare(
+                saved / calendar_days,
+                None if battery_saved is None else battery_saved / calendar_days,
+                usual_top.get(day),
+                no_battery_top.get(day),
+            )
     return shares
 
 
@@ -827,12 +855,27 @@ def report(
         rows.append(judge_day(day, history.days.get(day, {}), peaks.get(day), before, today, cushion_wh))
     shares = power_shares(history.days, price)
     for row in rows:
-        share, battery_share = shares.get(row["day"], (None, None))
-        row["power_eur"] = None if share is None else round(share, 2)
-        row["battery_power_eur"] = None if battery_share is None else round(battery_share, 2)
+        share = shares.get(row["day"])
+        # Kept finer than a cent: a month's share per day is often only a few cents.
+        row["power_eur"] = None if share is None else round(share.slems_eur, 4)
+        row["battery_power_eur"] = (
+            None if share is None or share.battery_eur is None else round(share.battery_eur, 4)
+        )
+        row["peak_mark"] = (
+            None
+            if share is None or (share.usual_peak_kw is None and share.no_battery_peak_kw is None)
+            else {"usual_kw": share.usual_peak_kw, "no_battery_kw": share.no_battery_peak_kw}
+        )
+        closed_values = history.days.get(row["day"], {}).get("closed") or {}
+        row["peaks"] = {
+            "usual_kw": max(closed_values.get("usual_peaks_kw") or [None], key=lambda v: v or 0.0),
+            "no_battery_kw": max(closed_values.get("no_battery_peaks_kw") or [None], key=lambda v: v or 0.0),
+        }
+        if row["peak"] is not None:
+            row["peak"]["usual_kw"] = row["peaks"]["usual_kw"]
         parts = [value for value in (row["saving_eur"], row["power_eur"]) if value is not None]
         # The saving of the day by SLEMS: energy and its share of the power price.
-        row["total_eur"] = round(sum(parts), 2) if parts else None
+        row["total_eur"] = round(sum(parts), 4) if parts else None
     closed = [row for row in rows if row["cost_eur"] is not None]
 
     def total(values: Iterable[float | None]) -> float:

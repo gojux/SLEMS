@@ -156,7 +156,7 @@ abgeschlossenen Tage in drei Stufen: **ohne Batterien**, **ungeregelt** und
   Leistungspreis samt seinem Anteil,
 - **Ersparnis Energie durch SLEMS**: die ungeregelte Anlage gegenüber SLEMS,
 - **Leistungspreis**: was der Spitzenabfang an den Tagen des Zeitraums gespart
-  hat (siehe unten), mit den Spitzen des Monats bisher.
+  hat (siehe unten), mit der Ersparnis und den Spitzen des Monats bisher.
 
 Gab es eine Schutzladung (eine Batterie fiel unter ihren Mindest-Ladezustand
 und wurde aus dem Netz zurückgeladen), sagt eine Zeile, wie oft je Batterie
@@ -189,13 +189,17 @@ ohne Eingriff, solange sie weniger als 0,3 kWh bewegt haben. Ohne Läufe der
 preisbewussten Steuerung stammt nichts aus dem Modell, das sagt dann auch die
 Kachel. Mit einem
 Leistungspreis werden die höchsten Intervalle der abgeschlossenen Tage der
-Anlagen Monat für Monat verglichen. Jeder Tag bekommt seinen Anteil: um wie
-viel die Ersparnis seines Monats durch ihn gewachsen ist. Der Tag, an dem die
-ungeregelte Anlage die Monatsspitze angehoben hätte, bekommt das meiste; ein
-Tag ohne höhere Spitze bekommt nichts. Die Anteile eines Monats ergeben
-zusammen seine Ersparnis, und ein späterer Tag ändert einen früheren nicht. In
-der Energie allein zeigt der Spitzenabfang nur seine Kosten (die dafür aus dem
-Netz geladene Energie). Die Anlage ohne Batterien wird je 5 Minuten gerechnet,
+Anlagen Monat für Monat verglichen. Der Leistungspreis ist eine Monatsgebühr,
+deshalb wird die bisherige Ersparnis eines Monats gleichmäßig auf alle seine
+Kalendertage verteilt: In einem Monat mit 31 Tagen bekommt jeder Tag ein
+Einunddreißigstel. Die Tage ändern sich nur gemeinsam, wenn ein späterer Tag
+eine noch höhere Spitze verhindert. Der Tag, an dem ohne SLEMS die Monatsspitze
+gekommen wäre, hat im Diagramm einen gestrichelten Rahmen mit der Höhe dieser
+Spitze; bei **Batterien und SLEMS** auch der Tag, an dem sie ohne Batterien
+gekommen wäre. Der Tooltip jedes Balkens und die Spalte Spitzenabfang der
+Tabelle nennen die Spitzen des Tages. In der Energie allein zeigt der
+Spitzenabfang nur seine Kosten (die dafür aus dem Netz geladene Energie). Die
+Anlage ohne Batterien wird je 5 Minuten gerechnet,
 damit sich Bezug und Einspeisung innerhalb einer Stunde nicht aufheben.
 
 **Ersparnis je Tag** zeigt die Tage als gestapelte Balken, Energie und Anteil

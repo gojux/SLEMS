@@ -144,7 +144,7 @@ batteries. Then the energy costs of the finished days in three steps:
   including its part,
 - **Saving energy by SLEMS**: the uncontrolled plant against SLEMS,
 - **Power price**: what peak shaving saved on the days of the period (see
-  below), with the peaks of the month so far.
+  below), with the saving and the peaks of the month so far.
 
 With a protection charge (a battery fell below its minimum state of charge and
 was charged back from the grid), a line says how often it happened per battery
@@ -171,11 +171,14 @@ shaving and the feed-in cap hold their strategy for most of a day, so a day
 counts as without action as long as they moved less than 0.3 kWh. Without
 runs of the price aware control nothing comes from the model, and the tile
 says so. With a power price, the highest intervals of
-the finished days of the plants are compared month by month. Each day gets its
-share: by how much the saving of its month grew with it. The day on which the
-uncontrolled plant would have raised the month's peak gets most of it; a day
-on which nothing higher came gets nothing. The shares of a month add up to its
-saving, and a later day does not change an earlier one. In the energy alone,
+the finished days of the plants are compared month by month. The power price
+is a monthly fee, so what a month saved so far is spread evenly over all its
+calendar days: in a month of 31 days each day gets a 31st. The days only
+change together, when a later day prevents an even higher peak. The day on
+which the month's peak would have come without SLEMS has a dashed frame in
+the chart with the height of that peak; with **Batteries and SLEMS** also the
+day it would have come without batteries. The tooltip of each bar and the
+peak shaving column of the table name the peaks of the day. In the energy alone,
 peak shaving only shows its costs (the energy charged for it from the grid).
 The plant without batteries is reckoned per 5 minutes, so import and export
 within an hour do not cancel out.

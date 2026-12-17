@@ -667,13 +667,18 @@ closed days of the month of the plants (without batteries only when every one
 of those days has it). `battery_eur` is the plant without batteries against
 the usual plant: what the batteries save on their own. Peak shaving earns
 only in the power price; its days carry the holding costs in the energy
-saving. So that a day and any period show both, `power_shares` gives each
-closed day its share of the power price: the saving of its month with the
-days until it, less the same until the day before. The shares of a month add
-up to its saving and a later day never changes an earlier one (a running
-total of the month would move the old bars, attributing it to the day of the
-uncontrolled peak would too, as that day changes). `total_eur` per day and
-for the period is energy plus that share; the headline of the tab shows it.
+saving. So that a day and any period show both, `power_shares` spreads what a
+month saved so far evenly over its calendar days, like a monthly fee: a day's
+share changes only with the month's saving, and all days of the month
+together. The days whose intervals the uncontrolled plant (and the plant
+without batteries) would have been billed for are named with their peaks
+(`peak_mark`, a dashed frame in the chart). Rejected: the growth of the
+month's saving by each day (a provisional saving taken back by a later, higher
+peak showed as a loss on that day, 2026-12-13 in production) and the whole
+saving on the day of the uncontrolled peak (one spike, moving when a later day
+sets a higher one). `total_eur` per day and for the period is energy plus that
+share; the headline of the tab shows it. Days before the record of a month
+started have no row, so their share is not shown.
 With peak shaving, the price plans do not discharge below its threshold
 (`floor_pct`). What that holds back from them cannot be measured without a
 second plan, so the record only keeps a hint: the import during a run while
