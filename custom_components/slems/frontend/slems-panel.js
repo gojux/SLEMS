@@ -780,7 +780,6 @@ const STRINGS = {
     peakQuarter: "Running quarter hour: ⌀ {mean} kW",
     peakHour: "Running hour: ⌀ {mean} kW",
     peakNotCounted: "Now outside the time window of the power price: does not count",
-    peakAllowed: "rest at most ⌀ {kw} kW",
     peakRaised: "Price aware control imports up to {kw} kW now: expected to save {gain} this month after the higher power price",
     peakRaisedPlanned:
       "Price aware control plans to import up to {kw} kW from {time}: expected to save {gain} this month after the higher power price",
@@ -1822,7 +1821,6 @@ const STRINGS = {
     peakQuarter: "Laufende Viertelstunde: ⌀ {mean} kW",
     peakHour: "Laufende Stunde: ⌀ {mean} kW",
     peakNotCounted: "Jetzt außerhalb des Zeitfensters des Leistungspreises: zählt nicht",
-    peakAllowed: "Rest höchstens ⌀ {kw} kW",
     peakRaised: "Preisbewusste Steuerung bezieht jetzt bis {kw} kW: spart diesen Monat voraussichtlich {gain} nach dem höheren Leistungspreis",
     peakRaisedPlanned:
       "Preisbewusste Steuerung plant ab {time} bis {kw} kW Bezug: spart diesen Monat voraussichtlich {gain} nach dem höheren Leistungspreis",
@@ -2925,9 +2923,7 @@ class SlemsPanel extends HTMLElement {
         : t.peakMinimum,
       beyondPeak ? t.peakFree.replace("{kw}", free) : null,
       t.peakCost.replace("{extra}", money.format(a.extra_cost ?? 0)).replace("{cost}", money.format(a.cost ?? 0)),
-      a.allowed_w === null || a.allowed_w === undefined
-        ? running
-        : `${running} · ${t.peakAllowed.replace("{kw}", kw(a.allowed_w / 1000))}`,
+      running,
       raisedLine,
     ];
     const hint = t.tileHints.power_peak;

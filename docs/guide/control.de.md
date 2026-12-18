@@ -488,9 +488,9 @@ dadurch um mehr als gut 1 kW sinkt.
 - Die Kachel **Leistungsspitze diesen Monat** in der Übersicht (nur mit
   Leistungspreis) zeigt die bisher verrechnete Leistung, wann die höchste
   Viertelstunde war, bis zu welcher Leistung eine Viertelstunde nichts mehr
-  kostet, die Mehrkosten des Monats über der Mindestleistung und die laufende
-  Viertelstunde mit dem Bezug, der für ihren Rest noch erlaubt ist. Plant
-  die preisbewusste Steuerung bewusst einen Bezug über der Monatsspitze (siehe
+  kostet, die Mehrkosten des Monats über der Mindestleistung und den
+  bisherigen mittleren Bezug der laufenden Viertelstunde. Plant die
+  preisbewusste Steuerung bewusst einen Bezug über der Monatsspitze (siehe
   [Tarife](tariffs.de.md)), nennt sie die Grenze, den erwarteten Gewinn und
   ab wann der Plan greift.
 - Der **Tarifvergleich** schätzt für Tarife mit Leistungspreis je Monat, was
