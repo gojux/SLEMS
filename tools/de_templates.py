@@ -69,7 +69,6 @@ CONCESSION = {
     "über 500.000 Einwohner": ("ueber-500000", 2.39),
 }
 
-GRID_YEAR = 2026
 # Metering (Messstellenbetrieb) as options: the legal maximum per year (gross,
 # § 30 and § 32 MsbG since 2025), billed by the metering operator.
 METERING = [
@@ -82,7 +81,7 @@ METERING = [
 # Operator slug -> price sheet data (ct/kWh and €/year net), low voltage. Module 3:
 # windows (tariff level, ct/kWh, from, to, may cross midnight) in the months of
 # ``module3_months`` (empty: all year); other hours have the standard working price.
-GRID = {
+GRID_2026 = {
     "netze-bw": {
         "operator": "Netze BW GmbH",
         "area": "Netze BW",
@@ -270,7 +269,7 @@ GRID = {
         "module1_year": 111.25,
         "module3": [
             ("Niedriglast", 2.35, "11:00", "17:00"),
-            ("Hochlast", 10.18, "22:00", "00:00"),
+            ("Hochlast", 10.18, "22:00", "05:00"),
         ],
         "module3_months": [4, 5, 6, 7, 8, 9],
     },
@@ -327,6 +326,190 @@ GRID = {
         "module3_months": [1, 2, 3, 10, 11, 12],
     },
 }
+# Operator and area as in GRID_2026.
+GRID_2027 = {
+    "netze-bw": {
+        "source": "Netze BW GmbH, Endgültige Preise für die Nutzung des Stromverteilnetzes, gültig ab 1. Januar 2027 "
+        "(Version 1.2, 11.12.2026), Preisblatt 2 und 2a",
+        "base_year": 84.00,
+        "work": 7.17,
+        "module1_year": 121.00,
+        "module3": [("Hochtarif", 10.47, "17:00", "22:00"), ("Niedrigtarif", 2.87, "10:00", "14:00")],
+        "module3_months": [],
+    },
+    "westnetz": {
+        "source": "Westnetz GmbH, Entgelte für Netznutzung, Preisgültigkeit ab 01.01.2027, Preisblatt 3 und 7",
+        "base_year": 83.95,
+        "work": 8.39,
+        "module1_year": 130.15,
+        "module3": [("Niedriglast", 0.84, "00:00", "07:00"), ("Hochlast", 13.78, "15:00", "20:00")],
+        "module3_months": [],
+    },
+    "bayernwerk": {
+        "source": "Bayernwerk Netz GmbH, Preisblatt Netzentgelte Strom, gültig ab 01. Januar 2027, Preisblatt SLP und sVE",
+        "base_year": 98.55,
+        "work": 5.51,
+        "module1_year": 108.55,
+        "module3": [("Niedriglast", 0.55, "10:00", "15:00"), ("Hochlast", 8.74, "18:00", "21:00")],
+        "module3_months": [4, 5, 6, 7, 8, 9],
+    },
+    "avacon": {
+        "source": "Avacon Netz GmbH, Preisblatt Netzentgelte Strom, gültig ab 01.01.2027 (Stand 09.12.2026), "
+        "Preisblatt SLP und sVE",
+        "base_year": 80.30,
+        "work": 6.73,
+        "module1_year": 117.71,
+        "module3": [("Niedriglast", 0.67, "23:00", "05:00"), ("Hochlast", 9.67, "16:30", "21:00")],
+        "module3_months": [1, 2, 3, 10, 11, 12],
+    },
+    "e-dis": {
+        "source": "E.DIS Netz GmbH, Endgültige Netzentgelte 2027 (Stand 08. Dezember 2026), Preisblatt SLP und sVE",
+        "base_year": 80.30,
+        "work": 5.48,
+        "module1_year": 108.33,
+        "module3": [
+            ("Niedriglast", 0.55, "23:45", "04:45"),
+            ("Hochlast", 8.50, "09:45", "11:45"),
+            ("Hochlast", 8.50, "16:45", "20:15"),
+        ],
+        "module3_months": [1, 2, 3, 10, 11, 12],
+    },
+    "sh-netz": {
+        "source": "Schleswig-Holstein Netz GmbH, Preisblatt Netzentgelte Strom, gültig ab 01. Januar 2027 "
+        "(Stand 09. Dezember 2026), Preisblatt SLP und sVE",
+        "base_year": 94.90,
+        "work": 6.57,
+        "module1_year": 116.50,
+        "module3": [
+            ("Niedriglast", 0.66, "22:00", "05:00"),
+            ("Hochlast", 9.00, "09:00", "13:00"),
+            ("Hochlast", 9.00, "18:00", "21:00"),
+        ],
+        "module3_months": [1, 2, 3, 10, 11, 12],
+    },
+    "stromnetz-berlin": {
+        "source": "Stromnetz Berlin GmbH, Preisblatt Entgelte für den Netzzugang, gültig ab 01.01.2027 "
+        "(Version 15.12.2026)",
+        "base_year": 33.36,
+        "work": 8.18,
+        "module1_year": 128.58,
+        "module3": [("Niedriglast", 2.86, "22:00", "06:00"), ("Hochlast", 15.39, "17:15", "20:15")],
+        "module3_months": [],
+    },
+    "hamburger-energienetze": {
+        "source": "Hamburger Energienetze GmbH, Entgelte Strom 2027 (Stand 11.12.2026)",
+        "base_year": 72.00,
+        "work": 10.82,
+        "module1_year": 148.38,
+        "module3": [("Niedertarif", 4.33, "00:30", "07:00"), ("Hochtarif", 14.61, "17:15", "21:00")],
+        "module3_months": [],
+    },
+    "ewe-netz": {
+        "source": "EWE NETZ GmbH, Netzentgelte Strom für 2027, vorläufig (Stand 17.12.2026)",
+        "base_year": 102.00,
+        "work": 3.48,
+        "module1_year": 93.33,
+        "module3": [("Niedriglast", 0.35, "23:00", "05:00"), ("Hochlast", 5.52, "16:30", "20:30")],
+        "module3_months": [],
+    },
+    "n-ergie-netz": {
+        "source": "N-ERGIE Netz GmbH, Preisblätter Netznutzung Strom ab 01.01.2027 (Stand 15.12.2026), "
+        "Preisblatt 2 und 6a",
+        "base_year": 100.00,
+        "work": 5.39,
+        "module1_year": 107.67,
+        "module3": [
+            ("Niedrigtarif", 2.06, "23:00", "06:00"),
+            ("Niedrigtarif", 2.06, "11:00", "15:00"),
+            ("Hochtarif", 10.78, "17:00", "21:00"),
+        ],
+        "module3_months": [],
+    },
+    "swm-infrastruktur": {
+        "source": "SWM Infrastruktur, Netzentgelte Strom 2027 (Stand 12/2026)",
+        "base_year": 63.27,
+        "work": 6.33,
+        "module1_year": 114.70,
+        "module3": [("Niedertarif", 1.27, "23:00", "06:30"), ("Hochtarif", 7.42, "06:30", "21:00")],
+        "module3_months": [],
+    },
+    "rheinnetz": {
+        "source": "RheinNetz GmbH, Netznutzungsentgelte Strom 2027, vorläufig (Stand 12.10.2026), Preisblatt 1 bis 3",
+        "base_year": 150.00,
+        "work": 4.12,
+        "module1_year": 98.13,
+        "module3": [("Niedriglast", 1.24, "23:45", "05:45"), ("Hochlast", 7.25, "17:15", "19:30")],
+        "module3_months": [],
+    },
+    "enercity-netz": {
+        "source": "enercity Netz GmbH, Preisblatt Strom ab 1. Januar 2027, vorläufig (Oktober 2026), Preisblatt 2",
+        "base_year": 53.00,
+        "work": 8.76,
+        "module1_year": 132.93,
+        "module3": [("Niedriglast", 0.88, "22:15", "07:45"), ("Hochlast", 17.34, "16:00", "20:15")],
+        "module3_months": [],
+    },
+    "thueringer-energienetze": {
+        "source": "TEN Thüringer Energienetze, Netzentgelte Strom gültig ab 01.01.2027, Preisblatt N und STV",
+        "base_year": 87.60,
+        "work": 5.41,
+        "module1_year": 107.80,
+        "module3": [
+            ("Niedriglast", 1.62, "22:00", "06:00"),
+            ("Hochlast", 8.39, "08:00", "09:00"),
+            ("Hochlast", 8.39, "10:30", "12:00"),
+            ("Hochlast", 8.39, "17:30", "19:00"),
+        ],
+        "module3_months": [1, 2, 3, 10, 11, 12],
+    },
+    "netze-odr": {
+        "source": "Netze ODR GmbH, Netzentgelte Strom 2027, endgültig (Stand 17.12.2026), Preisblatt 2",
+        "base_year": 65.70,
+        "work": 5.87,
+        "module1_year": 111.25,
+        "module3": [("Niedrigtarif", 2.35, "10:00", "17:00"), ("Hochtarif", 10.28, "22:00", "06:00")],
+        "module3_months": [4, 5, 6, 7, 8, 9],
+    },
+    "lew-verteilnetz": {
+        "source": "LEW Verteilnetz GmbH, Netzentgelte Strom ab 01.01.2027 (03.12.2026), Preisblatt SLP und sVE",
+        "base_year": 73.00,
+        "work": 4.36,
+        "module1_year": 99.93,
+        "module3": [("Niedriglast", 0.44, "10:00", "15:00"), ("Hochlast", 6.73, "17:00", "21:00")],
+        "module3_months": [],
+    },
+    "westfalen-weser-netz": {
+        "source": "Westfalen Weser Netz GmbH, Preisblatt Netznutzung Strom, gültig ab 01.01.2027 (Stand 10.12.2026)",
+        "base_year": 120.45,
+        "work": 6.16,
+        "module1_year": 113.43,
+        "module3": [("Niedriglast", 2.46, "11:00", "16:00"), ("Hochlast", 9.24, "17:00", "21:00")],
+        "module3_months": [4, 5, 6, 7, 8, 9],
+    },
+    "syna": {
+        "source": "Syna GmbH, Entgelte für den Zugang zum Stromverteilnetz 2027, Preisblatt 4 und 6a",
+        "base_year": 94.90,
+        "work": 9.01,
+        "module1_year": 134.81,
+        "module3": [("Niedriglast", 0.90, "00:00", "06:00"), ("Hochlast", 12.49, "17:00", "21:00")],
+        "module3_months": [1, 2, 3, 10, 11, 12],
+    },
+    "mainnetz": {
+        "source": "Mainnetz GmbH, Preisblätter Strom 2027, vorläufig (Stand 13.10.2026), Preisblatt 2 und 3",
+        "base_year": 72.00,
+        "work": 7.99,
+        "module1_year": 127.16,
+        "module3": [("Niedrigtarif", 3.20, "01:45", "05:45"), ("Hochtarif", 12.57, "17:45", "19:45")],
+        "module3_months": [1, 2, 3, 10, 11, 12],
+    },
+}
+GRID = {
+    2026: GRID_2026,
+    2027: {
+        slug: {"operator": GRID_2026[slug]["operator"], "area": GRID_2026[slug]["area"], **sheet}
+        for slug, sheet in GRID_2027.items()
+    },
+}
 SOURCE_EEG = (
     "Bundesnetzagentur, Fördersätze für Solaranlagen (EEG 2023), Gebäudeanlagen mit Teileinspeisung bis 10 kWp; "
     "die Vergütung gilt 20 Jahre ab dem Jahr der Inbetriebnahme"
@@ -376,8 +559,8 @@ def levies(year: int, size: str) -> tuple[Path, str]:
     return OUT / "levies" / f"{year}-01-01_{slug}.yaml", text
 
 
-def grid(slug: str, variant: str) -> tuple[Path, str]:
-    sheet = GRID[slug]
+def grid(year: int, slug: str, variant: str) -> tuple[Path, str]:
+    sheet = GRID[year][slug]
     titles = {
         "ns": "Niederspannung",
         "ns-14a-modul-1": "Niederspannung, § 14a Modul 1",
@@ -411,11 +594,11 @@ def grid(slug: str, variant: str) -> tuple[Path, str]:
         f"grid_operator: {sheet['operator']}\n"
         f"grid_area: {title}\n"
         f"household: {'true' if variant == 'ns' else 'false'}\n"
-        f"country: DE\ncurrency: EUR\nyear: {GRID_YEAR}\nparts: [grid]\n"
-        f"valid_from: {GRID_YEAR}-01-01\nvalid_to: {GRID_YEAR}-12-31\n"
+        f"country: DE\ncurrency: EUR\nyear: {year}\nparts: [grid]\n"
+        f"valid_from: {year}-01-01\nvalid_to: {year}-12-31\n"
         f"source: \"{sheet['source']}; Messstellenbetrieb als Option mit dem Höchstpreis nach § 30, § 32 MsbG\"\n" + VAT + "items:\n" + "\n".join(items) + "\n"
     )
-    return OUT / "grid" / slug / f"{GRID_YEAR}-01-01_{variant}.yaml", text
+    return OUT / "grid" / slug / f"{year}-01-01_{variant}.yaml", text
 
 
 def eeg(first: str, last: str, price: float, price_40: float, zero_when_negative: bool) -> tuple[Path, str]:
@@ -439,7 +622,12 @@ def eeg(first: str, last: str, price: float, price_40: float, zero_when_negative
 
 def main() -> None:
     files = [levies(year, size) for year in LEVIES for size in CONCESSION]
-    files += [grid(slug, variant) for slug in GRID for variant in ("ns", "ns-14a-modul-1", "ns-14a-modul-3")]
+    files += [
+        grid(year, slug, variant)
+        for year, sheets in GRID.items()
+        for slug in sheets
+        for variant in ("ns", "ns-14a-modul-1", "ns-14a-modul-3")
+    ]
     files += [eeg(*period) for period in EEG_PERIODS]
     for path, text in files:
         path.parent.mkdir(parents=True, exist_ok=True)

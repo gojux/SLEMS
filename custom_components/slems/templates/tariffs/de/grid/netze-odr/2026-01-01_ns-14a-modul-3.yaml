@@ -20,7 +20,7 @@ items:
   - {name: Netzentgelt Arbeitspreis, side: import, group: grid, unit: kwh, price: 5.87}
   - {name: Netzentgeltreduzierung § 14a Modul 1, side: import, group: grid, unit: year, price: -111.25}
   - {name: Netzentgelt Arbeitspreis, side: import, group: grid, unit: kwh, price: 2.35, months: [4, 5, 6, 7, 8, 9], time_from: '11:00', time_to: '17:00'}
-  - {name: Netzentgelt Arbeitspreis, side: import, group: grid, unit: kwh, price: 10.18, months: [4, 5, 6, 7, 8, 9], time_from: '22:00', time_to: '00:00'}
+  - {name: Netzentgelt Arbeitspreis, side: import, group: grid, unit: kwh, price: 10.18, months: [4, 5, 6, 7, 8, 9], time_from: '22:00', time_to: '05:00'}
   - {name: 'Messstellenbetrieb moderne Messeinrichtung (Höchstpreis)', side: import, group: grid, unit: year, price: 21.01, optional: true}
   - {name: 'Messstellenbetrieb intelligentes Messsystem bis 6.000 kWh (Höchstpreis)', side: import, group: grid, unit: year, price: 25.21, optional: true}
   - {name: 'Messstellenbetrieb intelligentes Messsystem 6.000 bis 10.000 kWh (Höchstpreis)', side: import, group: grid, unit: year, price: 33.61, optional: true}
