@@ -267,6 +267,28 @@ def test_planned_grid_charging_is_shown_as_its_own_part() -> None:
     assert result.planned_charge_w[at(10)] > 0 and at(10) not in result.planned_grid_charge_w
 
 
+def test_grid_charging_in_half_an_hour_is_projected_there() -> None:
+    pv, consumption = forecasts()
+    half = timedelta(minutes=30)
+    # The price plan charges 4 kW in the second half of 03:00 (2 kW as the
+    # hour's mean) and keeps the energy in the first.
+    planned = {"grid_charge": {at(3): 2000.0}, "discharge_limits": {at(3): 0.0}}
+    whole = project_soc(at(0), battery(20), pv, consumption, None, settings(), None, **planned)
+    result = project_soc(
+        at(0), battery(20), pv, consumption, None, settings(), None,
+        **planned, grid_charge_half={at(3): 0.0, at(3) + half: 4000.0},
+    )
+    first, second = result.halves[at(3)], result.halves[at(3) + half]
+    assert first.planned_grid_charge_w == 0 and second.planned_grid_charge_w == 4000
+    assert first.planned_discharge_w == 0 and second.grid_w == pytest.approx(first.grid_w + 4000)
+    # The hour is its halves together, the same energy as from the hour's mean.
+    assert result.planned_grid_charge_w[at(3)] == pytest.approx(2000)
+    assert result.soc_pct[at(3)] == pytest.approx(whole.soc_pct[at(3)])
+    assert first.soc_pct < second.soc_pct
+    # Hours without it stay whole.
+    assert at(4) not in result.halves
+
+
 def test_battery_support_loads() -> None:
     pv, consumption = forecasts()
     # A forced run of 2 kWh at 20:00 (part of the consumption).

@@ -220,6 +220,7 @@ def project_soc(
     own: Sequence[OwnPvBattery] = (),
     fine_load: Mapping[datetime, tuple[float, float]] | None = None,
     discharge_limits: Mapping[datetime, float] | None = None,
+    grid_charge_half: Mapping[datetime, float] | None = None,
 ) -> SocProjection:
     """Project until the end of tomorrow.
 
@@ -241,7 +242,10 @@ def project_soc(
     values of the hour are those of its parts together and ``halves`` has
     each part. ``discharge_limits``: mean power (W) per hour the batteries
     deliver to the house at most (the price plans keep the rest), in each
-    part of the hour.
+    part of the hour. ``grid_charge_half``: the planned charging from the
+    grid (mean W) per half hour start, both halves of the hours it differs
+    within, in place of ``grid_charge``: those hours are projected in two
+    parts as well.
     """
     result = SocProjection()
     capacity = battery.capacity_wh
@@ -290,6 +294,18 @@ def project_soc(
         return {start: charge for (start, _, _), charge in zip(by_hour, charges, strict=True)}
 
     fine = dict(fine_load or {})
+    charge_half = grid_charge_half or {}
+    for half in charge_half:
+        half_hour = half.replace(minute=0)
+        if half_hour not in fine:
+            whole = consumption.get(half_hour, load_w or 0.0) if consumption is not None else load_w or 0.0
+            fine[half_hour] = (whole, whole)
+
+    def charge_from_grid(hour: datetime, begin: datetime) -> float | None:
+        """Planned charging from the grid in the part of the hour from ``begin``."""
+        if hour in charge_half or hour + HALF in charge_half:
+            return charge_half.get(begin, 0.0)
+        return (grid_charge or {}).get(hour)
     hour = first_hour = local_now.replace(minute=0, second=0, microsecond=0)
     while hour < end:
         hour_end = next_start(hour, PERIOD)
@@ -330,7 +346,7 @@ def project_soc(
                 if (cap_w := (charge_caps or {}).get(hour)) is not None:
                     # Room kept for cheaper hours (see grid_charge).
                     charge = min(charge, cap_w)
-                if (planned_w := (grid_charge or {}).get(hour)) and planned_w > charge:
+                if (planned_w := charge_from_grid(hour, begin)) and planned_w > charge:
                     # Charging from the grid on top of the surplus.
                     charge = min(planned_w, max(0.0, full - stored) / (share * efficiency))
                 if cap is not None and hour in cap.hourly:
@@ -345,10 +361,9 @@ def project_soc(
                 consumers = _take_surplus(demands, left, max(0.0, pv_w - load - charge) * share, start, part_end)
                 if consumers > 0:
                     part.consumer_w = consumers / share
-            elif (grid_charge or {}).get(hour):
+            elif charge := charge_from_grid(hour, begin):
                 # Planned charging from the grid (see grid_charge): the grid
                 # covers the house, the batteries charge.
-                charge = grid_charge[hour]
                 room = max(0.0, full - stored)
                 charge = min(charge, room / (share * efficiency))
                 if split is not None:

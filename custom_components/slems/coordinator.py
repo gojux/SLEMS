@@ -4551,6 +4551,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 own=own,
                 fine_load=self._fine_load(consumption_hourly),
                 discharge_limits=kept.hourly_limits_w if (kept := result.grid_charge or result.price_hold) else None,
+                grid_charge_half=_charge_halves(result.grid_charge, result.peak_charge),
             )
         pv_power = power_lookup(self._pv_native(snapshot, wall_now))
         result.day_plan = self._day_plan(
@@ -4563,6 +4564,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             battery=battery,
             target_load=self.target_load,
             target_half=self.target_load_half,
+            grid_charge=result.grid_charge,
         )
         result.day_plan_tomorrow = self._day_plan(
             pv_hourly,
@@ -4575,6 +4577,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             battery=battery,
             target_load=self.target_load,
             target_half=self.target_load_half,
+            grid_charge=result.grid_charge,
         )
         return result
 
@@ -7007,6 +7010,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         battery: BatteryGroup | None = None,
         target_load: dict[datetime, float] | None = None,
         target_half: dict[datetime, float] | None = None,
+        grid_charge: GridChargePlan | None = None,
     ) -> list[dict]:
         """Hours of a day for the dashboard.
 
@@ -7018,11 +7022,14 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         Per half hour: mean PV power from the native forecast periods
         (``pv_half_w``) and the feed-in cap energies (``cap_*_half_wh``);
         around a run whose start is known to the minute (``target_half``)
-        also the consumption and the consumers (``consumption_half_w``,
+        and an hour the price plan charges from the grid in one half of
+        (``grid_charge``) also the consumption and the consumers (``consumption_half_w``,
         ``consumer_half_w``, mean W) and what the projection expects in each
         half (``grid_half_w``, ``planned_charge_half_w``,
         ``planned_grid_charge_half_w``, ``planned_discharge_half_w``,
         ``soc_half_pct``; the hour's value twice in the hours next to the run).
+        ``grid_peak_w``: the highest import of a quarter hour of the hour,
+        where the price plan charges from the grid in single quarter hours.
         ``cap_lost_wh`` is the energy the projection expects above the limit
         (curtailed by the inverter), with the reason: batteries "full" or
         their "charge_power" too low.
@@ -7041,6 +7048,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
 
         def fine_wh(hour_start: datetime) -> float:
             return target_half.get(hour_start, 0.0) + target_half.get(hour_start + HALF_HOUR, 0.0)
+
+        def in_halves(hour_start: datetime) -> bool:
+            return bool(fine_wh(hour_start)) or hour_start in projected or hour_start + HALF_HOUR in projected
 
         rows = []
         for hour in range(24):
@@ -7073,7 +7083,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 }
             )
             # The hour before and after too: a line from an hourly value would start the run early.
-            if start in consumption_hourly and any(fine_wh(start + timedelta(hours=o)) for o in (-1, 0, 1)):
+            if start in consumption_hourly and any(in_halves(start + timedelta(hours=o)) for o in (-1, 0, 1)):
                 fine = fine_wh(start)
                 halves = [2 * target_half.get(start + HALF_HOUR * i, 0.0) for i in range(2)]
                 total = consumption_hourly[start] + from_surplus.get(start, 0.0)
@@ -7111,6 +7121,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                         )
                     if any(parts):
                         row["soc_half_pct"] = [None if part is None else round(part.soc_pct, 1) for part in parts]
+            if grid_charge is not None and (peak_w := _charge_peak_w(rows[-1], start, grid_charge)) is not None:
+                rows[-1]["grid_peak_w"] = round(peak_w)
             if pv_power is not None:
                 rows[-1]["pv_half_w"] = [
                     round(mean_power(pv_power, start + HALF_HOUR * i, HALF_HOUR))
@@ -7460,6 +7472,45 @@ def _with_peak_charge(
     for hour, mean in sums.items():
         result[hour] = max(result.get(hour, 0.0), mean)
     return result
+
+
+def _charge_peak_w(row: Mapping, start: datetime, plan: GridChargePlan) -> float | None:
+    """Highest import (W) of a quarter hour of the day plan's hour from
+    ``start`` in which the price plan charges from the grid, None if it
+    charges in none or evenly: the projected mean import of the hour or half
+    hour, with the projected charging from the grid at the power of the
+    quarter hour instead of its mean."""
+    if row.get("grid_w") is None:
+        return None
+    halves = row.get("grid_half_w")
+    if halves:
+        charged = row.get("planned_grid_charge_half_w") or [None, None]
+        parts = [(start + HALF_HOUR * i, HALF_HOUR, halves[i], charged[i]) for i in range(2)]
+    else:
+        parts = [(start, timedelta(hours=1), row["grid_w"], row.get("planned_grid_charge_w"))]
+    peak = None
+    for begin, span, grid_w, charged_w in parts:
+        quarters = [begin + QUARTER * i for i in range(round(span / QUARTER))]
+        planned = [plan.charge_w.get(quarter, 0.0) for quarter in quarters if quarter in plan.keep_wh]
+        if grid_w is None or not charged_w or not planned or max(planned) <= 0:
+            continue
+        mean = sum(planned) / len(planned)
+        if max(planned) - mean < 1.0:
+            continue
+        peak = max(peak or 0.0, grid_w + charged_w * (max(planned) / mean - 1))
+    return peak
+
+
+def _charge_halves(
+    plan: GridChargePlan | None, peak_charge: Mapping[datetime, float]
+) -> Mapping[datetime, float] | None:
+    """The grid charge of the price plan per half hour (see
+    ``GridChargePlan.half_charge_w``), without the hours the charging for
+    peak shaving falls in: those keep the hourly mean of both."""
+    if plan is None or not plan.half_charge_w:
+        return None
+    taken = {start.replace(minute=0) for start in peak_charge}
+    return {half: power for half, power in plan.half_charge_w.items() if half.replace(minute=0) not in taken}
 
 
 def _quarter_nets(

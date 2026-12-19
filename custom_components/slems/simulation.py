@@ -102,6 +102,14 @@ HOUR = timedelta(hours=1)
 Prices = tuple[dict[datetime, float | None], dict[datetime, float | None]]
 
 
+def _highest_import_w(row: dict) -> float:
+    """Highest import of the hour of a day plan: of the hour, of its halves
+    (a run or a charge from the grid within it) and of the quarter hour the
+    price plan charges from the grid in."""
+    halves = [power for power in (row.get("grid_half_w") or ()) if power is not None]
+    return max(row["grid_w"], *halves, row.get("grid_peak_w") or 0.0)
+
+
 def _metrics(
     rows: list[dict], start: datetime, cap_limit_w: float | None, prices: Prices | None = None
 ) -> dict:
@@ -129,7 +137,7 @@ def _metrics(
             exported = cap_limit_w
         export += exported * share
         imported += max(0.0, grid) * share
-        max_import = max(max_import, grid)
+        max_import = max(max_import, _highest_import_w(row))
         max_export = max(max_export, exported)
         if prices is not None:
             cost = _add_cost(cost, max(0.0, grid) * share, prices[0].get(hour))
@@ -324,9 +332,9 @@ def simulate(coordinator: SlemsCoordinator, request: dict[str, Any]) -> dict[str
 def _power_metrics(
     coordinator: SlemsCoordinator, tariff: Tariff | None, rows: list[dict], now: datetime
 ) -> dict:
-    """With a power price: the highest planned hourly import from now on (kW)
-    and the billed power and power price of the month with it (an estimate:
-    the plan works in hours, a quarter hour can be higher)."""
+    """With a power price: the highest planned import from now on (kW) and
+    the billed power and power price of the month with it (an estimate: the
+    plan works in hours and half hours, a quarter hour can be higher)."""
     if tariff is None:
         return {}
     price = power_price(tariff, dt_util.as_local(now).date())
@@ -337,7 +345,7 @@ def _power_metrics(
     month = hour.month
     planned = max(
         (
-            max(0.0, row["grid_w"]) / 1000
+            max(0.0, _highest_import_w(row)) / 1000
             for row in rows
             if row.get("grid_w") is not None
             and (start := dt_util.parse_datetime(row["start"])) is not None

@@ -50,6 +50,7 @@ from homeassistant.util import dt as dt_util
 from .local_time import next_start
 
 HOUR = timedelta(hours=1)
+HALF = timedelta(minutes=30)
 QUARTER = timedelta(minutes=15)
 STEP_PCT = 1.0
 MIN_STEP_WH = 25.0
@@ -111,6 +112,10 @@ class GridChargePlan:
     hourly_limits_w: Mapping[datetime, float] = field(default_factory=dict)
     hourly_export_w: Mapping[datetime, float] = field(default_factory=dict)
     hourly_caps_w: Mapping[datetime, float] = field(default_factory=dict)
+    # The charging as mean power per local half hour start, of the hours it
+    # differs within (a plan by quarter hours): the projection shows a quarter
+    # hour charged in where it is, not spread over its hour.
+    half_charge_w: Mapping[datetime, float] = field(default_factory=dict)
     # Per local period start: the stored energy (Wh) the plan needs at its
     # start, the minimum plus what it still uses later (the stored energy
     # above the lowest level after it is not needed until the end).
@@ -285,18 +290,31 @@ def hourly_means(
     values: Mapping[datetime, float],
     starts: list[datetime],
     default: Mapping[datetime, float] | None = None,
+    span: timedelta = HOUR,
 ) -> dict[datetime, float]:
     """Mean power (W) per local hour start of power per period (W), over the
     planned periods ``starts`` of the hours with a value; a period without a
-    value counts ``default`` or 0."""
+    value counts ``default`` or 0. ``span``: per half hour instead."""
     hours: dict[datetime, list[float]] = {}
     for start in starts:
         power = values.get(start)
         if power is None:
             power = (default or {}).get(start, 0.0)
-        hours.setdefault(slot_start(start, HOUR), []).append(power)
-    wanted = {slot_start(start, HOUR) for start in values}
+        hours.setdefault(slot_start(start, span), []).append(power)
+    wanted = {slot_start(start, span) for start in values}
     return {hour: sum(powers) / len(powers) for hour, powers in hours.items() if hour in wanted}
+
+
+def half_hour_means(values: Mapping[datetime, float], starts: list[datetime]) -> dict[datetime, float]:
+    """Mean power (W) per local half hour start of power per quarter hour,
+    both halves of every hour whose halves differ (see ``hourly_means``)."""
+    halves = hourly_means(values, starts, span=HALF)
+    result: dict[datetime, float] = {}
+    for hour in {slot_start(start, HOUR) for start in halves}:
+        pair = [halves.get(hour + HALF * index, 0.0) for index in range(2)]
+        if abs(pair[0] - pair[1]) > 1e-6:
+            result.update({hour + HALF * index: power for index, power in enumerate(pair)})
+    return result
 
 
 def plan_grid_charge(
@@ -520,6 +538,7 @@ def plan_grid_charge(
         hourly_limits_w=hourly_means(limits, starts, delivered),
         hourly_export_w=hourly_means(exports, starts),
         hourly_caps_w=hourly_means(caps, starts, absorbed),
+        half_charge_w=half_hour_means(charge, starts) if period < HALF else {},
         keep_wh=keep,
     )
 

@@ -7,7 +7,7 @@ import pytest
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.slems.grid_charge import HOUR, QUARTER, ChargeBattery
+from custom_components.slems.grid_charge import HOUR, QUARTER, ChargeBattery, half_hour_means
 from custom_components.slems.grid_charge import plan_grid_charge as plan_periods
 
 
@@ -488,3 +488,23 @@ def test_the_control_fills_up_to_the_import_limit_within_what_the_plan_still_cha
     # Never less than planned; nothing where the plan does not charge.
     assert filled_charge_w(800, 100, 7500) == 800
     assert filled_charge_w(0, 400, 7500) == 0
+
+
+def test_charging_in_single_quarter_hours_is_kept_per_half_hour() -> None:
+    quarters = [night() + QUARTER * index for index in range(8)]
+    # 0:45 and 1:45: the second half of each hour, at half the power.
+    means = half_hour_means({quarters[3]: 4000.0, quarters[7]: 4000.0}, quarters)
+    half = timedelta(minutes=30)
+    assert means == {night(): 0.0, night() + half: 2000.0, night() + 2 * half: 0.0, night() + 3 * half: 2000.0}
+    # A quarter hour in each half: the hour's mean says it all.
+    assert half_hour_means({quarters[1]: 4000.0, quarters[3]: 4000.0}, quarters) == {}
+    # The running hour from 0:15 on: the first half is the mean of what is left of it.
+    assert half_hour_means({quarters[1]: 4000.0}, quarters[1:4]) == {night(): 4000.0, night() + half: 0.0}
+    # A plan by quarter hours has them, one by hours none.
+    prices = dict.fromkeys(quarters, 40.0) | {quarters[3]: 10.0}
+    deficits = dict.fromkeys(quarters, 250.0)
+    plan = plan_periods(night(), battery(), deficits, prices, quarters[-1] + QUARTER, 2.0)
+    assert plan is not None and list(plan.charge_w) == [quarters[3]]
+    assert plan.half_charge_w == {night(): 0.0, night() + half: plan.charge_w[quarters[3]] / 2}
+    hourly = plan_grid_charge(night(), battery(), {night(): 1000.0}, {night(): 10.0}, None, 2.0)
+    assert hourly is None or not hourly.half_charge_w

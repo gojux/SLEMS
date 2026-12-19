@@ -752,6 +752,8 @@ const STRINGS = {
     mExportCredit: "Feed-in credit",
     mNetCost: "Costs less credit",
     simCostNote: "Costs: the planned grid energy with the per kWh prices incl. VAT (without yearly fees), the simulation with its tariffs, the current settings with the current tariff.",
+    simStoredMore: "At midnight the simulation has more energy stored than the current settings ({sim} instead of {real}). Charging it is part of this day's costs, its benefit comes later.",
+    simStoredLess: "At midnight the simulation has less energy stored than the current settings ({sim} instead of {real}). That energy is missing later, which this day's costs do not show.",
     exportCompare: "Feed-in (current settings)",
     socCompare: "State of charge (current settings)",
     status: "Status",
@@ -1793,6 +1795,8 @@ const STRINGS = {
     mExportCredit: "Einspeisevergütung",
     mNetCost: "Kosten abzüglich Vergütung",
     simCostNote: "Kosten: die geplante Netzenergie mit den Preisen je kWh inkl. USt. (ohne Jahresgebühren), die Simulation mit ihren Tarifen, die aktuellen Einstellungen mit dem aktuellen Tarif.",
+    simStoredMore: "Um Mitternacht hat die Simulation mehr Energie gespeichert als mit den aktuellen Einstellungen ({sim} statt {real}). Das Laden dafür steht in den Kosten dieses Tages, der Nutzen fällt später an.",
+    simStoredLess: "Um Mitternacht hat die Simulation weniger Energie gespeichert als mit den aktuellen Einstellungen ({sim} statt {real}). Diese Energie fehlt später, das zeigen die Kosten dieses Tages nicht.",
     exportCompare: "Einspeisung (aktuelle Einstellungen)",
     socCompare: "Ladezustand (aktuelle Einstellungen)",
     status: "Status",
@@ -5314,7 +5318,7 @@ class SlemsPanel extends HTMLElement {
       ${entry(c.pv, t.pvForecast, v("pvForecast"), "dash")}${entry(c.pv, t.pvActual, v("pvActual"), "solid")}
       ${entry(c.house, t.consumptionForecast, v("consumptionForecast"), "dash")}${entry(c.house, t.consumptionActual, v("consumptionActual"), "solid")}
       ${entry(c.consumer, t.consumerForecast, v("consumerForecast"), "dash")}
-      ${entry(c.grid, t.exportForecast, v("exportForecast"), "dash")}${entry(c.grid, t.exportActual, v("exportActual"), "solid")}
+      ${v("importForecast") > 0 ? "" : entry(c.grid, t.exportForecast, v("exportForecast"), "dash")}${v("importActual") > 0 ? "" : entry(c.grid, t.exportActual, v("exportActual"), "solid")}
       ${v("importForecast") > 0 ? entry(c.grid, t.importForecast, v("importForecast"), "dash") : ""}${v("importActual") > 0 ? entry(c.grid, t.importActual, v("importActual"), "solid") : ""}
       ${entry(greyed(c.pv, c.muted), t.capLine, v("capLine"), LIMIT_DASH.capLine)}${entry(greyed(c.battery, c.muted), t.gridFriendlyLine, v("gridFriendlyLine"), LIMIT_DASH.gridFriendlyLine)}${entry(greyed(c.grid, c.muted), t.peakLine, v("peakLine"), LIMIT_DASH.peakLine)}
       ${entry(c.battery, t.plannedCharge, v("plannedCharge"))}${v("plannedGridCharge") > 0 ? entry(c.grid, t.plannedGridCharge, v("plannedGridCharge")) : ""}${actual}
@@ -5884,6 +5888,16 @@ class SlemsPanel extends HTMLElement {
         [t.mNetCost, "net_cost", amount]
       );
     }
+    // The costs of a day do not show what the energy stored at its end is worth.
+    const socGap = (simulated.soc_end_pct ?? NaN) - (real.soc_end_pct ?? NaN);
+    const stored =
+      Math.abs(socGap) >= 1
+        ? `<p class="hint">${escapeHtml(
+            (socGap > 0 ? t.simStoredMore : t.simStoredLess)
+              .replace("{sim}", percent(simulated.soc_end_pct))
+              .replace("{real}", percent(real.soc_end_pct))
+          )}</p>`
+        : "";
     return `<h3>${escapeHtml(day === "today" ? t.simMetricsToday : t.simMetricsTomorrow)}</h3>
       <div class="table-wrap"><table class="sim-metrics">
       <thead><tr><th></th><th>${escapeHtml(t.simCurrent)}</th><th>${escapeHtml(t.simSimulated)}</th></tr></thead>
@@ -5893,7 +5907,7 @@ class SlemsPanel extends HTMLElement {
           return `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(format(real[key]))}</td>
             <td class="${changed ? "changed" : ""}">${escapeHtml(format(simulated[key]))}</td></tr>`;
         })
-        .join("")}</tbody></table></div>${costs ? `<p class="hint">${escapeHtml(t.simCostNote)}</p>` : ""}`;
+        .join("")}</tbody></table></div>${costs ? `<p class="hint">${escapeHtml(t.simCostNote)}</p>${stored}` : ""}`;
   }
 
   // Passive comparison of the recorded months with each tariff (see tariff_comparison.py).
