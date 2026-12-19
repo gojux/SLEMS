@@ -2383,6 +2383,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 "peak_charge_limit_w",
                 "price_hold",
                 "grid_charge",
+                "own_pv_curtail_w",
                 "pv_correction",
                 "pv_elapsed_share",
                 "day_plan",

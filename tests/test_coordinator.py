@@ -1023,8 +1023,20 @@ def test_shutdown_releases_and_closes_once(monkeypatch) -> None:
 
 def test_the_update_keeps_all_the_controller_planned() -> None:
     """In active mode the update takes over what the controller's plan set in
-    the snapshot: a value left out is empty until the next control cycle."""
-    planned = set(re.findall(r"snapshot\.(\w+) = ", inspect.getsource(SlemsCoordinator.plan)))
+    the snapshot, itself or in a method it hands the snapshot to: a value
+    left out is empty until the next control cycle."""
+    planned: set[str] = set()
+    seen: set[str] = set()
+    methods = ["plan"]
+    while methods:
+        name = methods.pop()
+        if name in seen or not inspect.isfunction(method := getattr(SlemsCoordinator, name, None)):
+            continue
+        seen.add(name)
+        source = inspect.getsource(method)
+        planned.update(re.findall(r"snapshot\.(\w+) = ", source))
+        methods += re.findall(r"self\.(\w+)\(\s*snapshot\b", source)
     update = inspect.getsource(SlemsCoordinator._async_update_data)
     kept = update[update.index("keep showing its latest result") : update.index("setattr(snapshot, name")]
-    assert planned and planned <= set(re.findall(r'"(\w+)"', kept))
+    assert {"grid_charge", "own_pv_curtail_w"} <= planned
+    assert planned <= set(re.findall(r'"(\w+)"', kept))
