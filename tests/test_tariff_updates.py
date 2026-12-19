@@ -9,6 +9,7 @@ from custom_components.slems.tariff_updates import (
     apply_updates,
     expired,
     find_candidates,
+    issue_date,
     reset_to_templates,
     template_differences,
 )
@@ -238,3 +239,42 @@ def test_a_correction_adding_a_market_price_cap(tmp_path: Path) -> None:
     candidates = find_candidates(data, templates)["at/example/spot"]
     corrected, _ = apply_updates(data, candidates, [], templates)
     assert next(item for item in corrected["items"] if item["name"] == "Energy")["max_market_ct"] == 60
+
+
+def test_a_field_added_to_the_items_is_no_correction(tmp_path: Path) -> None:
+    folder = tmp_path / "at" / "energy" / "example"
+    folder.mkdir(parents=True)
+    path = folder / "2026-01-01_fix.yaml"
+    path.write_text(level("2026-01-01", 10))
+    templates = load_templates([("shipped", tmp_path)])
+    _, data = combine(templates)
+    # Taken over before these fields existed.
+    for item in [*data["items"], *data["meta"]["templates"][0]["items"]]:
+        del item["max_market_ct"], item["zero_when_negative"]
+    assert find_candidates(data, templates) == {}
+    # A changed price is still a correction.
+    path.write_text(level("2026-01-01", 10.5))
+    templates = load_templates([("shipped", tmp_path)])
+    candidates = find_candidates(data, templates)["shipped/at/energy/example/fix.yaml"]
+    assert [c.kind for c in candidates] == ["correction"]
+    _, changes = apply_updates(data, candidates, [], templates)
+    assert changes.prices == {"Energy": (10, 10.5, "kwh")}
+    # Declined: not offered again.
+    declined, _ = apply_updates(data, [], candidates, templates)
+    assert find_candidates(declined, templates) == {}
+
+
+def test_the_repair_issue_names_the_start_of_the_new_prices(tmp_path: Path) -> None:
+    folder = tmp_path / "at" / "energy" / "example"
+    folder.mkdir(parents=True)
+    path = folder / "2026-01-01_fix.yaml"
+    path.write_text(level("2026-01-01", 10))
+    _, data = combine(load_templates([("shipped", tmp_path)]))
+    path.write_text(level("2026-01-01", 10.5))
+    candidates = find_candidates(data, load_templates([("shipped", tmp_path)]))
+    assert issue_date(c for options in candidates.values() for c in options) == date(2026, 1, 1)
+    # With newer prices as well, not the date of the correction.
+    (folder / "2027-01-01_fix.yaml").write_text(level("2027-01-01", 12))
+    candidates = find_candidates(data, load_templates([("shipped", tmp_path)]))["shipped/at/energy/example/fix.yaml"]
+    assert [c.kind for c in candidates] == ["correction", "update"]
+    assert issue_date(candidates) == date(2027, 1, 1)

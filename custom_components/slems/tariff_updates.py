@@ -40,7 +40,7 @@ from homeassistant.util import dt as dt_util
 
 from . import elcom
 from .const import DOMAIN, SUBENTRY_TYPE_TARIFF
-from .tariff import Role
+from .tariff import Role, TariffItem
 from .tariff_templates import OWN_DIR_NAME, SHIPPED_DIR, Template, load_templates, origin_of, taken_items
 
 TARIFF_ISSUE_PREFIX = "tariff_"
@@ -118,6 +118,13 @@ def _set_values(item: dict[str, Any], source: Mapping[str, Any]) -> None:
             item.pop(key, None)
 
 
+def _all_fields(items: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Stored items with the fields added to tariff items since they were taken
+    over, at their defaults: a new field alone is no correction. So the default
+    of a new field has to mean what the items meant without it."""
+    return [TariffItem.from_dict(item).as_dict() for item in items]
+
+
 def _fingerprint(items: list[dict[str, Any]], valid_to: str | None) -> str:
     return hashlib.sha1(json.dumps([items, valid_to], sort_keys=True).encode()).hexdigest()[:12]
 
@@ -144,7 +151,8 @@ def find_candidates(data: Mapping[str, Any], templates: Iterable[Template]) -> d
         corrected = None
         if own_level is not None and "items" in origin:
             new_items = taken_items(own_level, origin.get("from_start", False), origin.get("options") or ())
-            changed = (new_items, own_level.meta.get("valid_to")) != (origin["items"], origin.get("valid_to"))
+            taken = _all_fields(origin["items"])
+            changed = (new_items, own_level.meta.get("valid_to")) != (taken, origin.get("valid_to"))
             fingerprint = _fingerprint(new_items, own_level.meta.get("valid_to"))
             if changed and declined.get(_correction_key(origin)) != fingerprint:
                 corrected = own_level
@@ -170,6 +178,13 @@ def find_candidates(data: Mapping[str, Any], templates: Iterable[Template]) -> d
         if candidates:
             result[family] = candidates
     return result
+
+
+def issue_date(candidates: Iterable[Candidate]) -> date:
+    """The date the repair issue names: the first start of new prices or a
+    successor, of corrections only where there is nothing else."""
+    candidates = list(candidates)
+    return min(c.starts for c in [c for c in candidates if c.kind != CORRECTION] or candidates)
 
 
 def expired(data: Mapping[str, Any], today: date) -> date | None:
@@ -337,7 +352,7 @@ async def async_check_tariff_updates(hass: HomeAssistant, entry) -> None:
                 key,
                 placeholders
                 | {
-                    "date": min(c.starts for c in candidates).isoformat(),
+                    "date": issue_date(candidates).isoformat(),
                     "successors": ", ".join(c.name for c in candidates if c.kind == SUCCESSOR),
                 },
             )
