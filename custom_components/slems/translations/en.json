@@ -2152,7 +2152,24 @@
     },
     "tariff_update": {
       "title": "New prices for {name}",
-      "description": "The templates of the tariff {name} have new prices from {date}. Take them over: Settings → Devices & services → SLEMS → the tariff → ⋮ → Reconfigure → Update to the new prices. The old prices stay for the past."
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "New prices for {name}",
+            "description": "For {template} there are corrected or newer prices or successors. Choose the one your contract follows, or none of them (then they are not offered again until something newer comes). A correction keeps the dates and also applies to the past; lines you changed yourself stay.",
+            "data": {
+              "candidate": "Take over"
+            }
+          },
+          "confirm": {
+            "title": "Take over new prices",
+            "description": "The current lines end the day before, the new ones apply from {date}; the old prices stay for the past (bill check, tariff comparison). Own lines stay as they are.\n\n{changes}"
+          }
+        },
+        "abort": {
+          "not_needed": "The tariff is already up to date or no longer set up."
+        }
+      }
     },
     "tariff_expired": {
       "title": "{name} is no longer valid",
@@ -2160,11 +2177,45 @@
     },
     "tariff_successor": {
       "title": "Successor for {name}",
-      "description": "The tariff {name} has a successor from {date}: {successors}. Take it over: Settings → Devices & services → SLEMS → the tariff → ⋮ → Reconfigure → Update to the new prices. The old prices stay for the past."
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "New prices for {name}",
+            "description": "For {template} there are corrected or newer prices or successors. Choose the one your contract follows, or none of them (then they are not offered again until something newer comes). A correction keeps the dates and also applies to the past; lines you changed yourself stay.",
+            "data": {
+              "candidate": "Take over"
+            }
+          },
+          "confirm": {
+            "title": "Take over new prices",
+            "description": "The current lines end the day before, the new ones apply from {date}; the old prices stay for the past (bill check, tariff comparison). Own lines stay as they are.\n\n{changes}"
+          }
+        },
+        "abort": {
+          "not_needed": "The tariff is already up to date or no longer set up."
+        }
+      }
     },
     "tariff_correction": {
       "title": "Corrected prices for {name}",
-      "description": "A template of the tariff {name} was corrected (prices from {date}). Take it over: Settings → Devices & services → SLEMS → the tariff → ⋮ → Reconfigure → Update to the new prices. Lines you changed yourself stay."
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "New prices for {name}",
+            "description": "For {template} there are corrected or newer prices or successors. Choose the one your contract follows, or none of them (then they are not offered again until something newer comes). A correction keeps the dates and also applies to the past; lines you changed yourself stay.",
+            "data": {
+              "candidate": "Take over"
+            }
+          },
+          "confirm": {
+            "title": "Take over new prices",
+            "description": "The correction changes the prices from {date}, also for the past (bill check, tariff comparison). Own lines stay as they are.\n\n{changes}"
+          }
+        },
+        "abort": {
+          "not_needed": "The tariff is already up to date or no longer set up."
+        }
+      }
     },
     "market_price_currency": {
       "title": "Market prices only in euro",

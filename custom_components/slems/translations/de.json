@@ -2152,7 +2152,24 @@
     },
     "tariff_update": {
       "title": "Neue Preise für {name}",
-      "description": "Die Vorlagen des Tarifs {name} haben neue Preise ab {date}. Übernehmen: Einstellungen → Geräte & Dienste → SLEMS → der Tarif → ⋮ → Neu konfigurieren → Auf neue Preise aktualisieren. Die alten Preise bleiben für die Vergangenheit."
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "Neue Preise für {name}",
+            "description": "Für {template} gibt es korrigierte oder neuere Preise oder Nachfolgetarife. Wähle den, dem dein Vertrag folgt, oder keinen davon (dann bietet SLEMS sie erst wieder an, wenn etwas Neueres kommt). Eine Korrektur behält die Daten und gilt auch für die Vergangenheit; selbst geänderte Posten bleiben.",
+            "data": {
+              "candidate": "Übernehmen"
+            }
+          },
+          "confirm": {
+            "title": "Neue Preise übernehmen",
+            "description": "Die aktuellen Posten enden am Tag davor, die neuen gelten ab {date}; die alten Preise bleiben für die Vergangenheit (Rechnungsvergleich, Tarifvergleich). Eigene Posten bleiben, wie sie sind.\n\n{changes}"
+          }
+        },
+        "abort": {
+          "not_needed": "Der Tarif ist bereits aktuell oder nicht mehr eingerichtet."
+        }
+      }
     },
     "tariff_expired": {
       "title": "{name} ist nicht mehr gültig",
@@ -2160,11 +2177,45 @@
     },
     "tariff_successor": {
       "title": "Nachfolgetarif für {name}",
-      "description": "Für den Tarif {name} gibt es ab {date} einen Nachfolgetarif: {successors}. Übernehmen: Einstellungen → Geräte & Dienste → SLEMS → der Tarif → ⋮ → Neu konfigurieren → Auf neue Preise aktualisieren. Die alten Preise bleiben für die Vergangenheit."
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "Neue Preise für {name}",
+            "description": "Für {template} gibt es korrigierte oder neuere Preise oder Nachfolgetarife. Wähle den, dem dein Vertrag folgt, oder keinen davon (dann bietet SLEMS sie erst wieder an, wenn etwas Neueres kommt). Eine Korrektur behält die Daten und gilt auch für die Vergangenheit; selbst geänderte Posten bleiben.",
+            "data": {
+              "candidate": "Übernehmen"
+            }
+          },
+          "confirm": {
+            "title": "Neue Preise übernehmen",
+            "description": "Die aktuellen Posten enden am Tag davor, die neuen gelten ab {date}; die alten Preise bleiben für die Vergangenheit (Rechnungsvergleich, Tarifvergleich). Eigene Posten bleiben, wie sie sind.\n\n{changes}"
+          }
+        },
+        "abort": {
+          "not_needed": "Der Tarif ist bereits aktuell oder nicht mehr eingerichtet."
+        }
+      }
     },
     "tariff_correction": {
       "title": "Korrigierte Preise für {name}",
-      "description": "Eine Vorlage des Tarifs {name} wurde korrigiert (Preise ab {date}). Übernehmen: Einstellungen → Geräte & Dienste → SLEMS → der Tarif → ⋮ → Neu konfigurieren → Auf neue Preise aktualisieren. Selbst geänderte Posten bleiben."
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "Neue Preise für {name}",
+            "description": "Für {template} gibt es korrigierte oder neuere Preise oder Nachfolgetarife. Wähle den, dem dein Vertrag folgt, oder keinen davon (dann bietet SLEMS sie erst wieder an, wenn etwas Neueres kommt). Eine Korrektur behält die Daten und gilt auch für die Vergangenheit; selbst geänderte Posten bleiben.",
+            "data": {
+              "candidate": "Übernehmen"
+            }
+          },
+          "confirm": {
+            "title": "Neue Preise übernehmen",
+            "description": "Die Korrektur ändert die Preise ab {date}, auch für die Vergangenheit (Rechnungsvergleich, Tarifvergleich). Eigene Posten bleiben, wie sie sind.\n\n{changes}"
+          }
+        },
+        "abort": {
+          "not_needed": "Der Tarif ist bereits aktuell oder nicht mehr eingerichtet."
+        }
+      }
     },
     "market_price_currency": {
       "title": "Börsenpreise nur in Euro",

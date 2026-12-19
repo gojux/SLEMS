@@ -278,3 +278,115 @@ def test_the_repair_issue_names_the_start_of_the_new_prices(tmp_path: Path) -> N
     candidates = find_candidates(data, load_templates([("shipped", tmp_path)]))["shipped/at/energy/example/fix.yaml"]
     assert [c.kind for c in candidates] == ["correction", "update"]
     assert issue_date(candidates) == date(2027, 1, 1)
+
+
+def _tariff_dialog(tmp_path: Path, monkeypatch, data: dict):
+    """The dialog of the repair issue for a tariff ``data`` and what it stores."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from custom_components.slems import repairs
+
+    subentry = SimpleNamespace(subentry_id="t1", title="Fix", data=data)
+    entry = SimpleNamespace(subentries={"t1": subentry})
+    updated: list[dict] = []
+    flow = asyncio.run(repairs.async_create_fix_flow(None, "tariff_update_t1", {"kind": "tariff", "subentry_id": "t1"}))
+    flow.hass = SimpleNamespace(
+        config=SimpleNamespace(language="en", currency="EUR"),
+        config_entries=SimpleNamespace(
+            async_entries=lambda _domain: [entry],
+            async_update_subentry=lambda _entry, _subentry, data: updated.append(data),
+        ),
+    )
+    flow.flow_id, flow.handler = "flow", "slems"
+
+    async def levels(_hass, _entry, _data):
+        return load_templates([("shipped", tmp_path)])
+
+    monkeypatch.setattr(repairs, "async_tariff_levels", levels)
+    return flow, entry, updated
+
+
+def test_the_repair_dialog_takes_over_new_prices(tmp_path: Path, monkeypatch) -> None:
+    import asyncio
+
+    folder = tmp_path / "at" / "energy" / "example"
+    folder.mkdir(parents=True)
+    (folder / "2026-01-01_fix.yaml").write_text(level("2026-01-01", 10))
+    name, data = combine(load_templates([("shipped", tmp_path)]))
+    (folder / "2027-01-01_fix.yaml").write_text(level("2027-01-01", 12))
+    family = "shipped/at/energy/example/fix.yaml"
+
+    flow, entry, updated = _tariff_dialog(tmp_path, monkeypatch, data)
+    # Home Assistant starts the dialog with the issue id as input: nothing changes yet.
+    form = asyncio.run(flow.async_step_init({"issue_id": "tariff_update_t1"}))
+    assert form["type"] == "form" and form["step_id"] == "choose" and updated == []
+    assert form["description_placeholders"] == {"name": "Fix", "template": "Fix"}
+    options = form["data_schema"].schema["candidate"].config["options"]
+    assert [option["value"] for option in options] == [f"update:{family}", "-"]
+    assert options[0]["label"] == "New prices from 2027-01-01 (Fix)"
+    # The changes are shown before anything is stored.
+    form = asyncio.run(flow.async_step_choose({"candidate": f"update:{family}"}))
+    assert form["step_id"] == "confirm" and updated == []
+    assert form["description_placeholders"]["date"] == "2027-01-01"
+    assert form["description_placeholders"]["changes"].startswith("- Energy: 10 → 12 ct/kWh")
+    assert asyncio.run(flow.async_step_confirm({}))["type"] == "create_entry"
+    tariff = tariff_from_data(name, updated[0])
+    assert {i.name: i.price for i in tariff.active_items(date(2026, 12, 31))}["Energy"] == 10
+    assert {i.name: i.price for i in tariff.active_items(date(2027, 1, 1))}["Energy"] == 12
+    assert find_candidates(updated[0], load_templates([("shipped", tmp_path)])) == {}
+
+    # None of them: stored as declined without a confirmation, not offered again.
+    flow, entry, updated = _tariff_dialog(tmp_path, monkeypatch, data)
+    asyncio.run(flow.async_step_init({"issue_id": "tariff_update_t1"}))
+    assert asyncio.run(flow.async_step_choose({"candidate": "-"}))["type"] == "create_entry"
+    assert updated[0]["meta"]["declined"] == {family: "2027-01-01"} and updated[0]["items"] == data["items"]
+    # Nothing to take over any more, or the tariff is gone.
+    flow, entry, _ = _tariff_dialog(tmp_path, monkeypatch, updated[0])
+    assert asyncio.run(flow.async_step_init({"issue_id": "tariff_update_t1"}))["type"] == "abort"
+    flow, entry, _ = _tariff_dialog(tmp_path, monkeypatch, data)
+    entry.subentries.clear()
+    assert asyncio.run(flow.async_step_init({"issue_id": "tariff_update_t1"}))["type"] == "abort"
+
+
+def test_issues_with_prices_to_take_over_open_the_dialog(tmp_path: Path, monkeypatch) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from custom_components.slems import tariff_updates
+
+    folder = tmp_path / "at" / "energy" / "example"
+    folder.mkdir(parents=True)
+    (folder / "2026-01-01_fix.yaml").write_text(level("2026-01-01", 10, valid_to="2026-12-31"))
+    _, data = combine(load_templates([("shipped", tmp_path)]))
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "2026-01-01_old.yaml").write_text(level("2026-01-01", 9, valid_to="2026-06-30"))
+    _, ended = combine(load_templates([("shipped", tmp_path / "other")]))
+    (folder / "2027-01-01_fix.yaml").write_text(level("2027-01-01", 12))
+
+    def tariff(subentry_id: str, tariff_data: dict) -> SimpleNamespace:
+        return SimpleNamespace(subentry_id=subentry_id, subentry_type="tariff", title=subentry_id, data=tariff_data)
+
+    entry = SimpleNamespace(subentries={"new": tariff("new", data), "old": tariff("old", ended)}, runtime_data=None)
+
+    async def job(function, *args):
+        return function(*args)
+
+    hass = SimpleNamespace(async_add_executor_job=job)
+    created: dict[str, dict] = {}
+    registry = SimpleNamespace(
+        IssueSeverity=tariff_updates.ir.IssueSeverity,
+        async_create_issue=lambda _hass, _domain, issue_id, **kwargs: created.update({issue_id: kwargs}),
+        async_get=lambda _hass: SimpleNamespace(issues={}),
+        async_delete_issue=lambda *_args: None,
+    )
+    monkeypatch.setattr(tariff_updates, "ir", registry)
+    monkeypatch.setattr(tariff_updates, "template_directories", lambda _hass: [("shipped", tmp_path)])
+    monkeypatch.setattr(tariff_updates.dt_util, "now", lambda: SimpleNamespace(date=lambda: date(2026, 12, 19)))
+    asyncio.run(tariff_updates.async_check_tariff_updates(hass, entry))
+    update = created["tariff_update_new"]
+    assert update["is_fixable"] and update["data"] == {"kind": "tariff", "subentry_id": "new"}
+    assert update["translation_key"] == "tariff_update" and update["translation_placeholders"]["date"] == "2027-01-01"
+    # A tariff past its end has nothing to take over: the prices are entered by hand.
+    expired_issue = created["tariff_expired_old"]
+    assert not expired_issue["is_fixable"] and expired_issue["data"] is None

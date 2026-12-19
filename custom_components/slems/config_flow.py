@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 import logging
@@ -3528,16 +3528,7 @@ class TariffSubentryFlow(ConfigSubentryFlow):
                 self._chosen.append(picked)
             self._choice_queue.pop(0)
             return await self.async_step_update_choose()
-        words = _CHECK_WORDS[text_language(self.hass.config.language)]
-        def label(candidate: Candidate) -> str:
-            text = words[candidate.kind].format(name=candidate.name, date=candidate.starts.isoformat())
-            if candidate.kind != CORRECTION and candidate.corrected is not None:
-                text += f" ({words['with_correction']})"
-            return text
-
-        options = [
-            selector.SelectOptionDict(value=f"{c.kind}:{c.family}", label=label(c)) for c in candidates
-        ] + [selector.SelectOptionDict(value=_NO_TEMPLATE, label=words["none_of_them"])]
+        options = update_options(candidates, self.hass.config.language)
         return self.async_show_form(
             step_id="update_choose",
             data_schema=vol.Schema(
@@ -3584,7 +3575,7 @@ class TariffSubentryFlow(ConfigSubentryFlow):
             data_schema=vol.Schema({}),
             description_placeholders={
                 "date": ", ".join(sorted({c.starts.isoformat() for c in self._chosen})),
-                "changes": _describe_changes(changes, self.hass.config.language, currency_code(self.hass)),
+                "changes": describe_changes(changes, self.hass.config.language, currency_code(self.hass)),
             },
         )
 
@@ -3861,7 +3852,22 @@ def _power_from_input(user_input: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _describe_changes(changes: UpdateChanges, language: str, currency: str = "EUR") -> str:
+def update_options(candidates: Sequence[Candidate], language: str) -> list[selector.SelectOptionDict]:
+    """The candidates of one template of a tariff to choose from ('kind:family'), and none of them."""
+    words = _CHECK_WORDS[text_language(language)]
+
+    def label(candidate: Candidate) -> str:
+        text = words[candidate.kind].format(name=candidate.name, date=candidate.starts.isoformat())
+        if candidate.kind != CORRECTION and candidate.corrected is not None:
+            text += f" ({words['with_correction']})"
+        return text
+
+    return [selector.SelectOptionDict(value=f"{c.kind}:{c.family}", label=label(c)) for c in candidates] + [
+        selector.SelectOptionDict(value=_NO_TEMPLATE, label=words["none_of_them"])
+    ]
+
+
+def describe_changes(changes: UpdateChanges, language: str, currency: str = "EUR") -> str:
     """'- Energy: 10 → 11 ct/kWh' per item, new and dropped items, own changes."""
     words = _CHECK_WORDS[text_language(language)]
 

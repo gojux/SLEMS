@@ -323,6 +323,29 @@ def template_directories(hass: HomeAssistant) -> list[tuple[str, Path]]:
     return [("shipped", SHIPPED_DIR), ("own", Path(hass.config.path(OWN_DIR_NAME)))]
 
 
+async def _async_elcom_levels(hass: HomeAssistant, data: Mapping[str, Any], consent: bool, today: date) -> list[Template]:
+    """The years of a Swiss tariff at ElCom (the next one is published in
+    September); none without the consent to fetch market prices."""
+    origin = elcom.supply_of(data.get("meta") or {})
+    if origin is None or not consent:
+        return []
+    try:
+        return await elcom.async_levels(
+            async_get_clientsession(hass), *origin, int((data.get("meta") or {}).get("year") or today.year)
+        )
+    except elcom.ElcomError:
+        return []
+
+
+async def async_tariff_levels(hass: HomeAssistant, entry, data: Mapping[str, Any]) -> list[Template]:
+    """All price levels a tariff can be updated from: the templates and, for a
+    Swiss tariff, its years at ElCom."""
+    templates = await hass.async_add_executor_job(load_templates, template_directories(hass))
+    coordinator = getattr(entry, "runtime_data", None)
+    consent = coordinator is not None and coordinator.market_prices.enabled
+    return templates + await _async_elcom_levels(hass, data, consent, dt_util.now().date())
+
+
 async def async_check_tariff_updates(hass: HomeAssistant, entry) -> None:
     """Repair issues for current tariffs with corrected or newer prices or
     successors, or past their end."""
@@ -330,21 +353,13 @@ async def async_check_tariff_updates(hass: HomeAssistant, entry) -> None:
     today = dt_util.now().date()
     coordinator = getattr(entry, "runtime_data", None)
     consent = coordinator is not None and coordinator.market_prices.enabled
-    wanted: dict[str, tuple[str, dict[str, str]]] = {}
+    # Issue id -> translation key, placeholders, the tariff to update (None: nothing to take over).
+    wanted: dict[str, tuple[str, dict[str, str], str | None]] = {}
     for subentry in entry.subentries.values():
         if subentry.subentry_type != SUBENTRY_TYPE_TARIFF or subentry.data.get("role", Role.CURRENT) != Role.CURRENT:
             continue
         placeholders = {"name": subentry.title}
-        levels = templates
-        origin = elcom.supply_of(subentry.data.get("meta") or {})
-        if origin is not None and consent:
-            # A Swiss tariff: its years at ElCom (the next one is published in September).
-            try:
-                levels = templates + await elcom.async_levels(
-                    async_get_clientsession(hass), *origin, int((subentry.data.get("meta") or {}).get("year") or today.year)
-                )
-            except elcom.ElcomError:
-                pass
+        levels = templates + await _async_elcom_levels(hass, subentry.data, consent, today)
         if candidates := [c for options in find_candidates(subentry.data, levels).values() for c in options]:
             kinds = {c.kind for c in candidates}
             key = "tariff_successor" if SUCCESSOR in kinds else "tariff_update" if UPDATE in kinds else "tariff_correction"
@@ -355,20 +370,23 @@ async def async_check_tariff_updates(hass: HomeAssistant, entry) -> None:
                     "date": issue_date(candidates).isoformat(),
                     "successors": ", ".join(c.name for c in candidates if c.kind == SUCCESSOR),
                 },
+                subentry.subentry_id,
             )
         elif (end := expired(subentry.data, today)) is not None:
             wanted[f"{TARIFF_ISSUE_PREFIX}expired_{subentry.subentry_id}"] = (
-                "tariff_expired", placeholders | {"date": end.isoformat()}
+                "tariff_expired", placeholders | {"date": end.isoformat()}, None
             )
-    for issue_id, (key, placeholders) in wanted.items():
+    for issue_id, (key, placeholders, subentry_id) in wanted.items():
         ir.async_create_issue(
             hass,
             DOMAIN,
             issue_id,
-            is_fixable=False,
+            # Newer prices are taken over in the dialog of the issue (repairs.TariffFlow).
+            is_fixable=subentry_id is not None,
             severity=ir.IssueSeverity.WARNING,
             translation_key=key,
             translation_placeholders=placeholders,
+            data={"kind": "tariff", "subentry_id": subentry_id} if subentry_id is not None else None,
         )
     for domain, issue_id in list(ir.async_get(hass).issues):
         if domain == DOMAIN and issue_id.startswith(TARIFF_ISSUE_PREFIX) and issue_id not in wanted:
