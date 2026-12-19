@@ -465,6 +465,21 @@ def test_price_plan_in_the_executor_starts_a_control_cycle() -> None:
     assert requests == [True]
 
 
+def test_price_plan_is_kept_while_the_learned_efficiency_moves_in_its_last_digits() -> None:
+    from dataclasses import replace
+
+    from custom_components.slems.coordinator import _plan_key_battery
+    from custom_components.slems.grid_charge import ChargeBattery
+
+    battery = ChargeBattery(15360, 3640.0, 1843.2, 15360, 7500, 7500, 0.91466, 1.0)
+    key = _plan_key_battery(battery, 153.6)
+    # The next reading of the energy counters and a little less stored energy.
+    assert _plan_key_battery(replace(battery, stored_wh=3625.0, efficiency=0.91471), 153.6) == key
+    # A step of the stored energy or another efficiency: a new plan.
+    assert _plan_key_battery(replace(battery, stored_wh=3500.0), 153.6) != key
+    assert _plan_key_battery(replace(battery, efficiency=0.90), 153.6) != key
+
+
 def test_release_leaves_a_paused_battery_alone() -> None:
     import asyncio
     from types import SimpleNamespace

@@ -4763,7 +4763,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         step = max(GRID_CHARGE_STEP_WH, capacity / 100)
         key = (
             slot_start(local_now),
-            replace(charge_battery, stored_wh=round(charge_battery.stored_wh / step)),
+            _plan_key_battery(charge_battery, step),
             until,
             settings.price_min_gain_ct,
             import_limit,
@@ -7429,6 +7429,13 @@ def _price_keep(
         return floor + price_hold.delivered_from(moment) / efficiency
 
     return kept
+
+
+def _plan_key_battery(battery: ChargeBattery, step_wh: float) -> ChargeBattery:
+    """The battery as far as a price plan is kept for it: the stored energy in
+    steps and the efficiency in per cent. An efficiency learned from the
+    energy counters moves in its last digits with every reading."""
+    return replace(battery, stored_wh=round(battery.stored_wh / step_wh), efficiency=round(battery.efficiency, 2))
 
 
 def _days_left_in_month(local: datetime) -> float:
