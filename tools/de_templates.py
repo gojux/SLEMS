@@ -2,12 +2,14 @@
 of small PV plants, from the published values.
 
 Sources:
-* levies 2026: Stromsteuer (§ 3 StromStG, households), KWKG-Umlage,
-  Offshore-Netzumlage and Aufschlag für besondere Netznutzung (formerly
-  § 19 StromNEV-Umlage) for non-privileged consumers as published by the
-  transmission system operators on netztransparenz.de (October 2025),
-  Konzessionsabgabe: maximum for supplies from the low voltage grid (§ 2 KAV),
-  by the size of the municipality; most municipalities charge the maximum,
+* levies per year (``LEVIES``): Stromsteuer (§ 3 StromStG, households; 2027
+  lowered to the EU minimum by the Haushaltsbegleitgesetz 2027, until the end
+  of that year), KWKG-Umlage, Offshore-Netzumlage and Aufschlag für besondere
+  Netznutzung (formerly § 19 StromNEV-Umlage) for non-privileged consumers as
+  published by the transmission system operators on netztransparenz.de in
+  October of the year before, Konzessionsabgabe: maximum for supplies from the
+  low voltage grid (§ 2 KAV), by the size of the municipality; most
+  municipalities charge the maximum,
 * grid fees of a grid operator from its price sheet (``GRID``): low voltage
   without load profile metering, and the variants for controllable devices
   (§ 14a EnWG, connected since 2024): module 1 (a flat credit per year) and
@@ -35,17 +37,29 @@ from pathlib import Path
 OUT = Path(__file__).resolve().parent.parent / "custom_components" / "slems" / "templates" / "tariffs" / "de"
 VAT = "vat_pct:\n  import: {energy: 19, grid: 19, levies: 19}\n  export: {energy: 0, grid: 19, levies: 19}\n"
 
-LEVIES_YEAR = 2026
-SOURCE_LEVIES = (
-    "Stromsteuer § 3 StromStG; KWKG-Umlage, Offshore-Netzumlage und Aufschlag für besondere Netznutzung 2026 "
-    "(Übertragungsnetzbetreiber, netztransparenz.de, Oktober 2025); Konzessionsabgabe: Höchstbetrag § 2 KAV"
-)
-# ct/kWh, net.
+# Year -> source and the levies in ct/kWh, net.
 LEVIES = {
-    "Stromsteuer": 2.05,
-    "KWKG-Umlage": 0.446,
-    "Offshore-Netzumlage": 0.941,
-    "Aufschlag für besondere Netznutzung": 1.559,
+    2026: (
+        "Stromsteuer § 3 StromStG; KWKG-Umlage, Offshore-Netzumlage und Aufschlag für besondere Netznutzung 2026 "
+        "(Übertragungsnetzbetreiber, netztransparenz.de, Oktober 2025); Konzessionsabgabe: Höchstbetrag § 2 KAV",
+        {
+            "Stromsteuer": 2.05,
+            "KWKG-Umlage": 0.446,
+            "Offshore-Netzumlage": 0.941,
+            "Aufschlag für besondere Netznutzung": 1.559,
+        },
+    ),
+    2027: (
+        "Stromsteuer: Haushaltsbegleitgesetz 2027 (Bundesrat 18.12.2026), befristet bis 31.12.2027; KWKG-Umlage, "
+        "Offshore-Netzumlage und Aufschlag für besondere Netznutzung 2027 (Übertragungsnetzbetreiber, "
+        "netztransparenz.de, 26.10.2026); Konzessionsabgabe: Höchstbetrag § 2 KAV",
+        {
+            "Stromsteuer": 0.1,
+            "KWKG-Umlage": 0.451,
+            "Offshore-Netzumlage": 1.143,
+            "Aufschlag für besondere Netznutzung": 2.027,
+        },
+    ),
 }
 # Municipality size -> (slug, Konzessionsabgabe ct/kWh) for supplies from the low voltage grid (§ 2 Abs. 2, 7 KAV).
 CONCESSION = {
@@ -343,10 +357,11 @@ def _period(first: str, last: str) -> str:
     return f"{first[8:10]}.{first[5:7]}.{first[:4]}–{last[8:10]}.{last[5:7]}.{last[:4]}"
 
 
-def levies(size: str) -> tuple[Path, str]:
+def levies(year: int, size: str) -> tuple[Path, str]:
+    source, prices = LEVIES[year]
     slug, concession = CONCESSION[size]
     items = [
-        f"  - {{name: {name}, side: import, group: levies, unit: kwh, price: {price}}}" for name, price in LEVIES.items()
+        f"  - {{name: {name}, side: import, group: levies, unit: kwh, price: {price}}}" for name, price in prices.items()
     ]
     items.append(f"  - {{name: Konzessionsabgabe, side: import, group: levies, unit: kwh, price: {concession}}}")
     text = (
@@ -354,11 +369,11 @@ def levies(size: str) -> tuple[Path, str]:
         f"id: de/levies/{slug}\n"
         f"name: Abgaben Deutschland, Konzessionsabgabe {_comma(concession)} ct (Gemeinde {size})\n"
         "household: true\n"
-        f"country: DE\ncurrency: EUR\nyear: {LEVIES_YEAR}\nparts: [levies]\n"
-        f"valid_from: {LEVIES_YEAR}-01-01\nvalid_to: {LEVIES_YEAR}-12-31\n"
-        f"source: \"{SOURCE_LEVIES}\"\n" + VAT + "items:\n" + "\n".join(items) + "\n"
+        f"country: DE\ncurrency: EUR\nyear: {year}\nparts: [levies]\n"
+        f"valid_from: {year}-01-01\nvalid_to: {year}-12-31\n"
+        f"source: \"{source}\"\n" + VAT + "items:\n" + "\n".join(items) + "\n"
     )
-    return OUT / "levies" / f"{LEVIES_YEAR}-01-01_{slug}.yaml", text
+    return OUT / "levies" / f"{year}-01-01_{slug}.yaml", text
 
 
 def grid(slug: str, variant: str) -> tuple[Path, str]:
@@ -423,7 +438,7 @@ def eeg(first: str, last: str, price: float, price_40: float, zero_when_negative
 
 
 def main() -> None:
-    files = [levies(size) for size in CONCESSION]
+    files = [levies(year, size) for year in LEVIES for size in CONCESSION]
     files += [grid(slug, variant) for slug in GRID for variant in ("ns", "ns-14a-modul-1", "ns-14a-modul-3")]
     files += [eeg(*period) for period in EEG_PERIODS]
     for path, text in files:

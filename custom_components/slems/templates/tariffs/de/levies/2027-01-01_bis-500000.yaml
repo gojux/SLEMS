@@ -1,0 +1,21 @@
+format: slems-tariff
+version: 1
+id: de/levies/bis-500000
+name: Abgaben Deutschland, Konzessionsabgabe 1,99 ct (Gemeinde bis 500.000 Einwohner)
+household: true
+country: DE
+currency: EUR
+year: 2027
+parts: [levies]
+valid_from: 2027-01-01
+valid_to: 2027-12-31
+source: "Stromsteuer: Haushaltsbegleitgesetz 2027 (Bundesrat 18.12.2026), befristet bis 31.12.2027; KWKG-Umlage, Offshore-Netzumlage und Aufschlag für besondere Netznutzung 2027 (Übertragungsnetzbetreiber, netztransparenz.de, 26.10.2026); Konzessionsabgabe: Höchstbetrag § 2 KAV"
+vat_pct:
+  import: {energy: 19, grid: 19, levies: 19}
+  export: {energy: 0, grid: 19, levies: 19}
+items:
+  - {name: Stromsteuer, side: import, group: levies, unit: kwh, price: 0.1}
+  - {name: KWKG-Umlage, side: import, group: levies, unit: kwh, price: 0.451}
+  - {name: Offshore-Netzumlage, side: import, group: levies, unit: kwh, price: 1.143}
+  - {name: Aufschlag für besondere Netznutzung, side: import, group: levies, unit: kwh, price: 2.027}
+  - {name: Konzessionsabgabe, side: import, group: levies, unit: kwh, price: 1.99}
