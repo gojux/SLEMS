@@ -19,6 +19,8 @@ SLEMS fügt der Seitenleiste von Home Assistant den Eintrag **SLEMS** hinzu.
 
 ## Übersicht
 
+![Prognose-Diagramm an einem Wintertag: Netzbezug unter der Nulllinie, geplante Last der Verbraucher am Mittag, Grenze Bezugsspitzen](../images/dashboard_forecast_chart_de.png)
+
 - **Energiefluss** zwischen Netz, PV, Haus, jeder Batterie (mit ihrem
   Ladezustand) und den Verbrauchern; die animierten Punkte laufen in
   Flussrichtung, je höher die Leistung, desto schneller und auf einer dickeren
@@ -225,6 +227,9 @@ heute gespeichert und morgen verbraucht wird, spart erst morgen. **Spitzen**
 darüber, was SLEMS verhindert hat. Grün schraffiert hätte die Monatsspitze
 erhöht, gestrichelt hatte keinen Einfluss auf die Abrechnung; die Linien sind
 die Monatsspitze mit und ohne SLEMS.
+
+![Reiter Historie, Ansicht Spitzen: der höchste Bezug jedes Tages und was SLEMS verhindert hat, mit der Monatsspitze mit und ohne SLEMS](../images/dashboard_history_peaks_de.png)
+
 **Regelungen je Tag** hat eine Zeile je Tag mit einem Urteil je Regelung; ein
 Strich heißt, die Regelung war aus oder hatte nichts zu tun:
 

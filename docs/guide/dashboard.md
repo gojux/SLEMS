@@ -19,6 +19,8 @@ SLEMS adds the entry **SLEMS** to the Home Assistant sidebar.
 
 ## Overview
 
+![Forecast chart on a winter day: grid import below the zero line, planned load of the consumers at midday, peak shaving limit](../images/dashboard_forecast_chart_en.png)
+
 - **Energy flow** between grid, PV, house, every battery (with its state of
   charge) and the consumers; the animated dots run in the direction of the
   flow, faster and on a thicker line the higher the power. The SLEMS logo in
@@ -202,9 +204,12 @@ of the batteries moves between days: what is stored today and used tomorrow
 saves tomorrow. **Peaks** (with a power price) shows the highest import of
 each day: measured, and on top what SLEMS prevented. Hatched green would have
 raised the month's peak, dashed had no effect on the bill; the lines are the
-month's peak with and without SLEMS. **Controls per day** has
-a line per day with a judgement per control; a dash means the control was off
-or had nothing to do:
+month's peak with and without SLEMS.
+
+![History tab, view Peaks: the highest import of each day and what SLEMS prevented, with the month's peak with and without SLEMS](../images/dashboard_history_peaks_en.png)
+
+**Controls per day** has a line per day with a judgement per control; a dash
+means the control was off or had nothing to do:
 
 | Column | Judgement |
 |---|---|
