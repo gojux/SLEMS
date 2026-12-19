@@ -13,7 +13,10 @@ cover all of it (exactly, levels in between interpolated), a part of it in steps
 * per kWh charged from the grid: the wear costs and the minimum gain (so a
   charge must save more than that, after both conversion losses),
 * per kWh the batteries could have delivered but kept: the minimum gain (as
-  the price hold, a shift must be worth it),
+  the price hold, a shift must be worth it). It decides in its period only
+  and is no cost of the plan before it: energy kept over many periods is
+  shifted once, and the house draws far more from the grid meanwhile than
+  the batteries hold,
 * a tiny amount per hour of earlier charging, so of equal plans the one that
   charges later wins: home storage ages mostly with time at a high state of
   charge, not with the cycle itself,
@@ -359,8 +362,9 @@ def plan_grid_charge(
     position, early_block = _charge_positions(hours, deficits, import_limit_w)
 
     # An option: (kind, stored level after, AC Wh delivered / charged, cost of
-    # the hour incl. penalties, money of the hour in ct).
-    def options(x: float, index: int) -> list[tuple[str, float, float, float, float]]:
+    # the hour incl. penalties, money of the hour in ct, what keeping energy
+    # costs in it: part of the cost, decides in this hour only).
+    def options(x: float, index: int) -> list[tuple[str, float, float, float, float, float]]:
         hour, share, price = hours[index]
         net = deficits.get(hour, 0.0) * share
         credit = credits.get(hour) or 0.0
@@ -377,13 +381,13 @@ def plan_grid_charge(
             room = max(0.0, full_top - x) * step / eff
             pv_max = min(surplus, battery.max_charge_w * span, room)
             money = -credit * (surplus - pv_max) / 1000
-            result = [("absorb", x + pv_max * eff / step, pv_max, money, money)]
+            result = [("absorb", x + pv_max * eff / step, pv_max, money, money, 0.0)]
             # Less than the surplus: the rest is fed in now, room kept for later.
             k = 0
             while k * step / eff < pv_max - 1e-6:
                 part = k * step / eff
                 money = -credit * (surplus - part) / 1000
-                result.append(("cap", x + k, part, money + min_gain_ct * (pv_max - part) / 1000, money))
+                result.append(("cap", x + k, part, money + min_gain_ct * (pv_max - part) / 1000, money, 0.0))
                 k += 1
             # The whole surplus and more from the grid.
             grid_max = min(
@@ -394,14 +398,14 @@ def plan_grid_charge(
             while k * step / eff <= grid_max + 1e-6 and level + k <= grid_top + 1e-9:
                 charged = k * step / eff
                 money = -credit * (surplus - pv_max) / 1000 + price * charged / 1000
-                result.append(("charge", level + k, pv_max + charged, money + early * k * step, money))
+                result.append(("charge", level + k, pv_max + charged, money + early * k * step, money, 0.0))
                 k += 1
             return result
         deficit = net
         # The whole deficit as far as the batteries can deliver it.
         full = min(deficit, battery.max_discharge_w * span, max(0.0, x - floor) * step * eff)
         money = price * (deficit - full) / 1000
-        result = [("full", x - full / eff / step, full, money, money)]
+        result = [("full", x - full / eff / step, full, money, money, 0.0)]
         # Less than that (hold or part): the energy kept costs the minimum gain.
         k = 0
         while k * step * eff < full - 1e-6:
@@ -411,7 +415,8 @@ def plan_grid_charge(
                 k += 1
                 continue
             money = price * (deficit - part) / 1000
-            result.append(("part" if k else "hold", x - k, part, money + kept_ct * (full - part) / 1000, money))
+            kept = kept_ct * (full - part) / 1000
+            result.append(("part" if k else "hold", x - k, part, money + kept, money, kept))
             k += 1
         # Feeding in beyond the deficit, with a credit of the hour.
         hour_credit = credits.get(hour)
@@ -423,7 +428,8 @@ def plan_grid_charge(
                 fed = k * step * eff
                 money = price * (deficit - full) / 1000 - hour_credit * fed / 1000
                 # The wear: energy fed in is mostly refilled later (an extra cycle).
-                result.append(("export", level - k, fed, money + (min_gain_ct + battery.wear_ct) * fed / 1000, money))
+                cost = money + (min_gain_ct + battery.wear_ct) * fed / 1000
+                result.append(("export", level - k, fed, cost, money, 0.0))
                 k += 1
         # Charging from the grid (the house from the grid too).
         charge_ac_max = min(
@@ -433,7 +439,8 @@ def plan_grid_charge(
         while x + k <= grid_top + 1e-9 and k * step / eff <= charge_ac_max + 1e-6:
             charged = k * step / eff
             money = price * (deficit + charged) / 1000
-            result.append(("charge", x + k, charged, money + early * k * step + kept_ct * full / 1000, money))
+            kept = kept_ct * full / 1000
+            result.append(("charge", x + k, charged, money + early * k * step + kept, money, kept))
             k += 1
         return result
 
@@ -444,16 +451,20 @@ def plan_grid_charge(
         high = min(low + 1, levels - 1)
         return costs[low] + (costs[high] - costs[low]) * (x - low)
 
-    # stages[i][s]: lowest cost from hour i on with stored level s.
+    # stages[i][s]: cost from hour i on with stored level s, of the option
+    # that costs least there, without what keeping energy costs in it.
     stages: list[list[float]] = [
         [-max(0.0, s - floor) * step / 1000 * left_value for s in range(levels)]
     ]
     for index in range(len(hours) - 1, -1, -1):
         following = stages[0]
-        stages.insert(
-            0,
-            [min(cost + after(following, target) for _, target, _, cost, _ in options(s, index)) for s in range(levels)],
-        )
+        stage = []
+        for s in range(levels):
+            _, target, _, cost, _, kept = min(
+                options(s, index), key=lambda option: option[3] + after(following, option[1])
+            )
+            stage.append(cost - kept + after(following, target))
+        stages.insert(0, stage)
 
     charge: dict[datetime, float] = {}
     limits: dict[datetime, float] = {}
@@ -468,13 +479,13 @@ def plan_grid_charge(
     level = stored
     for index, (hour, share, _) in enumerate(hours):
         chosen = options(level, index)
-        kind, target, energy, _, money = min(
+        kind, target, energy, _, money, _ = min(
             chosen, key=lambda option: option[3] + after(stages[index + 1], option[1])
         )
         span = share * length
         levels_wh[hour] = level * step
         # The first option covers the whole deficit or takes the whole surplus.
-        usual_kind, _, usual_energy, _, _ = chosen[0]
+        usual_kind, _, usual_energy, _, _, _ = chosen[0]
         (absorbed if usual_kind == "absorb" else delivered)[hour] = usual_energy / span
         planned_money += money
         if kind == "charge":

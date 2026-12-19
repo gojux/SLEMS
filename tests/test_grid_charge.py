@@ -209,14 +209,34 @@ def test_holds_in_cheap_hours_without_charging_and_covers_small_deficits() -> No
         capacity_wh=15000, stored_wh=3000, floor_wh=1500, grid_max_wh=13500,
         max_charge_w=2000, max_discharge_w=2000, efficiency=0.95, wear_ct=1.0,
     )
-    prices = dict(zip(h, [38.0, 36.0, 22.0, 23.0, 36.0, 35.0]))
+    prices = dict(zip(h, [38.0, 36.0, 20.0, 23.0, 36.0, 35.0]))
     deficits = {hour: 300.0 for hour in h}
     plan = plan_grid_charge(night(), big, deficits, prices, None, 2.0)
     assert plan is not None and not plan.charge_w
     assert plan.limit_w(h[0]) is None and plan.limit_w(h[1]) is None
-    # 1.425 kWh: the four expensive hours take 1.2 kWh, the rest goes to 3:00 (23 ct), not to 2:00 (22 ct).
+    # 1.425 kWh: the four expensive hours take 1.2 kWh, the rest goes to 3:00
+    # (23 ct), not to 2:00 (20 ct, more than the minimum gain below it).
     assert plan.limit_w(h[2]) == 0
     assert 0 < plan.limit_w(h[3]) < 300
+
+
+def test_keeping_charged_energy_over_many_hours_counts_the_minimum_gain_once() -> None:
+    h = hours(12)
+    # 28 ct in the first hour, 30 ct for nine hours, then 38 ct: a kWh charged
+    # at 28 ct costs 28 / 0.95² + (1 + 2) / 0.95 = 34.2 ct, at 30 ct 36.4 ct.
+    # Kept from the first hour on the house draws 2.7 kWh from the grid
+    # meanwhile; the minimum gain counts for the energy charged, not for that.
+    prices = dict(zip(h, [28.0] + [30.0] * 9 + [38.0] * 2))
+    deficits = {hour: 300.0 for hour in h}
+    plan = plan_grid_charge(night(), battery(), deficits, prices, night() + timedelta(hours=12), 2.0)
+    assert plan is not None
+    assert list(plan.charge_w) == [h[0]]
+    assert 600 / 0.95**2 - 100 < plan.charge_w[h[0]] < 600 / 0.95**2 + 100
+    assert all(plan.limit_w(hour) == 0 for hour in h[:10])
+    assert plan.limit_w(h[10]) is None and plan.limit_w(h[11]) is None
+    # 34 ct in the evening does not cover it.
+    prices = dict(zip(h, [28.0] + [30.0] * 9 + [34.0] * 2))
+    assert plan_grid_charge(night(), battery(), deficits, prices, night() + timedelta(hours=12), 2.0) is None
 
 
 def test_feeds_in_at_a_high_credit_above_the_reserve() -> None:
