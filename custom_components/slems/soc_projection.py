@@ -219,6 +219,7 @@ def project_soc(
     night_keep: Callable[[datetime], float | None] | None = None,
     own: Sequence[OwnPvBattery] = (),
     fine_load: Mapping[datetime, tuple[float, float]] | None = None,
+    discharge_limits: Mapping[datetime, float] | None = None,
 ) -> SocProjection:
     """Project until the end of tomorrow.
 
@@ -238,7 +239,9 @@ def project_soc(
     each half, in place of ``consumption``, e.g. around a run that starts
     within the hour): they are projected in two parts with the same rules, the
     values of the hour are those of its parts together and ``halves`` has
-    each part.
+    each part. ``discharge_limits``: mean power (W) per hour the batteries
+    deliver to the house at most (the price plans keep the rest), in each
+    part of the hour.
     """
     result = SocProjection()
     capacity = battery.capacity_wh
@@ -362,9 +365,12 @@ def project_soc(
                     covered = min(auto, budget_left * efficiency / share)
                     budget_left -= covered * share / efficiency
                     unsupported += auto - covered
+                supported = deficit - min(deficit, unsupported)
+                if (limit := (discharge_limits or {}).get(hour)) is not None:
+                    supported = min(supported, limit)
                 stored = _discharge(
                     stored,
-                    deficit - min(deficit, unsupported),
+                    supported,
                     share,
                     start,
                     battery,

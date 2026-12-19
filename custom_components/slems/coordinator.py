@@ -4550,6 +4550,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 night_keep=_price_keep(result.grid_charge, result.price_hold, battery),
                 own=own,
                 fine_load=self._fine_load(consumption_hourly),
+                discharge_limits=kept.hourly_limits_w if (kept := result.grid_charge or result.price_hold) else None,
             )
         pv_power = power_lookup(self._pv_native(snapshot, wall_now))
         result.day_plan = self._day_plan(

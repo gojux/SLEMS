@@ -392,6 +392,29 @@ def test_a_run_in_half_an_hour_with_surplus() -> None:
     assert result.grid_w[at(12)] == pytest.approx(-2100)
 
 
+def test_energy_kept_by_the_price_plan_stays_through_a_run_in_half_an_hour() -> None:
+    pv, consumption = forecasts(2000)
+    consumption[at(20)] = 4000.0
+    fine = {at(20): (3000.0, 5000.0)}
+    # The price plan keeps the energy in the hour of the run: as grid load
+    # the hour's mean leaves 1 kW of the second half to the batteries.
+    kept = {"grid_load": {at(20): 4000.0}, "fine_load": fine}
+    result = project_soc(at(18), battery(50), pv, consumption, None, settings(), None, **kept)
+    assert result.halves[at(20) + timedelta(minutes=30)].planned_discharge_w == pytest.approx(1000)
+    result = project_soc(
+        at(18), battery(50), pv, consumption, None, settings(), None, **kept, discharge_limits={at(20): 0.0}
+    )
+    first, second = result.halves[at(20)], result.halves[at(20) + timedelta(minutes=30)]
+    assert (first.planned_discharge_w, second.planned_discharge_w) == (0.0, 0.0)
+    assert second.grid_w == pytest.approx(5000)
+    # A limit above nothing: the batteries deliver up to it in each half.
+    result = project_soc(
+        at(18), battery(100), pv, consumption, None, settings(), None, fine_load=fine, discharge_limits={at(20): 1500.0}
+    )
+    first, second = result.halves[at(20)], result.halves[at(20) + timedelta(minutes=30)]
+    assert (first.planned_discharge_w, second.planned_discharge_w) == (pytest.approx(1500), pytest.approx(1500))
+
+
 def test_the_running_hour_starts_within_a_half() -> None:
     pv, consumption = forecasts(2000)
     now = at(20) + timedelta(minutes=40)
