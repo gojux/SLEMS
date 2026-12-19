@@ -1,12 +1,14 @@
 """Tests for the energy balance in the system snapshot."""
 
+import inspect
+import re
 from types import SimpleNamespace
 
 import pytest
 
 from custom_components.slems.const import ConsumerType, ControlMode, ReleaseState
 from custom_components.slems.consumers import ConsumerConfig, ConsumerState
-from custom_components.slems.coordinator import SystemSnapshot
+from custom_components.slems.coordinator import SlemsCoordinator, SystemSnapshot
 from custom_components.slems.drivers.base import BatteryTelemetry
 
 
@@ -1017,3 +1019,12 @@ def test_shutdown_releases_and_closes_once(monkeypatch) -> None:
 
     asyncio.run(unload())
     assert calls == ["release", "close"]
+
+
+def test_the_update_keeps_all_the_controller_planned() -> None:
+    """In active mode the update takes over what the controller's plan set in
+    the snapshot: a value left out is empty until the next control cycle."""
+    planned = set(re.findall(r"snapshot\.(\w+) = ", inspect.getsource(SlemsCoordinator.plan)))
+    update = inspect.getsource(SlemsCoordinator._async_update_data)
+    kept = update[update.index("keep showing its latest result") : update.index("setattr(snapshot, name")]
+    assert planned and planned <= set(re.findall(r'"(\w+)"', kept))
