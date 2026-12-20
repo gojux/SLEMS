@@ -243,7 +243,9 @@ The day-ahead prices of the next day are published
 around 13:00. For the quarter hours after the last known price the price aware
 control plans with estimates: per time of day the median of the last 14 days
 of the same kind (working day, or weekend and public holiday of the bidding
-zone; in Switzerland the days off in at least half of the cantons), its swing around the mean of the day halved as a safety margin. So the night and a cloudy next day are planned
+zone; in Switzerland the days off in at least half of the cantons), moved as
+a whole so that it continues from the last two known hours: the level of the
+prices changes from week to week, a step at midnight is rare. So the night and a cloudy next day are planned
 before the real prices are known; a new plan follows as soon as they are.
 Only known negative prices start the plan for negative prices. The price
 chart shows the estimates faint.

@@ -130,13 +130,42 @@ def test_estimates_after_the_last_known_price() -> None:
     assert min(estimates) == monday
     evening = int(datetime.combine(date(2026, 9, 28), time(18), zone).timestamp())
     night = int(datetime.combine(date(2026, 9, 28), time(3), zone).timestamp())
-    # Working day profile, its swing halved around the day mean (50 + 100 / 24).
+    # The working day profile; half its swing around the day mean (50 + 100 / 24) on request.
+    assert estimates[evening] == pytest.approx(150) and estimates[night] == pytest.approx(50)
     mean = 50 + 100 / 24
-    assert estimates[evening] == pytest.approx(mean + 0.5 * (150 - mean))
-    assert estimates[night] == pytest.approx(mean + 0.5 * (50 - mean))
+    halved = estimate_prices(prices, monday - 3600, monday + 86400, share=0.5)
+    assert halved[evening] == pytest.approx(mean + 0.5 * (150 - mean))
+    assert halved[night] == pytest.approx(mean + 0.5 * (50 - mean))
     saturday, _ = day_bounds(date(2026, 10, 3))
     assert estimate_prices(prices, saturday, saturday + 900)[saturday] == pytest.approx(30.0)
     assert estimate_prices({}, monday, monday + 900) == {}
+
+
+def test_the_estimate_continues_from_the_last_known_hours() -> None:
+    zone = dt_util.get_default_time_zone()
+    # Two weeks: working days 100 €/MWh at night and 160 at 18:00, weekends 60.
+    prices = {}
+    day = date(2026, 9, 14)
+    while day <= date(2026, 9, 27):
+        start, end = day_bounds(day)
+        for slot in range(start, end, 900):
+            hour = datetime.fromtimestamp(slot, zone).hour
+            prices[slot] = 60.0 if day.weekday() >= 5 else (160.0 if hour == 18 else 100.0)
+        day += timedelta(days=1)
+    monday, _ = day_bounds(date(2026, 9, 28))
+    # The last four hours of the Sunday were 20 below what Sundays were.
+    for slot in range(monday - 16 * 900, monday, 900):
+        prices[slot] = 40.0
+    estimates = estimate_prices(prices, monday, monday + 86400)
+    evening = int(datetime.combine(date(2026, 9, 28), time(18), zone).timestamp())
+    # The profile of the working day, as much lower: no step of 60 at midnight.
+    assert estimates[monday] == pytest.approx(80) and estimates[evening] == pytest.approx(140)
+    # Fewer hours count the same here; without joining the profile as it is.
+    assert estimate_prices(prices, monday, monday + 900, join_slots=4)[monday] == pytest.approx(80)
+    assert estimate_prices(prices, monday, monday + 900, join_slots=0)[monday] == pytest.approx(100)
+    # A missing price among the last ones is left out.
+    del prices[monday - 2 * 900]
+    assert estimate_prices(prices, monday, monday + 900)[monday] == pytest.approx(80)
 
 
 def test_public_holidays_count_like_weekends_in_the_estimate() -> None:

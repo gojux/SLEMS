@@ -256,8 +256,9 @@ gegen 13 Uhr. Für die Viertelstunden nach dem letzten bekannten Preis plant
 die preisbewusste Steuerung mit Schätzungen: je Uhrzeit der Median der
 letzten 14 Tage derselben Art (Werktag, oder Wochenende und Feiertag des
 Marktgebiets; in der Schweiz die Feiertage von mindestens der Hälfte der
-Kantone), sein Ausschlag um das Tagesmittel als Sicherheitsabschlag
-halbiert. So werden die Nacht und ein
+Kantone), als Ganzes so verschoben, dass er an die letzten zwei bekannten
+Stunden anschließt: Das Preisniveau ändert sich von Woche zu Woche, eine
+Stufe um Mitternacht ist selten. So werden die Nacht und ein
 trüber Folgetag schon geplant, bevor die echten Preise bekannt sind; sobald
 sie da sind, wird neu geplant. Nur bekannte negative Preise lösen die Planung
 für negative Preise aus. Das Preisdiagramm zeigt die Schätzungen blass.

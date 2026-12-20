@@ -112,11 +112,14 @@ def main() -> None:
 
     estimate = market_prices.estimate_prices
     variants: dict[str, Callable] = {
-        "as shipped (14 days, share 0.5)": estimate,
-        "undamped (share 1)": partial(estimate, share=1.0),
-        "undamped + public holidays": partial(estimate, share=1.0, day_off=day_off),
-        "undamped + holidays, 7 days": partial(estimate, share=1.0, days=7, day_off=day_off),
-        "undamped + holidays, 28 days": partial(estimate, share=1.0, days=28, day_off=day_off),
+        "as shipped (14 days, joined to 2 h)": partial(estimate, day_off=day_off),
+        "joined to the last hour": partial(estimate, join_slots=4, day_off=day_off),
+        "joined to the last 4 h": partial(estimate, join_slots=16, day_off=day_off),
+        "joined to the last day": partial(estimate, join_slots=96, day_off=day_off),
+        "not joined": partial(estimate, join_slots=0, day_off=day_off),
+        "not joined, swing halved": partial(estimate, share=0.5, join_slots=0, day_off=day_off),
+        "joined, 7 days": partial(estimate, days=7, day_off=day_off),
+        "joined, 28 days": partial(estimate, days=28, day_off=day_off),
         "yesterday's prices (baseline)": yesterday,
     }
     print(f"{len(days)} days up to {last}, {args.country}")

@@ -17,9 +17,11 @@ are fetched (see reference_values), at most every ``REFERENCE_REFRESH``.
 After the last known price the price aware control plans with estimates
 (``estimate_prices``): per local quarter hour of the day the median of the
 last ``ESTIMATE_DAYS`` days of the same kind (working day, or weekend and
-public holiday of the bidding zone's country), its deviation from the mean of
-that day profile reduced to ``ESTIMATE_SHARE``, so an uncertain swing counts
-less than a known one. Measured with tools/price_estimate_backtest.py.
+public holiday of the bidding zone's country), moved as a whole so that it
+continues from the last known hours (``ESTIMATE_JOIN_SLOTS``): the level of
+the prices changes from week to week, and the last hour of a day and the
+first of the next are nearly always close. Measured with
+tools/price_estimate_backtest.py.
 """
 
 from __future__ import annotations
@@ -62,7 +64,10 @@ REFERENCE_REFRESH = timedelta(hours=12)
 ESTIMATE_DAYS = 14
 # Days of the same kind needed for its own profile, else all days count.
 ESTIMATE_MIN_DAYS = 3
-ESTIMATE_SHARE = 0.5
+# Share of the day profile's swing around its mean the estimate keeps.
+ESTIMATE_SHARE = 1.0
+# Last known quarter hours the estimate continues from.
+ESTIMATE_JOIN_SLOTS = 8
 
 APG_URL = "https://transparency.apg.at/api/v1/EXAAD1P/Data/English/PT15M"
 SMARD_URL = "https://www.smard.de/app/chart_data/4169/DE-LU"
@@ -286,10 +291,12 @@ def estimate_prices(
     share: float = ESTIMATE_SHARE,
     days: int = ESTIMATE_DAYS,
     day_off: Callable[[date], bool] | None = None,
+    join_slots: int = ESTIMATE_JOIN_SLOTS,
 ) -> dict[int, float]:
     """Estimated €/MWh of the quarter hours from ``start`` to ``end`` (epoch s)
-    after the last known price, from the profile of the recent ``days``.
-    ``day_off``: days counted like weekends (public holidays)."""
+    after the last known price, from the profile of the recent ``days``,
+    moved by what the last ``join_slots`` known prices lie above or below it
+    (0: not moved). ``day_off``: days counted like weekends (public holidays)."""
     if not prices:
         return {}
     last = max(prices)
@@ -323,12 +330,23 @@ def estimate_prices(
 
     profiles = {weekend: profile(weekend) for weekend in (False, True)}
     means = {weekend: statistics.fmean(values.values()) if values else None for weekend, values in profiles.items()}
-    estimates = {}
-    for slot in range(first, end, SLOT_S):
+
+    def profiled(slot: int) -> float | None:
         weekend, minute = key(slot)
         median, mean = profiles[weekend].get(minute), means[weekend]
-        if median is not None and mean is not None:
-            estimates[slot] = mean + share * (median - mean)
+        return None if median is None or mean is None else mean + share * (median - mean)
+
+    # How far the last known prices lie from what the profile says for them.
+    gaps = [
+        prices[slot] - value
+        for slot in range(last - (join_slots - 1) * SLOT_S, last + SLOT_S, SLOT_S)
+        if slot in prices and (value := profiled(slot)) is not None
+    ]
+    offset = statistics.fmean(gaps) if gaps else 0.0
+    estimates = {}
+    for slot in range(first, end, SLOT_S):
+        if (value := profiled(slot)) is not None:
+            estimates[slot] = value + offset
     return estimates
 
 
