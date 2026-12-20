@@ -5395,7 +5395,10 @@ class SlemsPanel extends HTMLElement {
     }
     const result = state.day === day ? state.result : null;
     if (!result?.available) {
-      this._setSection("pricechart", "");
+      // The prices of the other day are on their way: what is shown stays
+      // until they are here. An empty card shortens the page, and a view
+      // scrolled far down jumps.
+      if (!(state.loading && state.day !== day)) this._setSection("pricechart", "");
       return;
     }
     const t = this._t;
