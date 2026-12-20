@@ -97,8 +97,10 @@ in evcc in den Einstellungen des Ladepunkts (Hauptansicht) bei **Phasen**
 ## Voraussetzungen
 
 - SLEMS mit der Steuerung **Stromvorgabe (A)** und Verbrauchertyp **Wallbox**.
-- evcc ab Version 0.316, eingerichtet über die Weboberfläche, mit deiner Wallbox
-  als Ladepunkt.
+- evcc ab Version 0.320, eingerichtet über die Weboberfläche, mit deiner Wallbox
+  als Ladepunkt. Bis 0.319.1 konnte jede im Browser geöffnete Website evcc
+  auslesen und Einstellungen ändern
+  ([Sicherheitsmeldung](https://github.com/evcc-io/evcc/security/advisories/GHSA-whjp-9vmj-qjrc)).
 - Home Assistant ist von evcc aus erreichbar, und du öffnest evcc im Browser
   über dieselbe Adresse, die evcc selbst verwendet (z. B. `http://192.168.1.20:7070`,
   nicht `localhost`). Sonst schlägt die Anmeldung an Home Assistant fehl.
@@ -149,7 +151,7 @@ PV-Leistung** (`sensor.slems_pv_power`). **prüfen**, **Speichern**.
 
 3. **Erweiterte Einstellungen anzeigen** → **Batterieladestand**: **SLEMS
    Ladezustand gesamt** (`sensor.slems_battery_state_of_charge_total`).
-   Ab evcc 0.317 zusätzlich **Minimaler Ladestand (Entität)**: **SLEMS
+   Zusätzlich **Minimaler Ladestand (Entität)**: **SLEMS
    Minimaler Ladezustand gesamt** und **Maximaler Ladestand (Entität)**:
    **SLEMS Maximaler Ladezustand gesamt**. So kennt evcc den nutzbaren Bereich
    der Batterien, wie er in SLEMS eingestellt ist (über mehrere Batterien nach
@@ -174,7 +176,7 @@ Betriebsart B nutzt evcc sie für seinen Smart-Modus. **Batterie-Boost** und die
 Entladesperre nicht verwenden: Sie brauchen die Steuer-Skripte, und die Batterie
 steuert SLEMS.
 
-**Optimizer von evcc** (ab 0.318): **Automatische Steuerung** aus lassen. Mit
+**Optimizer von evcc:** **Automatische Steuerung** aus lassen. Mit
 **Hausbatterie** plant evcc Batteriemodi wie „Halten“ oder „Laden“, die ohne
 Steuer-Skripte nichts bewirken, sein Plan stimmt dann nicht. Mit **Hausbatterie
 & Ladepunkte** startet und stoppt evcc das Laden im Smart-Modus selbst; in

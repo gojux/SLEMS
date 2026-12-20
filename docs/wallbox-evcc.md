@@ -95,8 +95,10 @@ charges with at most 3.7 kW (16 A) until you select **3 phase** or
 ## Prerequisites
 
 - SLEMS with the control **Current set point (A)** and the consumer type **Wallbox**.
-- evcc 0.316 or later, set up in its web interface, with your wallbox as a
-  loadpoint.
+- evcc 0.320 or later, set up in its web interface, with your wallbox as a
+  loadpoint. Up to 0.319.1 any website open in your browser could read evcc and
+  change its settings
+  ([security advisory](https://github.com/evcc-io/evcc/security/advisories/GHSA-whjp-9vmj-qjrc)).
 - Home Assistant is reachable from evcc, and you open evcc in the browser at the
   same address evcc uses itself (e.g. `http://192.168.1.20:7070`, not
   `localhost`); otherwise the login to Home Assistant fails.
@@ -145,7 +147,7 @@ manufacturer **Home Assistant**, **Power Entity**: **SLEMS PV power**
 
 3. **Show advanced settings** → **Battery State of Charge**: **SLEMS Battery state of
    charge total** (`sensor.slems_battery_state_of_charge_total`).
-   From evcc 0.317 also **Minimum SoC Entity**: **SLEMS Battery minimum state
+   Also **Minimum SoC Entity**: **SLEMS Battery minimum state
    of charge total** and **Maximum SoC Entity**: **SLEMS Battery maximum state
    of charge total**. So evcc knows the usable range of the batteries as set in
    SLEMS (averaged by capacity over several batteries). The entity IDs depend on
@@ -169,7 +171,7 @@ matter, since SLEMS decides about start and stop. In mode B evcc uses them for
 its Smart mode. Do not use **battery boost** or the discharge lock: they need the
 control scripts, and the battery is controlled by SLEMS.
 
-**evcc's optimizer** (from 0.318): leave **Automatic control** off. With **Home
+**evcc's optimizer:** leave **Automatic control** off. With **Home
 battery** evcc plans battery modes such as hold or charge that do nothing
 without the control scripts, so its plan is wrong. With **Home battery &
 charging points** evcc starts and stops the charging in Smart mode itself; in

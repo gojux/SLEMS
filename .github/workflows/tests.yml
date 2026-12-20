@@ -13,7 +13,7 @@ jobs:
     name: pytest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Same container as locally: Home Assistant image with pytest.
       - run: docker compose --profile tests run --rm tests
 
@@ -26,7 +26,7 @@ jobs:
         # current: the version of the development instance; minimum: the one in hacs.json.
         ha: [current, minimum]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - if: matrix.ha == 'minimum'
         run: echo "HA_VERSION=$(jq -r .homeassistant hacs.json)" >> "$GITHUB_ENV"
       # A fresh Home Assistant with simulators, set up through the frontend API (dev/e2e).
