@@ -1,0 +1,23 @@
+format: slems-tariff
+version: 1
+id: at/grid/salzburg/ne7
+name: Netzbereich Salzburg, Netzebene 7
+grid_operator: Salzburg Netz GmbH
+grid_area: Netzbereich Salzburg, Netzebene 7
+household: true
+country: AT
+currency: EUR
+year: 2027
+parts: [grid]
+valid_from: 2027-01-01
+valid_to: 2027-09-30
+source: "SNE-T-V 2027, BGBl. II Nr. 381/2026 (§ 5, § 11); Umstellung auf den Leistungspreis nach SNE-G-V § 6 Abs. 3a idF BGBl. II Nr. 372/2026; Messentgelt im Netznutzungsentgelt enthalten; Gebrauchsabgabe Salzburg: Wert 2026 (Preisblatt Salzburg Netz 01/2026)"
+vat_pct:
+  import: {energy: 20, grid: 20, levies: 20}
+  export: {energy: 0, grid: 20, levies: 20}
+items:
+  - {name: Netznutzungsentgelt Pauschale, side: import, group: grid, unit: year, price: 82.8}
+  - {name: Netznutzungsentgelt, side: import, group: grid, unit: kwh, price: 6.4}
+  - {name: Netznutzungsentgelt, side: import, group: grid, unit: kwh, price: 5.12, months: [4, 5, 6, 7, 8, 9], time_from: '10:00', time_to: '16:00'}
+  - {name: Netzverlustentgelt, side: import, group: grid, unit: kwh, price: 0.494}
+  - {name: Gebrauchsabgabe, side: import, group: levies, unit: kwh, price: 0.3789}

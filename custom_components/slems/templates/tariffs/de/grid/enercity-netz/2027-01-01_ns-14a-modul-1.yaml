@@ -11,7 +11,7 @@ year: 2027
 parts: [grid]
 valid_from: 2027-01-01
 valid_to: 2027-12-31
-source: "enercity Netz GmbH, Preisblatt Strom ab 1. Januar 2027, vorläufig (Oktober 2026), Preisblatt 2; Messstellenbetrieb als Option mit dem Höchstpreis nach § 30, § 32 MsbG"
+source: "enercity Netz GmbH, Preisblatt Strom ab 1. Januar 2027, endgültig (Dezember 2026), Preisblatt 2; Messstellenbetrieb als Option mit dem Höchstpreis nach § 30, § 32 MsbG"
 vat_pct:
   import: {energy: 19, grid: 19, levies: 19}
   export: {energy: 0, grid: 19, levies: 19}

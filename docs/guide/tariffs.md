@@ -112,10 +112,14 @@ Energie, Energie AG Oberösterreich, Energie Steiermark, EVN, IKB, illwerke
 vkw, Kelag, LINZ AG, Salzburg AG, TIWAG, Wien Energie).
 
 The grid fees of every grid area (network level 7, from the grid fee
-ordinance, with the reduced price from April to September 10–16 h)
-and the federal levies; the metering fee is entered at its legal maximum
-(your grid operator may charge less) and municipal levies (e.g. the
-Gebrauchsabgabe in Vienna) are not included.
+ordinance, with the reduced price from April to September 10–16 h and,
+from October 2027, from October to March 23–5 h) and the federal levies.
+In 2026 the metering fee is entered at its legal maximum (your grid operator
+may charge less); from 2027 it is part of the grid fee. In 2027 a household
+pays a flat fee per month, in Carinthia and Klagenfurt from July and in
+Salzburg from October the power price in two tiers instead (up to 10 kW and
+above, at least 2 kW). Municipal levies (e.g. the Gebrauchsabgabe in Vienna)
+are not included.
 
 ### Dynamic tariff (Austria and Germany)
 
@@ -157,7 +161,8 @@ hourly mean of the grid power (less exact).
 
 A line with **€ per kW and month (peak power)**
 charges the peak import of each calendar month, as the Austrian grid tariffs
-do from 2027: the mean power of the highest quarter hour (or hour) of the
+do once their grid area has switched (in 2027 Carinthia, Klagenfurt and
+Salzburg): the mean power of the highest quarter hour (or hour) of the
 month, or the mean of several highest ones, at least **Power billed at
 least** (e.g. 2 kW) and rounded up to **Rounded up to** if the tariff does
 so. **Charged from** / **Charged up to** split it into tiers with their own

@@ -118,10 +118,13 @@ Energie, Energie AG Oberösterreich, Energie Steiermark, EVN, IKB, illwerke
 vkw, Kelag, LINZ AG, Salzburg AG, TIWAG, Wien Energie).
 
 Die Netzentgelte aller Netzbereiche (Netzebene 7, aus der Systemnutzungsentgelte-Verordnung, mit dem günstigeren
-Preis von April bis September 10–16 Uhr) und die bundesweiten Abgaben; das
-Messentgelt steht mit dem gesetzlichen Höchstpreis drin (dein Netzbetreiber
-kann weniger verrechnen), Gemeindeabgaben (z. B. die Gebrauchsabgabe in Wien)
-fehlen.
+Preis von April bis September 10–16 Uhr und ab Oktober 2027 von Oktober bis
+März 23–5 Uhr) und die bundesweiten Abgaben. 2026 steht das Messentgelt mit
+dem gesetzlichen Höchstpreis drin (dein Netzbetreiber kann weniger
+verrechnen), ab 2027 ist es im Netzentgelt enthalten. 2027 zahlt ein Haushalt
+eine Pauschale je Monat, in Kärnten und Klagenfurt ab Juli und in Salzburg ab
+Oktober stattdessen den Leistungspreis in zwei Stufen (bis 10 kW und darüber,
+mindestens 2 kW). Gemeindeabgaben (z. B. die Gebrauchsabgabe in Wien) fehlen.
 
 ### Dynamischer Tarif (Österreich und Deutschland)
 
@@ -163,7 +166,8 @@ Zähler, ohne Zähler das Stundenmittel der Netzleistung (ungenauer).
 
 Ein Posten mit **€ pro kW und Monat
 (Spitzenleistung)** verrechnet den höchsten Bezug jedes Kalendermonats, wie
-die österreichischen Netztarife ab 2027: die mittlere Leistung der höchsten
+die österreichischen Netztarife nach der Umstellung des Netzbereichs (2027 in
+Kärnten, Klagenfurt und Salzburg): die mittlere Leistung der höchsten
 Viertelstunde (oder Stunde) im Monat oder den Mittelwert mehrerer höchster,
 mindestens **Mindestens verrechnete Leistung** (z. B. 2 kW) und aufgerundet
 auf **Aufgerundet auf**, wenn der Tarif das tut. **Verrechnet ab** /
