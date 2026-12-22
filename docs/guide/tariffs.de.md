@@ -86,8 +86,9 @@ einen Vertrag).
 
 Ein Tarif aus Vorlagen merkt sich seine Vorlagen: Bringt ein Update von SLEMS (oder
 eine eigene Vorlage) neuere Preise oder einen Nachfolgetarif, meldet das ein
-Reparaturhinweis, ebenso wenn ein aktueller Tarif abgelaufen ist. **Auf neue
-Preise aktualisieren** im Menü der Posten übernimmt sie (bei mehreren
+Reparaturhinweis, ebenso wenn ein aktueller Tarif abgelaufen ist. Den Hinweis
+auswählen oder **Auf neue Preise aktualisieren** im Menü der Posten übernimmt
+sie, nach einer Übersicht der Änderungen (bei mehreren
 Nachfolgern wählst du einen oder keinen): Die aktuellen Posten enden am Tag
 davor, die neuen gelten ab dann, die alten Preise bleiben für die
 Vergangenheit und eigene Posten bleiben, wie sie sind. Eine korrigierte

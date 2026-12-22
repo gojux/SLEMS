@@ -339,6 +339,40 @@ def test_battery_takes_the_energy_dashboards_sensors() -> None:
         assert take(None, dashboard, "other", {}, set()) == {}
 
 
+def test_consumer_follows_its_entities_to_the_device_their_integration_moved_them_to() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from custom_components.slems import config_flow
+    from custom_components.slems.const import CONF_CONTROL_ENTITY, CONF_ENERGY_ENTITY, CONF_POWER_ENTITY
+
+    registry = {
+        "evcc": SimpleNamespace(config_entries={"entry_evcc"}),
+        "garage": SimpleNamespace(config_entries={"entry_evcc"}),
+        "heater": SimpleNamespace(config_entries={"entry_heater"}),
+        "plug": SimpleNamespace(config_entries={"entry_plug"}),
+    }
+    devices = SimpleNamespace(async_get=registry.get)
+    wallbox = {
+        CONF_CONTROL_ENTITY: "select.evcc_garage_max_current",
+        CONF_POWER_ENTITY: "sensor.evcc_garage_charge_power",
+        CONF_ENERGY_ENTITY: "sensor.evcc_garage_charged",
+    }
+    plugged = {CONF_CONTROL_ENTITY: "switch.plug", CONF_POWER_ENTITY: "sensor.plug_power"}
+    entity_devices = {"switch.plug": "plug", "sensor.plug_power": "plug"}
+    moved = config_flow._moved_device
+
+    # ha-evcc 2026.12.4: the loadpoint's entities moved from the main evcc device to one of their own.
+    with patch.object(config_flow, "_device_of", lambda _hass, e: {**entity_devices, **dict.fromkeys(wallbox.values(), "garage")}.get(e)):
+        assert moved(None, devices, "evcc", wallbox) == "garage"
+        assert moved(None, devices, "garage", wallbox) is None
+        # A heater switched by a smart plug keeps its own device.
+        assert moved(None, devices, "heater", plugged) is None
+    # One of its entities is still on the stored device: it stays.
+    with patch.object(config_flow, "_device_of", lambda _hass, e: {**dict.fromkeys(wallbox.values(), "garage"), CONF_ENERGY_ENTITY: None, "sensor.evcc_garage_charged": "evcc"}.get(e)):
+        assert moved(None, devices, "evcc", wallbox) is None
+
+
 def test_own_pv_step_points_out_a_negative_output_once() -> None:
     import asyncio
     from types import SimpleNamespace

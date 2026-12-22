@@ -206,7 +206,8 @@ Je Ladepunkt (hier „Garage“) entstehen u. a. **Max. Ladestrom**
 
 1. **Verbraucher** (Typ und Gerät)
    - **Typ**: **Wallbox (Elektroauto)**.
-   - **Gerät**: der Ladepunkt (z. B. **Garage**). SLEMS schlägt daraus die
+   - **Gerät**: der Ladepunkt (z. B. **Garage**; mit nur einem Ladepunkt und
+     ha-evcc vor 2026.12.4 das evcc-Gerät). SLEMS schlägt daraus die
      Entitäten der nächsten Schritte vor; prüfe sie wie unten beschrieben.
 
 2. **Verbraucher**

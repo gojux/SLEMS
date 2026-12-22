@@ -153,7 +153,7 @@ manufacturer **Home Assistant**, **Power Entity**: **SLEMS PV power**
    SLEMS (averaged by capacity over several batteries). The entity IDs depend on
    the language of Home Assistant (e.g.
    `sensor.slems_battery_minimum_state_of_charge_total`).
-4. **Leave all script fields empty** (**Normal Mode Script**, **Hold Mode Script**,
+4. **Leave all script fields empty** (**Normal Mode Script**, **Hold Discharge Mode Script**,
    grid charge …). With them evcc would control the battery itself, and SLEMS and
    evcc would work against each other.
 
@@ -202,7 +202,8 @@ energy.
 
 1. **Consumer** (type and device)
    - **Type**: **Wallbox (electric vehicle)**.
-   - **Device**: the loadpoint (e.g. **Garage**). SLEMS suggests the entities of
+   - **Device**: the loadpoint (e.g. **Garage**; with only one loadpoint and
+     ha-evcc before 2026.12.4 the evcc device). SLEMS suggests the entities of
      the next steps from it; check them as described below.
 
 2. **Consumer**

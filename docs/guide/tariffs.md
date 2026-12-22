@@ -81,8 +81,9 @@ contract).
 
 A tariff from templates remembers its templates: when an update of SLEMS (or an own
 template) brings newer prices or a successor tariff, a repair issue tells
-you, as it does when a current tariff is past its end. **Update to the new
-prices** in the menu of the lines takes them over (with several successors you
+you, as it does when a current tariff is past its end. Selecting the issue or
+**Update to the new prices** in the menu of the lines takes them over after an
+overview of the changes (with several successors you
 choose one, or none): the current lines end the day before, the new ones
 apply from then on, the old prices stay for the past and own lines stay as
 they are. A corrected template (e.g. a misplaced decimal point, same dates)

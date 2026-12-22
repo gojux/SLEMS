@@ -2278,6 +2278,25 @@ def _device_of(hass: HomeAssistant, entity_id: str | None) -> str | None:
     return entry.device_id if entry is not None else None
 
 
+def _moved_device(hass: HomeAssistant, devices: Any, device: str, existing: dict[str, Any]) -> str | None:
+    """The device that now holds a consumer's entities when their integration moved them off ``device``.
+
+    E.g. ha-evcc 2026.12.4 gives a single loadpoint a device of its own instead
+    of the main evcc device. Only within the same integration: a consumer
+    switched by a smart plug keeps its own device.
+    """
+    target = _device_of(hass, existing.get(CONF_CONTROL_ENTITY)) or _device_of(hass, existing.get(CONF_POWER_ENTITY))
+    if target is None or target == device:
+        return None
+    own = (existing.get(key) for key in (CONF_CONTROL_ENTITY, CONF_POWER_ENTITY, CONF_ENERGY_ENTITY))
+    if any(_device_of(hass, entity_id) == device for entity_id in own if entity_id):
+        return None
+    stored, moved = devices.async_get(device), devices.async_get(target)
+    if stored is None or moved is None or not set(stored.config_entries) & set(moved.config_entries):
+        return None
+    return target
+
+
 def _device_candidates(hass: HomeAssistant, used: set[str], keep: Iterable[str | None]) -> dict[str, _DeviceCandidate]:
     """Devices with entities, without SLEMS's own and those with an entity in ``used`` (unless in ``keep``)."""
     keep = set(keep)
@@ -2601,6 +2620,8 @@ class ConsumerSubentryFlow(_SubentryHidesSlemsEntities, ConfigSubentryFlow):
             device = _device_of(self.hass, existing.get(CONF_CONTROL_ENTITY)) or _device_of(
                 self.hass, existing.get(CONF_POWER_ENTITY)
             )
+        else:
+            device = _moved_device(self.hass, devices, device, existing) or device
         meter = existing.get(CONF_METER_DEVICE)
         if meter is None or devices.async_get(meter) is None:
             meter = _device_of(self.hass, existing.get(CONF_POWER_ENTITY))
