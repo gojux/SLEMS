@@ -864,3 +864,60 @@ def test_forced_load_of_a_run_below_the_import_limit() -> None:
         settings, free, now, power_w=WALLBOX_W, wh_per_k=None, room_w=room, min_power_w=WALLBOX_MIN_W
     )
     assert max(full.values()) == pytest.approx(WALLBOX_W)
+
+
+def test_charge_target_of_a_released_storage() -> None:
+    from custom_components.slems.consumer_targets import TargetState, charge_target_c
+
+    settings = TargetSettings(type=TargetType.TEMPERATURE, min_temp_c=40.0, target_temp_c=48.0)
+    # From the surplus up to the target temperature.
+    for mode in (TargetMode.SURPLUS, TargetMode.PLANNED, TargetMode.BOOST, TargetMode.DONE):
+        assert charge_target_c(settings, TargetState(mode), 1.2) == 48.0
+    # For the minimum: plus the cooling until the deadline, up by 0.5 K.
+    for mode in (TargetMode.FORCED, TargetMode.WINDOW):
+        assert charge_target_c(settings, TargetState(mode), 1.2) == 41.5
+    forced = TargetState(TargetMode.FORCED)
+    assert charge_target_c(settings, forced, 0.1) == 40.5
+    # A float just above a step adds no step.
+    assert charge_target_c(settings, forced, 0.1 + 0.2 + 0.7) == 41.0
+    # Not learned yet: 1 K.
+    assert charge_target_c(settings, forced, None) == 41.0
+    # Warming up (a negative drop) lowers nothing.
+    assert charge_target_c(settings, forced, -0.4) == 40.0
+    # At most the target temperature, at least the minimum.
+    assert charge_target_c(settings, forced, 12.0) == 48.0
+    odd = TargetSettings(type=TargetType.TEMPERATURE, min_temp_c=50.0, target_temp_c=48.0)
+    assert charge_target_c(odd, forced, 1.2) == 50.0
+    # Safety net: it ends at the minimum, no reserve.
+    net = TargetState(TargetMode.FORCED, net_since=local(20))
+    assert charge_target_c(settings, net, 5.0) == 40.0
+    assert charge_target_c(settings, TargetState(TargetMode.BOOST, net_since=local(20)), 5.0) == 40.0
+    # Without a temperature target or its state: unknown.
+    assert charge_target_c(settings, None, 1.2) is None
+    runtime = TargetSettings(type=TargetType.RUNTIME, hours=2.0)
+    assert charge_target_c(runtime, forced, 1.2) is None
+
+
+def test_charge_target_counts_the_learned_cooling_until_the_deadline() -> None:
+    from types import SimpleNamespace
+
+    from custom_components.slems.consumer_targets import TargetState
+    from custom_components.slems.coordinator import SlemsCoordinator
+    from custom_components.slems.learning import CoolingLearner
+
+    cooling = CoolingLearner(drops={hour: [0.5, 0.5, 0.5] for hour in range(24)})
+    settings = TargetSettings(type=TargetType.TEMPERATURE, min_temp_c=40.0, target_temp_c=48.0)
+    coordinator = SimpleNamespace(
+        consumer_released=lambda subentry_id: released,
+        consumer_targets={"boiler": settings},
+        target_states={"boiler": TargetState(TargetMode.WINDOW, end=local(15, 30))},
+        cooling_learners={"boiler": cooling},
+    )
+    released = True
+    # Opened at 12:45: 2.75 h × 0.5 K/h until 15:30.
+    assert SlemsCoordinator.consumer_charge_target_c(coordinator, "boiler", local(12, 45)) == 41.5
+    # The reserve shrinks as the deadline comes closer.
+    assert SlemsCoordinator.consumer_charge_target_c(coordinator, "boiler", local(15, 10)) == 40.5
+    # Not released: unknown.
+    released = False
+    assert SlemsCoordinator.consumer_charge_target_c(coordinator, "boiler", local(12, 45)) is None

@@ -83,6 +83,21 @@ Ein/Aus-Verbraucher mit der eingestellten Leistung und stellt bereit:
   Überschuss.
 - **Spätester Start** (Sensor, Zeitpunkt): wann das Tagesziel spätestens
   starten muss; leer, wenn es erreicht ist.
+- **Ladeziel** (Sensor, °C; nur mit Temperaturfühler und einem Tagesziel
+  **Temperatur**): bis zu welcher Temperatur die Automation den Speicher jetzt
+  laden soll, unbekannt bei geschlossener Freigabe. Mit Überschuss die
+  **Zieltemperatur**. Für das Minimum (**Erzwungener Lauf** und die Freigabe
+  **Vor dem erzwungenen Start**) die **Mindesttemperatur** plus Reserve: Das
+  Minimum muss **zur Frist** noch erreicht sein, nicht nur irgendwann davor.
+  Die Reserve ist das gelernte Abkühlen von jetzt bis zur Frist (1 K, solange
+  es nicht gelernt ist), auf 0,5 K aufgerundet, höchstens bis zur
+  Zieltemperatur. Beispiel: Minimum 40 °C, Frist 15:30, der Speicher kühlt
+  0,5 K je Stunde ab; öffnet die Freigabe um 12:45, ist das Ladeziel 41,5 °C,
+  um 15:10 nur noch 40,5 °C. Ohne Reserve hörte der Speicher bei 40 °C auf,
+  läge zur Frist darunter, und SLEMS müsste für wenige Grad noch einmal
+  erzwingen, was eine Wärmepumpe wegen ihrer Schaltdifferenz oft ablehnt.
+  Unter **Minimum spätestens wieder nach** genau die Mindesttemperatur: Dieses
+  Ziel endet, sobald sie erreicht ist.
 
 Im Reiter **Einstellungen** unter **Verbraucher** › Name des Verbrauchers, Block
 **Freigabe**:
@@ -156,7 +171,7 @@ Boilers als Temperaturfühler eignet sich ein Tagesziel **Temperatur**
 (z. B. Minimum 42 °C, Ziel 50 °C, Frist 16:00). Die Entitäten des
 Tagesziels, der Freigabe und der Steuerung tragen „Warmwasser“ im Namen
 (z. B. **Warmwasser-Freigabe**, **Erzwungene Warmwasserladung**,
-**Spätester Warmwasser-Start**,
+**Spätester Warmwasser-Start**, **Warmwasser-Ladeziel**,
 **Warmwasser-Steuerung aktiv**); die Verbraucherkarte zeigt den Schalter der
 Steuerung im eigenen Abschnitt **Warmwasser-Steuerung** statt im Menü (⋮). Ein Tagesziel
 **Energie** passt hier nicht, weil der Energiezähler das Heizen enthält.

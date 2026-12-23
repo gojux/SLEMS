@@ -78,6 +78,21 @@ the configured power and provides:
   of the daily target on: then start at once, also without surplus.
 - **Latest start** (sensor, timestamp): when the daily target has to start
   at the latest; empty once it is met.
+- **Charge target** (sensor, °C; only with temperature sensors and a daily
+  target **Temperature**): the temperature the automation is to heat the
+  storage to now, unknown while the release is closed. From the surplus the
+  **Target temperature**. For the minimum (**Forced run** and the release
+  **Before the forced run**) the **Minimum temperature** plus a reserve: the
+  minimum has to hold **at the deadline**, not only at some point before it.
+  The reserve is the learned cooling from now to the deadline (1 K while it is
+  not learned), rounded up to 0.5 K, at most up to the target temperature.
+  Example: minimum 40 °C, deadline 15:30, the storage cools by 0.5 K per hour;
+  when the release opens at 12:45 the charge target is 41.5 °C, at 15:10 only
+  40.5 °C. Without the reserve the storage would stop at 40 °C, be below it at
+  the deadline, and SLEMS would have to force again for a few degrees, which a
+  heat pump often declines because of its switching hysteresis. Under
+  **Minimum again within** exactly the minimum temperature: that target ends
+  once it is reached.
 
 In the **Settings** tab under **Consumers** › name of the consumer, block
 **Release**:
@@ -145,7 +160,7 @@ performance. With the boiler's sensors as temperature sensors a daily target
 **Temperature** fits (e.g. minimum 42 °C, target 50 °C, deadline 16:00). The
 entities of the daily target, the release and the control carry "hot water"
 in their names (e.g. **Hot water release**, **Hot water forced run**,
-**Hot water latest start**,
+**Hot water latest start**, **Hot water charge target**,
 **Hot water control active**); the consumer card shows the control switch in its own section
 **Hot water control** instead of in the menu (⋮). A
 daily target **Energy** does not fit here, as the energy counter includes

@@ -140,9 +140,11 @@ whether this applies to yours.
 - Set the normal **set temperature** so low that the heat pump charges by
   itself only when SLEMS or Home Assistant fail: it is the fallback. A
   legionella programme of the heat pump is not affected.
-- Choose the **offset** so that set temperature + offset is about the
-  **Target temperature** of the daily target (e.g. 15 °C + 33 K = 48 °C). If
-  the heat pump measures at another spot than the sensor in SLEMS, allow some
+- The automation computes the **offset** from the sensor **Hot water charge
+  target**: charge target − set temperature. From the surplus the charge
+  target is the **Target temperature** (e.g. 48 °C − 15 °C = 33 K), for a
+  forced run the **Minimum temperature** plus a reserve (see below). If the
+  heat pump measures at another spot than the sensor in SLEMS, allow some
   margin.
 - Some heat pumps accept the offset only in a certain operating mode (e.g.
   SG Ready), which may be lost after a power cut. Then the automation had
@@ -151,11 +153,14 @@ whether this applies to yours.
 ## Step 4: the automation
 
 With the release on, the automation waits for a moment when the compressor
-is running anyway, and on a forced run it starts at once.
+is running anyway, and on a forced run it starts at once. If no good moment
+comes while the release is open, it starts anyway after 90 minutes, so the
+surplus is not lost.
 
 ```yaml
 alias: Charge hot water with the SLEMS release
 mode: single
+max_exceeded: silent
 triggers:
   # Heating demand met: the buffer is warmer than the flow should be, the
   # compressor would stop soon.
@@ -192,67 +197,145 @@ triggers:
     for:
       hours: 4
     id: standby_long
+  # Last chance from the surplus: the release has been open for 90 minutes,
+  # no good moment came.
+  - trigger: state
+    entity_id: binary_sensor.heat_pump_hot_water_release
+    to: "on"
+    for:
+      minutes: 90
+    id: release_long
   - trigger: state
     entity_id: binary_sensor.heat_pump_hot_water_forced_run
     to: "on"
     for:
       minutes: 1
     id: forced
+  # A restart stops a run; the offset would stay set.
+  - trigger: homeassistant
+    event: start
+    id: restart
 conditions:
-  - condition: state
-    entity_id: binary_sensor.heat_pump_hot_water_release
-    state: "on"
   - or:
       - condition: trigger
-        id: forced
+        id: restart
       - and:
-          - condition: trigger
-            id:
-              - heating_done
-              - heating_stable
-          - condition: state
-            entity_id: sensor.heat_pump_status
-            state: heating
-      - and:
-          - condition: trigger
-            id:
-              - release
-              - heating_long
-              - standby_long
-          # A release that is on only briefly does not count.
           - condition: state
             entity_id: binary_sensor.heat_pump_hot_water_release
             state: "on"
-            for:
-              minutes: 5
           - or:
-              # The compressor has been heating for long, the house is warm.
-              - condition: state
-                entity_id: sensor.heat_pump_status
-                state: heating
-                for:
-                  hours: 2
-              # No heating for hours (summer): a start is needed anyway.
-              - condition: state
-                entity_id: sensor.heat_pump_status
-                state: standby
-                for:
-                  hours: 4
+              - condition: trigger
+                id:
+                  - forced
+                  - release_long
+              - and:
+                  - condition: trigger
+                    id:
+                      - heating_done
+                      - heating_stable
+                  - condition: state
+                    entity_id: sensor.heat_pump_status
+                    state: heating
+              - and:
+                  - condition: trigger
+                    id:
+                      - release
+                      - heating_long
+                      - standby_long
+                  # A release that is on only briefly does not count.
+                  - condition: state
+                    entity_id: binary_sensor.heat_pump_hot_water_release
+                    state: "on"
+                    for:
+                      minutes: 5
+                  - or:
+                      # The compressor has been heating for long, the house is warm.
+                      - condition: state
+                        entity_id: sensor.heat_pump_status
+                        state: heating
+                        for:
+                          hours: 2
+                      # No heating for hours (summer): a start is needed anyway.
+                      - condition: state
+                        entity_id: sensor.heat_pump_status
+                        state: standby
+                        for:
+                          hours: 4
 actions:
-  - action: number.set_value
-    target:
-      entity_id: number.heat_pump_hot_water_offset
-    data:
-      value: 33
-  # If the charge does not start (e.g. the boiler is warm enough), reset at once.
-  - wait_template: "{{ is_state('sensor.heat_pump_status', 'hot_water') }}"
-    timeout: "00:15:00"
+  # After a restart wait until the integration of the heat pump has its values.
+  - if:
+      - condition: trigger
+        id: restart
+    then:
+      - delay:
+          minutes: 2
+  - variables:
+      offset_entity: number.heat_pump_hot_water_offset
+      # Set temperature of the heat pump without the offset (the fallback).
+      base_c: 15
+      # After a restart: go on with a forced run, otherwise clean up.
+      kind: >
+        {% if trigger.id != 'restart' %}{{ trigger.id }}
+        {% elif is_state('binary_sensor.heat_pump_hot_water_forced_run', 'on') %}forced
+        {% else %}cleanup{% endif %}
   - if:
       - condition: template
-        value_template: "{{ wait.completed }}"
+        value_template: "{{ kind == 'cleanup' }}"
     then:
-      # End of the charge: 10 minutes out of hot water mode (a short defrost
-      # in between does not count), at most 2 hours.
+      - condition: template
+        value_template: "{{ states(offset_entity) | float(0) > 0 }}"
+      # If the heat pump is charging, let the charge finish.
+      - if:
+          - condition: state
+            entity_id: sensor.heat_pump_status
+            state: hot_water
+        then:
+          - wait_for_trigger:
+              - trigger: template
+                value_template: "{{ not is_state('sensor.heat_pump_status', 'hot_water') }}"
+                for:
+                  minutes: 10
+            timeout: "02:00:00"
+      - action: number.set_value
+        target:
+          entity_id: "{{ offset_entity }}"
+        data:
+          value: 0
+      - stop: Offset reset after the restart
+  - variables:
+      # Charge target − set temperature, rounded up to the step of the offset,
+      # at most its maximum. Charge target unknown: 0, the automation ends.
+      offset: >
+        {% set step = state_attr(offset_entity, 'step') | float(1) %}
+        {% set charge_c = states('sensor.heat_pump_hot_water_charge_target') | float(0) %}
+        {% set o = ((charge_c - base_c) / step) | round(0, 'ceil') * step %}
+        {{ [o, state_attr(offset_entity, 'max') | float(o)] | min }}
+  - condition: template
+    value_template: "{{ offset > 0 }}"
+  - action: number.set_value
+    target:
+      entity_id: "{{ offset_entity }}"
+    data:
+      value: "{{ offset }}"
+  - if:
+      - condition: template
+        value_template: "{{ kind == 'forced' }}"
+    then:
+      # Keep the offset while SLEMS forces: the heat pump starts as soon as
+      # its switching hysteresis allows.
+      - wait_template: "{{ is_state('binary_sensor.heat_pump_hot_water_forced_run', 'off') }}"
+        timeout: "06:00:00"
+    else:
+      # If the charge does not start (e.g. the boiler is warm enough), reset at once.
+      - wait_template: "{{ is_state('sensor.heat_pump_status', 'hot_water') }}"
+        timeout: "00:15:00"
+  # While a charge runs: wait for its end, 10 minutes out of hot water mode
+  # (a short defrost in between does not count), at most 2 hours.
+  - if:
+      - condition: state
+        entity_id: sensor.heat_pump_status
+        state: hot_water
+    then:
       - wait_for_trigger:
           - trigger: template
             value_template: "{{ not is_state('sensor.heat_pump_status', 'hot_water') }}"
@@ -261,7 +344,7 @@ actions:
         timeout: "02:00:00"
   - action: number.set_value
     target:
-      entity_id: number.heat_pump_hot_water_offset
+      entity_id: "{{ offset_entity }}"
     data:
       value: 0
 ```
@@ -287,7 +370,30 @@ actions:
   e.g. the heat pump has been heating for 1:59 hours when the release opens.
   Without them the charge then waited for the end of the heating cycle or for
   the forced run.
-- **forced** (forced charge): at once, without further conditions.
+- **release_long** (release on for 90 minutes): none of the moments above
+  came, e.g. in the transition season without a heating cycle. So the
+  surplus is not lost, the charge starts now anyway. With a release duration
+  of 150 minutes an hour is left for the charge.
+- **forced** (forced charge): at once, without further conditions. The offset
+  stays set while SLEMS forces: if the boiler is less than its switching
+  hysteresis below the charge target, the heat pump starts only once it has
+  cooled further. It decides itself whether a start is worth a few degrees.
+- **restart** (Home Assistant starts): a restart stops a run, the offset
+  would stay set. If SLEMS is forcing, the automation goes on with the run;
+  otherwise it sets an offset left over to 0, with a charge running only
+  after its end. Triggers with a duration (`for`) count anew after the
+  restart.
+
+**The charge target**: from the surplus the automation charges up to the
+**Target temperature**, on a forced run and with the release **Before the
+forced run** up to the **Minimum temperature** plus a reserve. The minimum
+has to hold **at the deadline**, not only at some point before it; the
+reserve is the learned cooling until then. Example: minimum 40 °C, deadline
+15:30, the boiler cools by 0.5 K per hour. If the release before the forced
+run opens at 12:45, the charge target is 41.5 °C; so the boiler is still at
+40 °C at 15:30. Without the reserve it would stop at 40 °C, be below it at
+the deadline, and SLEMS would have to force again for one degree. See
+[Charge target](guide/consumers.md#release-for-your-own-automation).
 
 **Adapting it to your heat pump**
 
@@ -297,6 +403,10 @@ actions:
   intermediate states such as a lockout time after hot water or defrosting
   before they may heat again. A moment in which the compressor enforces a
   pause is not a good start.
+- **Set temperature** (`base_c`): the hot water set temperature of your heat
+  pump without the offset. If your integration shows it as an entity, the
+  automation can also read it there; some show set temperature + offset
+  there, then subtract the current offset.
 - **Buffer and flow set temperature**: the names of the sensors depend on the
   integration; some heat pumps also show directly whether the compressor is
   running.
@@ -306,12 +416,9 @@ actions:
   boiler then: leave out the `standby` condition and the trigger
   `standby_long`. If your heat pump heats less often than every 4 hours in
   the transition season, raise the duration.
-- **Restart during the charge**: if Home Assistant restarts while the
-  automation waits for the end of the charge, the offset stays until the
-  automation runs the next time. To avoid that, add a second small
-  automation: when Home Assistant starts, it sets the offset to 0 if the
-  heat pump is not in hot water operation. That way it does not interrupt a
-  running charge.
+- **release_long**: 90 minutes fit a release duration of 150 minutes and a
+  charge of about an hour. With another release duration: release duration
+  minus the duration of the charge.
 
 ## What SLEMS does
 
@@ -336,8 +443,12 @@ actions:
   (**Settings** → **Automations & scenes** → automation → **Traces**) shows
   which condition stopped it.
 - **The offset is set, but the heat pump does not charge**: is the boiler
-  already warmer than set temperature + offset? Does the offset need a
-  certain operating mode that was lost after a power cut?
+  already warmer than set temperature + offset, or less than its switching
+  hysteresis below it? Does the offset need a certain operating mode that was
+  lost after a power cut?
+- **The automation sets no offset**: is **Hot water charge target** unknown?
+  The charge target exists only with a daily target **Temperature** and while
+  the release is open.
 - **The charge is forced almost every day**: the release duration is too short for your
   conditions, or the earliest start is too late. A longer **Release duration** or
   **Surplus window** **By forecast** gives the automation more time.

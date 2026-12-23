@@ -247,6 +247,7 @@ from .consumer_targets import (
     START_MARGIN,
     NoPowerWatch,
     SurplusDemand,
+    charge_target_c,
     energy_to_soc_wh,
     energy_to_target,
     next_period_energy,
@@ -6493,6 +6494,28 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
     def consumer_full_power_w(self, consumer: ConsumerConfig) -> float:
         """Power of the consumer when it runs at full power (learned or configured)."""
         return self._full_power_w(self.effective_consumer(consumer))
+
+    def consumer_released(self, subentry_id: str) -> bool:
+        """A release consumer may run now (SLEMS would switch it on)."""
+        if self.settings.operating_mode is not OperatingMode.ACTIVE:
+            return False
+        command = self.controller.consumer_command(subentry_id)
+        return command is not None and command > 0
+
+    def consumer_charge_target_c(self, subentry_id: str, local_now: datetime) -> float | None:
+        """Temperature the user's automation heats a released consumer's storage
+        to (see consumer_targets.charge_target_c), None while not released."""
+        if not self.consumer_released(subentry_id):
+            return None
+        settings = self.consumer_targets[subentry_id]
+        target = self.target_states.get(subentry_id)
+        cooling = self.cooling_learners.get(subentry_id)
+        cooling_k = None
+        if cooling is not None and target is not None and target.end is not None:
+            # The drop does not depend on the temperature it starts from.
+            forecast = cooling.forecast_c(settings.min_temp_c, local_now, target.end)
+            cooling_k = None if forecast is None else settings.min_temp_c - forecast
+        return charge_target_c(settings, target, cooling_k)
 
     @staticmethod
     def _target_wh_per_k(settings: TargetSettings, thermal: ThermalLearner | None) -> float | None:

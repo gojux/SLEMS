@@ -48,6 +48,15 @@ before it as for a deadline, following the source. It ends once the minimum
 is reached; if it is not reached in time, it stays forced and is notified
 once. The daily target itself (met, missed, done) is not affected.
 
+*Charge target* of a released temperature target (``charge_target_c``): the
+temperature the user's automation heats the storage to. From the surplus the
+target temperature. For the minimum (forced, or released before the latest
+start) the minimum plus the cooling expected from now to the deadline: the
+minimum has to hold at the deadline, and a storage that stopped right at it
+would cool below it, while a heat pump usually declines a second start for a
+few kelvin. Under the safety net exactly the minimum, as the net ends once it
+is reached.
+
 The planning (day chart, SoC projection, night discharge) counts the forced
 run as an extra load from the latest start on (``forced_load``): the worst
 case, as if no surplus covered any of the rest; it shrinks as the surplus
@@ -72,6 +81,7 @@ the time is counted (``unplugged_s``) and named when the target is missed.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
@@ -680,6 +690,31 @@ def _heating_time(missing_k: float, wh_per_k: float | None, power_w: float) -> t
     if wh_per_k and power_w > 0:
         return timedelta(hours=missing_k * wh_per_k / power_w * TIME_FACTOR)
     return TEMPERATURE_FALLBACK
+
+
+# Reserve of the charge target over the minimum: rounded up to this step (a
+# new recorder row only when it crosses one), this much while the cooling of
+# the storage is not learned yet.
+CHARGE_RESERVE_STEP_K = 0.5
+CHARGE_RESERVE_FALLBACK_K = 1.0
+
+
+def charge_target_c(
+    settings: TargetSettings, target: TargetState | None, cooling_k: float | None
+) -> float | None:
+    """Temperature a released consumer is to be heated to now (see the module
+    docstring), None without a temperature target. ``cooling_k``: the drop
+    expected from now to the deadline, None while not learned."""
+    if settings.type is not TargetType.TEMPERATURE or target is None:
+        return None
+    if target.net_since is not None:
+        return settings.min_temp_c
+    if target.mode not in (TargetMode.FORCED, TargetMode.WINDOW):
+        return settings.target_temp_c
+    reserve = CHARGE_RESERVE_FALLBACK_K if cooling_k is None else max(0.0, cooling_k)
+    # Rounded first: a float just above a step must not add a whole step.
+    reserve = math.ceil(round(reserve / CHARGE_RESERVE_STEP_K, 6)) * CHARGE_RESERVE_STEP_K
+    return max(settings.min_temp_c, min(settings.min_temp_c + reserve, settings.target_temp_c))
 
 
 def _net_state(

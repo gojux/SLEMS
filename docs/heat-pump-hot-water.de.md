@@ -144,8 +144,10 @@ Anleitung deiner Wärmepumpe oder Integration nach, ob das bei dir zutrifft.
   selbst nur lädt, wenn SLEMS oder Home Assistant ausfallen: Sie ist die
   Rückfallebene. Ein Legionellenprogramm der Wärmepumpe bleibt davon
   unberührt.
-- Wähle den **Offset** so, dass Solltemperatur + Offset etwa die
-  **Zieltemperatur** des Tagesziels ergibt (z. B. 15 °C + 33 K = 48 °C). Misst
+- Den **Offset** rechnet die Automation aus dem Sensor
+  **Warmwasser-Ladeziel**: Ladeziel − Solltemperatur. Mit Überschuss ist das
+  Ladeziel die **Zieltemperatur** (z. B. 48 °C − 15 °C = 33 K), für einen
+  erzwungenen Lauf die **Mindesttemperatur** plus Reserve (siehe unten). Misst
   die Wärmepumpe an einer anderen Stelle als der Fühler in SLEMS, gleich das
   mit etwas Spielraum aus.
 - Manche Wärmepumpen nehmen den Offset nur in einer bestimmten Betriebsart an
@@ -156,10 +158,13 @@ Anleitung deiner Wärmepumpe oder Integration nach, ob das bei dir zutrifft.
 
 Die Automation wartet bei offener Freigabe auf einen Moment, in dem der
 Kompressor ohnehin läuft, und startet bei einem erzwungenen Lauf sofort.
+Kommt bei offener Freigabe kein guter Moment, startet sie nach 90 Minuten
+trotzdem, damit der Überschuss nicht verloren geht.
 
 ```yaml
 alias: Warmwasser mit der SLEMS-Freigabe laden
 mode: single
+max_exceeded: silent
 triggers:
   # Heizbedarf gedeckt: Der Puffer ist wärmer als der Vorlauf soll, der
   # Kompressor würde gleich abschalten.
@@ -196,67 +201,146 @@ triggers:
     for:
       hours: 4
     id: standby_long
+  # Letzte Chance im Überschuss: Die Freigabe ist seit 90 Minuten offen, ein
+  # guter Moment kam nicht.
+  - trigger: state
+    entity_id: binary_sensor.waermepumpe_warmwasser_freigabe
+    to: "on"
+    for:
+      minutes: 90
+    id: release_long
   - trigger: state
     entity_id: binary_sensor.waermepumpe_erzwungene_warmwasserladung
     to: "on"
     for:
       minutes: 1
     id: forced
+  # Ein Neustart bricht einen Lauf ab; der Offset bliebe stehen.
+  - trigger: homeassistant
+    event: start
+    id: restart
 conditions:
-  - condition: state
-    entity_id: binary_sensor.waermepumpe_warmwasser_freigabe
-    state: "on"
   - or:
       - condition: trigger
-        id: forced
+        id: restart
       - and:
-          - condition: trigger
-            id:
-              - heating_done
-              - heating_stable
-          - condition: state
-            entity_id: sensor.waermepumpe_status
-            state: heating
-      - and:
-          - condition: trigger
-            id:
-              - release
-              - heating_long
-              - standby_long
-          # Eine Freigabe, die nur kurz an ist, zählt nicht.
           - condition: state
             entity_id: binary_sensor.waermepumpe_warmwasser_freigabe
             state: "on"
-            for:
-              minutes: 5
           - or:
-              # Der Kompressor heizt schon lange, das Haus ist warm.
-              - condition: state
-                entity_id: sensor.waermepumpe_status
-                state: heating
-                for:
-                  hours: 2
-              # Seit Stunden kein Heizen (Sommer): Ein Start ist ohnehin nötig.
-              - condition: state
-                entity_id: sensor.waermepumpe_status
-                state: standby
-                for:
-                  hours: 4
+              - condition: trigger
+                id:
+                  - forced
+                  - release_long
+              - and:
+                  - condition: trigger
+                    id:
+                      - heating_done
+                      - heating_stable
+                  - condition: state
+                    entity_id: sensor.waermepumpe_status
+                    state: heating
+              - and:
+                  - condition: trigger
+                    id:
+                      - release
+                      - heating_long
+                      - standby_long
+                  # Eine Freigabe, die nur kurz an ist, zählt nicht.
+                  - condition: state
+                    entity_id: binary_sensor.waermepumpe_warmwasser_freigabe
+                    state: "on"
+                    for:
+                      minutes: 5
+                  - or:
+                      # Der Kompressor heizt schon lange, das Haus ist warm.
+                      - condition: state
+                        entity_id: sensor.waermepumpe_status
+                        state: heating
+                        for:
+                          hours: 2
+                      # Seit Stunden kein Heizen (Sommer): Ein Start ist ohnehin nötig.
+                      - condition: state
+                        entity_id: sensor.waermepumpe_status
+                        state: standby
+                        for:
+                          hours: 4
 actions:
-  - action: number.set_value
-    target:
-      entity_id: number.waermepumpe_warmwasser_offset
-    data:
-      value: 33
-  # Startet die Ladung nicht (z. B. Boiler schon warm genug), gleich zurück.
-  - wait_template: "{{ is_state('sensor.waermepumpe_status', 'hot_water') }}"
-    timeout: "00:15:00"
+  # Nach einem Neustart warten, bis die Integration der Wärmepumpe ihre Werte hat.
+  - if:
+      - condition: trigger
+        id: restart
+    then:
+      - delay:
+          minutes: 2
+  - variables:
+      offset_entity: number.waermepumpe_warmwasser_offset
+      # Solltemperatur der Wärmepumpe ohne Offset (die Rückfallebene).
+      base_c: 15
+      # Nach einem Neustart: einen erzwungenen Lauf weiterführen, sonst aufräumen.
+      kind: >
+        {% if trigger.id != 'restart' %}{{ trigger.id }}
+        {% elif is_state('binary_sensor.waermepumpe_erzwungene_warmwasserladung', 'on') %}forced
+        {% else %}cleanup{% endif %}
   - if:
       - condition: template
-        value_template: "{{ wait.completed }}"
+        value_template: "{{ kind == 'cleanup' }}"
     then:
-      # Ende der Ladung: 10 Minuten nicht mehr im Warmwasserbetrieb (ein
-      # kurzes Abtauen dazwischen zählt nicht), höchstens 2 Stunden.
+      - condition: template
+        value_template: "{{ states(offset_entity) | float(0) > 0 }}"
+      # Lädt die Wärmepumpe gerade, die Ladung fertig laufen lassen.
+      - if:
+          - condition: state
+            entity_id: sensor.waermepumpe_status
+            state: hot_water
+        then:
+          - wait_for_trigger:
+              - trigger: template
+                value_template: "{{ not is_state('sensor.waermepumpe_status', 'hot_water') }}"
+                for:
+                  minutes: 10
+            timeout: "02:00:00"
+      - action: number.set_value
+        target:
+          entity_id: "{{ offset_entity }}"
+        data:
+          value: 0
+      - stop: Offset nach dem Neustart zurückgesetzt
+  - variables:
+      # Ladeziel − Solltemperatur, auf die Schrittweite des Offsets aufgerundet,
+      # höchstens sein Maximum. Unbekanntes Ladeziel: 0, die Automation endet.
+      offset: >
+        {% set step = state_attr(offset_entity, 'step') | float(1) %}
+        {% set charge_c = states('sensor.waermepumpe_warmwasser_ladeziel') | float(0) %}
+        {% set o = ((charge_c - base_c) / step) | round(0, 'ceil') * step %}
+        {{ [o, state_attr(offset_entity, 'max') | float(o)] | min }}
+  - condition: template
+    value_template: "{{ offset > 0 }}"
+  - action: number.set_value
+    target:
+      entity_id: "{{ offset_entity }}"
+    data:
+      value: "{{ offset }}"
+  - if:
+      - condition: template
+        value_template: "{{ kind == 'forced' }}"
+    then:
+      # Offset halten, solange SLEMS erzwingt: Die Wärmepumpe startet, sobald
+      # ihre Schaltdifferenz es zulässt.
+      - wait_template: "{{ is_state('binary_sensor.waermepumpe_erzwungene_warmwasserladung', 'off') }}"
+        timeout: "06:00:00"
+    else:
+      # Startet die Ladung nicht (z. B. Boiler schon warm genug), gleich zurück.
+      - wait_template: "{{ is_state('sensor.waermepumpe_status', 'hot_water') }}"
+        timeout: "00:15:00"
+  # Läuft eine Ladung: ihr Ende abwarten, 10 Minuten nicht mehr im
+  # Warmwasserbetrieb (ein kurzes Abtauen dazwischen zählt nicht), höchstens
+  # 2 Stunden.
+  - if:
+      - condition: state
+        entity_id: sensor.waermepumpe_status
+        state: hot_water
+    then:
       - wait_for_trigger:
           - trigger: template
             value_template: "{{ not is_state('sensor.waermepumpe_status', 'hot_water') }}"
@@ -265,7 +349,7 @@ actions:
         timeout: "02:00:00"
   - action: number.set_value
     target:
-      entity_id: number.waermepumpe_warmwasser_offset
+      entity_id: "{{ offset_entity }}"
     data:
       value: 0
 ```
@@ -290,7 +374,31 @@ actions:
   Freigabe erreicht wird, z. B. heizt die Wärmepumpe beim Öffnen der Freigabe
   seit 1:59 Stunden. Ohne sie wartete die Ladung dann bis zum Ende des
   Heiztakts oder bis zum erzwungenen Lauf.
-- **forced** (erzwungene Ladung): sofort, ohne weitere Bedingung.
+- **release_long** (Freigabe seit 90 Minuten an): Keiner der Momente oben kam,
+  z. B. in der Übergangszeit ohne Heiztakt. Damit der Überschuss nicht
+  verloren geht, startet die Ladung jetzt trotzdem. Mit einer Freigabedauer
+  von 150 Minuten bleibt dann noch eine Stunde für die Ladung.
+- **forced** (erzwungene Ladung): sofort, ohne weitere Bedingung. Der Offset
+  bleibt gesetzt, solange SLEMS erzwingt: Liegt der Boiler noch weniger als
+  ihre Schaltdifferenz unter dem Ladeziel, startet die Wärmepumpe erst, wenn
+  er weiter abgekühlt ist. Sie entscheidet selbst, ob sich ein Start für ein
+  paar Grad lohnt.
+- **restart** (Home Assistant startet): Ein Neustart bricht einen Lauf ab, der
+  Offset bliebe stehen. Erzwingt SLEMS gerade, führt die Automation den Lauf
+  weiter; sonst setzt sie einen stehengebliebenen Offset auf 0, bei einer
+  laufenden Ladung erst nach ihrem Ende. Trigger mit einer Dauer (`for`)
+  zählen nach dem Neustart neu.
+
+**Das Ladeziel**: Mit Überschuss lädt die Automation bis zur
+**Zieltemperatur**, bei einem erzwungenen Lauf und bei der Freigabe **Vor dem
+erzwungenen Start** bis zur **Mindesttemperatur** plus Reserve. Das Minimum
+muss **zur Frist** noch erreicht sein, nicht nur irgendwann davor; die
+Reserve ist das gelernte Abkühlen bis dahin. Beispiel: Minimum 40 °C, Frist
+15:30, der Boiler kühlt 0,5 K je Stunde ab. Öffnet die Freigabe vor dem
+erzwungenen Start um 12:45, ist das Ladeziel 41,5 °C; so liegt der Boiler um
+15:30 noch bei 40 °C. Ohne Reserve hörte er bei 40 °C auf, läge zur Frist
+darunter, und SLEMS müsste für ein Grad noch einmal erzwingen. Siehe
+[Ladeziel](guide/consumers.de.md#freigabe-für-eine-eigene-automation).
 
 **An deine Wärmepumpe anpassen**
 
@@ -300,6 +408,10 @@ actions:
   Viele Wärmepumpen haben Zwischenzustände wie eine Sperrzeit nach dem
   Warmwasser oder dem Abtauen, bevor sie wieder heizen dürfen. Ein Moment, in
   dem der Kompressor gerade eine Pause erzwingt, ist kein guter Start.
+- **Solltemperatur** (`base_c`): die Warmwasser-Solltemperatur deiner
+  Wärmepumpe ohne Offset. Zeigt deine Integration sie als Entität, kann die
+  Automation sie auch dort lesen; manche zeigen dabei Soll + Offset, dann den
+  aktuellen Offset abziehen.
 - **Puffer und Vorlauf-Soll**: Die Namen der Sensoren hängen von der
   Integration ab; manche Wärmepumpen zeigen auch direkt, ob der Kompressor
   läuft.
@@ -309,12 +421,9 @@ actions:
   übernimmt: die Bedingung `standby` und den Trigger `standby_long`
   weglassen. Heizt deine Wärmepumpe in der Übergangszeit seltener als alle
   4 Stunden, die Dauer verlängern.
-- **Neustart während der Ladung**: Startet Home Assistant neu, während die
-  Automation auf das Ende der Ladung wartet, bleibt der Offset stehen, bis
-  sie das nächste Mal durchläuft. Wer das vermeiden will, legt eine zweite
-  kleine Automation an: Beim Start von Home Assistant setzt sie den Offset
-  auf 0, wenn die Wärmepumpe nicht im Warmwasserbetrieb ist. Eine laufende
-  Ladung bricht sie so nicht ab.
+- **release_long**: 90 Minuten passen zu einer Freigabedauer von 150 Minuten
+  und einer Ladung von etwa einer Stunde. Mit einer anderen Freigabedauer:
+  Freigabedauer minus Ladedauer.
 
 ## Was SLEMS dabei tut
 
@@ -339,8 +448,12 @@ actions:
   Automation (**Einstellungen** → **Automationen & Szenen** → Automation →
   **Traces**) zeigt, an welcher Bedingung sie gescheitert ist.
 - **Der Offset ist gesetzt, die Wärmepumpe lädt nicht**: Ist der Boiler schon
-  wärmer als Solltemperatur + Offset? Braucht der Offset eine bestimmte
-  Betriebsart, die nach einem Stromausfall verloren ging?
+  wärmer als Solltemperatur + Offset, oder weniger als ihre Schaltdifferenz
+  darunter? Braucht der Offset eine bestimmte Betriebsart, die nach einem
+  Stromausfall verloren ging?
+- **Die Automation setzt keinen Offset**: Ist **Warmwasser-Ladeziel**
+  unbekannt? Das Ladeziel gibt es nur mit einem Tagesziel **Temperatur** und
+  bei offener Freigabe.
 - **Die Ladung wird fast jeden Tag erzwungen**: Die Freigabedauer ist zu kurz für
   deine Bedingungen, oder der früheste Beginn liegt zu spät. Eine längere
   **Freigabedauer** oder **Überschuss-Fenster** **Nach Prognose** gibt der Automation

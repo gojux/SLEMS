@@ -979,6 +979,11 @@ async def async_setup_entry(
                         if consumer.control_mode is ControlMode.RELEASE
                         else []
                     ),
+                    *(
+                        [ChargeTargetSensor(coordinator, consumer)]
+                        if consumer.control_mode is ControlMode.RELEASE and consumer.temperature_entity_ids
+                        else []
+                    ),
                 ],
                 config_subentry_id=consumer.subentry_id,
             )
@@ -1733,6 +1738,25 @@ class LatestStartSensor(SlemsConsumerEntity, SensorEntity):
     def native_value(self) -> datetime | None:
         target = self.coordinator.target_states.get(self.consumer.subentry_id)
         return whole_minute(target.latest_start) if target is not None else None
+
+
+class ChargeTargetSensor(SlemsConsumerEntity, SensorEntity):
+    """Temperature the user's automation heats the storage to while released;
+    unknown while not released or without a temperature target."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator: SlemsCoordinator, consumer) -> None:
+        super().__init__(coordinator, consumer, "charge_target")
+
+    @property
+    def native_value(self) -> float | None:
+        return rounded_state(
+            self.coordinator.consumer_charge_target_c(self.consumer.subentry_id, dt_util.now()),
+            self.suggested_display_precision,
+        )
 
 
 class LastFullChargeSensor(SlemsBatteryEntity, SensorEntity):

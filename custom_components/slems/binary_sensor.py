@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import ControlMode, OperatingMode
+from .const import ControlMode
 from .consumer_targets import TargetMode
 from .consumers import ConsumerConfig
 from .coordinator import BatteryRuntime, SlemsConfigEntry, SlemsCoordinator
@@ -66,11 +66,7 @@ class ReleaseSensor(SlemsConsumerEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        coordinator = self.coordinator
-        if coordinator.settings.operating_mode is not OperatingMode.ACTIVE:
-            return False
-        command = coordinator.controller.consumer_command(self.consumer.subentry_id)
-        return command is not None and command > 0
+        return self.coordinator.consumer_released(self.consumer.subentry_id)
 
 
 class ForcedSensor(ReleaseSensor):

@@ -1523,6 +1523,12 @@
       "hot_water_latest_start": {
         "name": "Spätester Warmwasser-Start"
       },
+      "charge_target": {
+        "name": "Ladeziel"
+      },
+      "hot_water_charge_target": {
+        "name": "Warmwasser-Ladeziel"
+      },
       "phase": {
         "name": "Phase",
         "state": {
