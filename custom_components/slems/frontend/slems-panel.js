@@ -6163,6 +6163,7 @@ class SlemsPanel extends HTMLElement {
     const one = new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const two = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const sign = (value) => (value > 0 ? "+" : value < 0 ? "−" : "±");
+    const clock = (iso) => new Date(iso).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" });
     return {
       money: (value) => money.format(value),
       signed: (value) => sign(Math.round(value * 100)) + money.format(Math.abs(value)),
@@ -6172,7 +6173,14 @@ class SlemsPanel extends HTMLElement {
       kw: (value) => two.format(value),
       percent: (value) => `${sign(value)}${Math.abs(value)} %`,
       day: (iso, options) => new Date(`${iso}T12:00:00`).toLocaleDateString(language, options),
-      clock: (iso) => new Date(iso).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }),
+      clock,
+      // Time of day, with the date in front when it is not on ``day``.
+      moment: (iso, day) => {
+        const date = new Date(iso);
+        const local = `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, "0")}-${`${date.getDate()}`.padStart(2, "0")}`;
+        if (local === day) return clock(iso);
+        return `${date.toLocaleDateString(language, { day: "2-digit", month: "2-digit" })} ${clock(iso)}`;
+      },
     };
   }
 
@@ -6521,8 +6529,8 @@ class SlemsPanel extends HTMLElement {
         [
           ...price.runs.map((run) =>
             fill(h.detailRun, {
-              start: f.clock(run.start),
-              end: f.clock(run.end),
+              start: f.moment(run.start, row.day),
+              end: f.moment(run.end, row.day),
               acts: run.acts.map((act) => h.acts[act] || act).join(", ") || "–",
               saving: f.signed(run.saving_eur),
             })
