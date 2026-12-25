@@ -10,7 +10,7 @@ addresses and the serial numbers of the device information are redacted.
 from __future__ import annotations
 
 from dataclasses import asdict, is_dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time as clock_time
 from enum import Enum
 import math
 import time
@@ -43,7 +43,7 @@ def _plain(value: Any) -> Any:
         return _plain(asdict(value))
     if isinstance(value, Enum):
         return value.value
-    if isinstance(value, datetime | date):
+    if isinstance(value, datetime | date | clock_time):
         return value.isoformat()
     if isinstance(value, dict):
         return {
@@ -358,6 +358,22 @@ def _system(coordinator: SlemsCoordinator) -> dict:
         # Hourly forecasts and production (see pv_forecast_log), about 3 kB per day.
         "pv_forecast_log": coordinator.pv_forecast_log.as_dict(),
         "consumers": [_plain(consumer) for consumer in coordinator.consumers],
+        # Daily targets right now: settings, mode and what the plan counts with.
+        "consumer_targets": {
+            consumer.subentry_id: {
+                "settings": _plain(coordinator.consumer_targets[consumer.subentry_id]),
+                "state": _plain(coordinator.target_states.get(consumer.subentry_id)),
+                "released": coordinator.consumer_released(consumer.subentry_id),
+                "energy_wh": coordinator.target_energy_wh.get(consumer.subentry_id),
+                "forecast_c": coordinator.target_forecast_c.get(consumer.subentry_id),
+                "surplus_window": _plain(coordinator.surplus_windows.get(consumer.subentry_id)),
+                "start_below_c": coordinator.target_start_below_c.get(consumer.subentry_id),
+                "release_lowest_c": coordinator._release_lowest_c.get(consumer.subentry_id),
+                "charge_target_c": coordinator.consumer_charge_target_c(consumer.subentry_id, dt_util.now()),
+            }
+            for consumer in coordinator.consumers
+            if consumer.subentry_id in coordinator.consumer_targets
+        },
         "consumer_learning": {
             consumer.subentry_id: {
                 "in_use": consumer.subentry_id in coordinator.consumer_learning,
