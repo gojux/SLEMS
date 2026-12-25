@@ -55,6 +55,7 @@ from .const import (
     CONF_START_ENTITY,
     CONF_START_OFF,
     CONF_START_ON,
+    CONF_SWITCH_DIFF_K,
     CONF_TEMPERATURE_2_ENTITY,
     CONF_TEMPERATURE_ENTITY,
     CONF_THERMOSTAT_CYCLES,
@@ -123,6 +124,9 @@ class ConsumerConfig:
     # Heat pump with a hot water release: operating mode and its hot water states.
     mode_entity_id: str | None = None
     hot_water_states: tuple[str, ...] = ()
+    # Release with temperature sensors: switching differential (K) of its own
+    # control (see consumer_targets), 0: none.
+    switch_diff_k: float = 0.0
     # Wallbox: the car's state of charge (%) and battery capacity, and whether
     # one is plugged in (a binary sensor, or the states of a sensor / select
     # that mean plugged in).
@@ -193,6 +197,12 @@ class ConsumerConfig:
                 data.get(CONF_MODE_ENTITY) if data[CONF_CONTROL_MODE] == ControlMode.RELEASE else None
             ),
             hot_water_states=tuple(data.get(CONF_HOT_WATER_STATES) or ()),
+            switch_diff_k=(
+                float(data.get(CONF_SWITCH_DIFF_K) or 0.0)
+                if data[CONF_CONTROL_MODE] == ControlMode.RELEASE
+                and (data.get(CONF_TEMPERATURE_ENTITY) or data.get(CONF_TEMPERATURE_2_ENTITY))
+                else 0.0
+            ),
             vehicle_soc_entity_id=data.get(CONF_VEHICLE_SOC_ENTITY),
             vehicle_capacity_kwh=data.get(CONF_VEHICLE_CAPACITY_KWH),
             plugged_entity_id=data.get(CONF_PLUGGED_ENTITY),

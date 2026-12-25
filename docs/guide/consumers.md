@@ -90,9 +90,40 @@ the configured power and provides:
   when the release opens at 12:45 the charge target is 41.5 °C, at 15:10 only
   40.5 °C. Without the reserve the storage would stop at 40 °C, be below it at
   the deadline, and SLEMS would have to force again for a few degrees, which a
-  heat pump often declines because of its switching hysteresis. Under
+  heat pump often declines because of its switching differential. Under
   **Minimum again within** exactly the minimum temperature: that target ends
   once it is reached.
+
+**Switching differential** (in the consumer's configuration, with a
+temperature sensor; empty or 0: none): many devices start a charge only once
+the storage is some way below the set temperature, a heat pump e.g. 6 K: set
+to 48 °C it starts only below 42 °C. A release above that does nothing. With
+the switching differential SLEMS knows this:
+
+- **From the surplus** SLEMS releases only once the storage is the switching
+  differential below the charge target, and plans neither a run nor a surplus
+  window before that. So the automation gets the release when a charge can
+  follow. An open release stays open. The card shows **starts only below
+  42 °C**.
+- **Compensate switching differential** (switch in the **Settings** tab with
+  the daily target, off by default): **On** raises the **Charge target** for
+  a forced run, the release before it and under **Minimum again within** to
+  at least the lowest temperature since the release opened plus the switching
+  differential, at most the target temperature. The charge starts and the
+  minimum holds; in return such a run always heats by at least the switching
+  differential, also from the batteries or the grid. Example: minimum 40 °C,
+  storage 39 °C, switching differential 6 K: charge target 45 °C instead of
+  41.5 °C. **Off** the charge target stays at the minimum plus the reserve,
+  and the device decides itself: it starts only once the storage is the
+  switching differential below that, so the storage may fall that far below
+  the minimum (35.5 °C in the example). The release stays open and forced
+  meanwhile, the card shows **forced, starts only below 35.5 °C**; SLEMS plans
+  no forced run until then and sends no notification about the missed target.
+
+Measure the switching differential with the temperature sensor SLEMS uses:
+the largest distance to the set temperature at which the device has not
+started yet, rounded up. In doubt enter a little more: too small, SLEMS
+releases without a charge starting; too large, it only waits a little longer.
 
 In the **Settings** tab under **Consumers** › name of the consumer, block
 **Release**:

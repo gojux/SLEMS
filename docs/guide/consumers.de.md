@@ -99,6 +99,37 @@ Ein/Aus-Verbraucher mit der eingestellten Leistung und stellt bereit:
   Unter **Minimum spätestens wieder nach** genau die Mindesttemperatur: Dieses
   Ziel endet, sobald sie erreicht ist.
 
+**Schaltdifferenz** (in der Konfiguration des Verbrauchers, mit
+Temperaturfühler; leer oder 0: keine): Viele Geräte starten eine Ladung erst,
+wenn der Speicher ein Stück unter der Solltemperatur liegt, eine Wärmepumpe
+z. B. 6 K: Mit Soll 48 °C startet sie erst unter 42 °C. Eine Freigabe darüber
+bewirkt nichts. Mit der Schaltdifferenz weiß SLEMS das:
+
+- **Aus dem Überschuss** gibt SLEMS erst frei, wenn der Speicher um die
+  Schaltdifferenz unter dem Ladeziel liegt, und plant davor weder einen Lauf
+  noch ein Überschuss-Fenster ein. Die Automation bekommt die Freigabe also
+  dann, wenn eine Ladung folgen kann. Eine offene Freigabe bleibt offen. Die
+  Karte zeigt **Start erst unter 42 °C**.
+- **Schaltdifferenz ausgleichen** (Schalter im Reiter **Einstellungen** beim
+  Tagesziel, Vorgabe aus): **An** hebt das **Ladeziel** bei einem erzwungenen
+  Lauf, der Freigabe davor und unter **Minimum spätestens wieder nach** auf
+  mindestens die tiefste Temperatur seit dem Öffnen der Freigabe plus die
+  Schaltdifferenz, höchstens auf die Zieltemperatur. Die Ladung startet, das
+  Minimum wird eingehalten; dafür lädt so ein Lauf immer mindestens um die
+  Schaltdifferenz, auch aus Batterien oder Netz. Beispiel: Minimum 40 °C,
+  Speicher 39 °C, Schaltdifferenz 6 K: Ladeziel 45 °C statt 41,5 °C. **Aus**
+  bleibt das Ladeziel beim Minimum plus Reserve, und das Gerät entscheidet
+  selbst: Es startet erst, wenn der Speicher um die Schaltdifferenz darunter
+  liegt, der Speicher kann also so weit unter das Minimum fallen (im
+  Beispiel bis 35,5 °C). Die Freigabe bleibt dabei offen und erzwungen, die
+  Karte zeigt **erzwungen, Start erst unter 35,5 °C**; SLEMS plant bis dahin
+  keinen erzwungenen Lauf ein und meldet das verfehlte Ziel nicht.
+
+Miss die Schaltdifferenz mit dem Temperaturfühler, den SLEMS verwendet: der
+größte Abstand zur Solltemperatur, bei dem das Gerät noch nicht gestartet
+ist, aufgerundet. Im Zweifel etwas mehr eintragen: Zu klein gibt SLEMS frei,
+ohne dass eine Ladung startet; zu groß wartet es nur etwas länger.
+
 Im Reiter **Einstellungen** unter **Verbraucher** › Name des Verbrauchers, Block
 **Freigabe**:
 - **Freigabedauer** (Minuten, 0 = aus): Einmal geöffnet, bleibt die Freigabe

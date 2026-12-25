@@ -526,6 +526,9 @@ const STRINGS = {
     targetEnergyTomorrow: "tomorrow about {energy}",
     targetEnergyTomorrowEstimated: "tomorrow about {energy} (estimated from the last days)",
     targetForced: "running forced",
+    targetForcedAwaits: "forced, starts only below {temperature}",
+    targetStartBelow: "starts only below {temperature}",
+    compensateSwitchDiff: "Compensate switching differential",
     targetBoost: "before the batteries",
     targetMinShort: "min.",
     targetGoalTemp: "target",
@@ -903,6 +906,8 @@ const STRINGS = {
         "From the PV and consumption forecasts SLEMS finds the window in which a start at any time needs as little energy as possible from the batteries or the grid. It lies between the earliest start and the forced run and sets the start: a hot water charge or a minimum runtime can go beyond it.\n**By surplus**: SLEMS releases as soon as there is enough surplus. The release then stays open for the **Release duration**, afterwards while the surplus lasts. No window is planned.\n**By forecast**: The window appears on the card and in the day chart, and SLEMS also releases for the whole window, also while the surplus dips. A part may then come from the batteries or the grid. With the source **Surplus only** the window is only shown.",
       window_before_forced:
         "The release also opens by the **Release duration** before the latest start, also without surplus, but not forced. It is forced only from the latest start, if your automation has not started the consumer by then. Only with a source beyond the surplus; such a run uses the batteries or the grid like the forced one, just earlier.",
+      compensate_switch_diff:
+        "For a consumer with a **Switching differential** (in its configuration): its own control starts a charge only that far below the set temperature.\n**On**: For a forced run, the release before it and **Minimum again within**, the **Charge target** is at least the temperature of the storage plus the switching differential, at most the target temperature. The charge starts and the minimum holds; in return such a run always heats by at least the switching differential, also from the batteries or the grid.\n**Off**: The charge target stays at the minimum (plus the reserve until the deadline). The device decides itself: it starts only once the storage is the switching differential below that, so the storage may fall that far below the minimum. SLEMS plans no forced run until then and sends no notification about the missed target.\nFrom the surplus nothing changes: the charge target is the target temperature, and SLEMS releases once a charge would start.",
       target_earliest_enabled:
         "Not switched on before the earliest start, also with surplus (e.g. a dehumidifier only from 10:00). Counted until the deadline; the latest start is never before it.",
       target_min_again:
@@ -1569,6 +1574,9 @@ const STRINGS = {
     targetEnergyTomorrow: "morgen ca. {energy}",
     targetEnergyTomorrowEstimated: "morgen ca. {energy} (geschätzt aus den letzten Tagen)",
     targetForced: "läuft erzwungen",
+    targetForcedAwaits: "erzwungen, Start erst unter {temperature}",
+    targetStartBelow: "Start erst unter {temperature}",
+    compensateSwitchDiff: "Schaltdifferenz ausgleichen",
     targetBoost: "vor der Batterie",
     targetMinShort: "min.",
     targetGoalTemp: "Ziel",
@@ -1946,6 +1954,8 @@ const STRINGS = {
         "SLEMS sucht mit PV- und Verbrauchsprognose das Fenster, in dem für einen Start zu jeder Zeit möglichst wenig Energie aus Batterien oder Netz nötig ist. Es liegt zwischen dem frühesten Beginn und dem erzwungenen Lauf und bestimmt den Start: Eine Warmwasserladung oder eine Mindestlaufzeit kann darüber hinausgehen.\n**Nach Überschuss**: SLEMS gibt frei, sobald genug Überschuss da ist. Danach bleibt die Freigabe für die **Freigabedauer** offen, anschließend solange der Überschuss reicht. Es wird kein Fenster geplant.\n**Nach Prognose**: Das Fenster steht auf der Karte und im Tagesdiagramm, und SLEMS gibt zusätzlich während des ganzen Fensters frei, auch wenn der Überschuss kurz fehlt. Dann kann ein Teil aus Batterien oder Netz kommen. Mit der Quelle **Nur Überschuss** wird das Fenster nur angezeigt.",
       window_before_forced:
         "Die Freigabe öffnet zusätzlich um die **Freigabedauer** vor dem spätesten Start, auch ohne Überschuss, aber nicht erzwungen. Erzwungen wird erst ab dem spätesten Start, wenn deine Automation den Verbraucher bis dahin nicht gestartet hat. Nur mit einer Quelle über den Überschuss hinaus; so ein Lauf nutzt Batterien oder Netz wie der erzwungene, nur früher.",
+      compensate_switch_diff:
+        "Für einen Verbraucher mit einer **Schaltdifferenz** (in seiner Konfiguration): Seine eigene Regelung startet eine Ladung erst so weit unter der Solltemperatur.\n**An**: Bei einem erzwungenen Lauf, der Freigabe davor und **Minimum spätestens wieder nach** ist das **Ladeziel** mindestens die Temperatur des Speichers plus die Schaltdifferenz, höchstens die Zieltemperatur. Die Ladung startet und das Minimum wird eingehalten; dafür lädt so ein Lauf immer mindestens um die Schaltdifferenz, auch aus Batterien oder Netz.\n**Aus**: Das Ladeziel bleibt beim Minimum (plus der Reserve bis zur Frist). Das Gerät entscheidet selbst: Es startet erst, wenn der Speicher um die Schaltdifferenz darunter liegt, der Speicher kann also so weit unter das Minimum fallen. SLEMS plant bis dahin keinen erzwungenen Lauf ein und meldet das verfehlte Ziel nicht.\nAus dem Überschuss ändert sich nichts: Das Ladeziel ist die Zieltemperatur, und SLEMS gibt frei, sobald eine Ladung starten würde.",
       target_earliest_enabled:
         "Vor dem frühesten Beginn wird der Verbraucher nicht eingeschaltet, auch nicht mit Überschuss (z. B. ein Luftentfeuchter erst ab 10:00). Gezählt bis zur Frist; die späteste Startzeit liegt nie davor.",
       target_min_again:
@@ -7398,6 +7408,9 @@ class SlemsPanel extends HTMLElement {
         [s("target_max_temperature"), t.targetMax],
         [s("target_min_again"), t.targetMinAgain]
       );
+      // Only for a release consumer with a switching differential.
+      const compensate = s("compensate_switch_diff");
+      if (compensate) controls.push([compensate, t.compensateSwitchDiff]);
     }
     if (type !== "none") {
       const earliest = s("target_earliest_enabled");
@@ -7519,14 +7532,22 @@ class SlemsPanel extends HTMLElement {
     const mode = attrs.target_mode;
     if (mode === "done") return [t.targetDone];
     if (mode === "waiting") return [t.targetWaiting.replace("{time}", this._time(attrs.target_earliest))];
+    // Its own control starts a charge only below this temperature (switching differential).
+    const below = attrs.target_start_below_c;
+    const awaits = below !== null && below !== undefined;
+    const temperature = awaits
+      ? `${new Intl.NumberFormat(this._hass?.locale?.language || "en", { maximumFractionDigits: 1 }).format(below)} °C`
+      : "";
     if (mode === "forced") {
+      if (awaits) return [t.targetForcedAwaits.replace("{temperature}", temperature)];
       if (attrs.target_price_window) return [t.targetForcedPrice];
       return [attrs.target_limited ? t.targetForcedLimit : t.targetForced];
     }
-    if (mode === "window") return [t.targetWindow];
+    const start = awaits ? [t.targetStartBelow.replace("{temperature}", temperature)] : [];
+    if (mode === "window") return [t.targetWindow, ...start];
     if (mode === "planned") return [t.targetPlanned];
     if (mode === "boost") return [t.targetBoost];
-    return [];
+    return start;
   }
 
   /** "Freigabe 12:20–14:20 · erzwungen ab 14:20 · dauert ca. 1 h 5 min": when SLEMS plans the rest. */

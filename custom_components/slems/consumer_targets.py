@@ -57,6 +57,17 @@ would cool below it, while a heat pump usually declines a second start for a
 few kelvin. Under the safety net exactly the minimum, as the net ends once it
 is reached.
 
+*Switching differential* of a release consumer (``switch_diff_k``, its own
+control starts a charge only that far below its set temperature; 0: none):
+SLEMS releases from the surplus only once the storage is that far below the
+charge target, as a release above it starts nothing (``charge_starts``,
+``TargetState.awaits_start``); an open release stays open. With
+``compensate_switch_diff`` the charge target for the minimum is at least the
+lowest temperature since the release opened plus the differential (at most
+the target temperature), so the charge starts and the minimum holds; without
+it the consumer's control decides and the storage may fall below the minimum
+by the differential.
+
 The planning (day chart, SoC projection, night discharge) counts the forced
 run as an extra load from the latest start on (``forced_load``): the worst
 case, as if no surplus covered any of the rest; it shrinks as the surplus
@@ -145,6 +156,9 @@ class TargetSettings:
     # Temperature target: below the minimum it is reached again within this
     # many hours at the latest (safety net, 0: off).
     min_again_h: float = 0.0
+    # Release consumer with a switching differential: the charge target for
+    # the minimum is raised so its charge starts (see the module docstring).
+    compensate_switch_diff: bool = False
     # Wallbox: charging now ends at this state of charge of the car (not a
     # daily target; kept here with the other settings of its card).
     charge_now_soc_pct: float = 100.0
@@ -491,6 +505,9 @@ class TargetState:
     limited: bool = False
     # Energy (Wh) that does not fit below that limit before the deadline.
     short_wh: float = 0.0
+    # The consumer's own control would not start a charge now (switching
+    # differential): not released from the surplus, a forced run waits for it.
+    awaits_start: bool = False
 
 
 def usable_power_w(hour: datetime, power_w: float, min_power_w: float, room_w: Mapping[datetime, float]) -> float:
@@ -699,22 +716,52 @@ CHARGE_RESERVE_STEP_K = 0.5
 CHARGE_RESERVE_FALLBACK_K = 1.0
 
 
+def _charge_step_up(value: float) -> float:
+    """Rounded up to the step; rounded first, so a float just above a step
+    does not add a whole one."""
+    return math.ceil(round(value / CHARGE_RESERVE_STEP_K, 6)) * CHARGE_RESERVE_STEP_K
+
+
 def charge_target_c(
-    settings: TargetSettings, target: TargetState | None, cooling_k: float | None
+    settings: TargetSettings,
+    target: TargetState | None,
+    cooling_k: float | None,
+    *,
+    switch_diff_k: float = 0.0,
+    lowest_c: float | None = None,
 ) -> float | None:
     """Temperature a released consumer is to be heated to now (see the module
     docstring), None without a temperature target. ``cooling_k``: the drop
-    expected from now to the deadline, None while not learned."""
+    expected from now to the deadline, None while not learned;
+    ``switch_diff_k``: the switching differential of the consumer's own
+    control, ``lowest_c`` the lowest temperature since the release opened."""
     if settings.type is not TargetType.TEMPERATURE or target is None:
         return None
     if target.net_since is not None:
-        return settings.min_temp_c
-    if target.mode not in (TargetMode.FORCED, TargetMode.WINDOW):
+        charge_c = settings.min_temp_c
+    elif target.mode not in (TargetMode.FORCED, TargetMode.WINDOW):
         return settings.target_temp_c
-    reserve = CHARGE_RESERVE_FALLBACK_K if cooling_k is None else max(0.0, cooling_k)
-    # Rounded first: a float just above a step must not add a whole step.
-    reserve = math.ceil(round(reserve / CHARGE_RESERVE_STEP_K, 6)) * CHARGE_RESERVE_STEP_K
-    return max(settings.min_temp_c, min(settings.min_temp_c + reserve, settings.target_temp_c))
+    else:
+        reserve = CHARGE_RESERVE_FALLBACK_K if cooling_k is None else max(0.0, cooling_k)
+        charge_c = max(settings.min_temp_c, min(settings.min_temp_c + _charge_step_up(reserve), settings.target_temp_c))
+    if settings.compensate_switch_diff and switch_diff_k > 0 and lowest_c is not None:
+        charge_c = max(charge_c, min(_charge_step_up(lowest_c + switch_diff_k), settings.target_temp_c))
+    return charge_c
+
+
+def charge_starts(
+    settings: TargetSettings,
+    target: TargetState,
+    temperature_c: float,
+    cooling_k: float | None,
+    switch_diff_k: float,
+) -> bool:
+    """Whether the consumer's own control starts a charge when released at
+    ``temperature_c``: only that far below the charge target."""
+    if switch_diff_k <= 0:
+        return True
+    charge_c = charge_target_c(settings, target, cooling_k, switch_diff_k=switch_diff_k, lowest_c=temperature_c)
+    return charge_c is None or temperature_c <= charge_c - switch_diff_k + 1e-6
 
 
 def _net_state(
@@ -931,6 +978,8 @@ def surplus_demand(
         or state.mode in (TargetMode.NONE, TargetMode.DONE)
         or state.end is None
         or power_w <= 0
+        # Not released from the surplus: no run is expected from it.
+        or (state.awaits_start and state.mode is TargetMode.SURPLUS)
     ):
         return None
     rest = energy_wh - forced_wh

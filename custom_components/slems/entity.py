@@ -76,6 +76,7 @@ HOT_WATER_KEYS = frozenset(
         "forced",
         "release_window",
         "window_before_forced",
+        "compensate_switch_diff",
         "surplus_window",
         "latest_start",
         "charge_target",

@@ -54,6 +54,7 @@ from .const import (
     CONF_START_ENTITY,
     CONF_START_OFF,
     CONF_START_ON,
+    CONF_SWITCH_DIFF_K,
     CONF_VOLTAGE_V,
     DEFAULT_MAX_CURRENT_A,
     DEFAULT_MIN_CURRENT_A,
@@ -2764,6 +2765,7 @@ class ConsumerSubentryFlow(_SubentryHidesSlemsEntities, ConfigSubentryFlow):
                 CONF_VEHICLE_CAPACITY_KWH,
                 CONF_PLUGGED_ENTITY,
                 CONF_PLUGGED_STATES,
+                CONF_SWITCH_DIFF_K,
             ):
                 self._data.pop(key, None)
             self._data.update(user_input)
@@ -2908,6 +2910,13 @@ class ConsumerSubentryFlow(_SubentryHidesSlemsEntities, ConfigSubentryFlow):
         )
         fields[_optional(CONF_TEMPERATURE_ENTITY, defaults)] = temperature
         fields[_optional(CONF_TEMPERATURE_2_ENTITY, defaults)] = temperature
+        if mode is ControlMode.RELEASE:
+            fields[_optional(CONF_SWITCH_DIFF_K, defaults)] = selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=20, step=0.5, unit_of_measurement="K",
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            )
         if wallbox:
             fields[_optional(CONF_VEHICLE_SOC_ENTITY, defaults)] = selector.EntitySelector(
                 selector.EntitySelectorConfig(domain=["sensor", "number", "input_number"])

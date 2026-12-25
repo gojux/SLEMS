@@ -912,12 +912,129 @@ def test_charge_target_counts_the_learned_cooling_until_the_deadline() -> None:
         consumer_targets={"boiler": settings},
         target_states={"boiler": TargetState(TargetMode.WINDOW, end=local(15, 30))},
         cooling_learners={"boiler": cooling},
+        consumers=[SimpleNamespace(subentry_id="boiler", switch_diff_k=6.0)],
+        _release_lowest_c={},
+        data=None,
     )
+    coordinator._cooling_until_end_k = lambda *args: SlemsCoordinator._cooling_until_end_k(coordinator, *args)
     released = True
     # Opened at 12:45: 2.75 h × 0.5 K/h until 15:30.
     assert SlemsCoordinator.consumer_charge_target_c(coordinator, "boiler", local(12, 45)) == 41.5
     # The reserve shrinks as the deadline comes closer.
     assert SlemsCoordinator.consumer_charge_target_c(coordinator, "boiler", local(15, 10)) == 40.5
+    # Compensating the switching differential: from the lowest temperature
+    # since the release opened.
+    settings.compensate_switch_diff = True
+    coordinator._release_lowest_c["boiler"] = 39.2
+    assert SlemsCoordinator.consumer_charge_target_c(coordinator, "boiler", local(15, 10)) == 45.5
     # Not released: unknown.
     released = False
     assert SlemsCoordinator.consumer_charge_target_c(coordinator, "boiler", local(12, 45)) is None
+
+
+def test_charge_target_compensates_the_switching_differential() -> None:
+    from custom_components.slems.consumer_targets import TargetState, charge_starts, charge_target_c
+
+    settings = TargetSettings(type=TargetType.TEMPERATURE, min_temp_c=40.0, target_temp_c=48.0)
+    forced = TargetState(TargetMode.FORCED)
+    net = TargetState(TargetMode.FORCED, net_since=local(20))
+    surplus = TargetState(TargetMode.SURPLUS)
+    # Not compensated: the charge target as without a differential.
+    assert charge_target_c(settings, forced, 1.2, switch_diff_k=6.0, lowest_c=39.0) == 41.5
+    # The heat pump starts only the differential below the charge target.
+    assert not charge_starts(settings, forced, 39.0, 1.2, 6.0)
+    assert charge_starts(settings, forced, 35.5, 1.2, 6.0)
+    assert not charge_starts(settings, net, 34.5, None, 6.0)
+    assert charge_starts(settings, net, 34.0, None, 6.0)
+    # From the surplus: the differential below the target temperature.
+    assert not charge_starts(settings, surplus, 42.1, None, 6.0)
+    assert charge_starts(settings, surplus, 42.0, None, 6.0)
+    assert charge_starts(settings, surplus, 47.9, None, 0.0)
+    settings.compensate_switch_diff = True
+    # Compensated: at least the lowest temperature plus the differential, up by 0.5 K.
+    assert charge_target_c(settings, forced, 1.2, switch_diff_k=6.0, lowest_c=39.0) == 45.0
+    assert charge_target_c(settings, forced, 1.2, switch_diff_k=6.0, lowest_c=39.2) == 45.5
+    assert charge_target_c(settings, net, None, switch_diff_k=6.0, lowest_c=34.5) == 40.5
+    # Never below the charge target without it, at most the target temperature.
+    assert charge_target_c(settings, forced, 1.2, switch_diff_k=6.0, lowest_c=30.0) == 41.5
+    assert charge_target_c(settings, forced, 1.2, switch_diff_k=6.0, lowest_c=43.0) == 48.0
+    # From the surplus the target temperature, as without it.
+    assert charge_target_c(settings, surplus, 1.2, switch_diff_k=6.0, lowest_c=39.0) == 48.0
+    assert charge_starts(settings, forced, 39.0, 1.2, 6.0)
+    assert charge_starts(settings, net, 34.5, None, 6.0)
+    # Capped at the target temperature the charge does not start.
+    assert not charge_starts(settings, forced, 43.0, 1.2, 6.0)
+    assert not charge_starts(settings, surplus, 42.1, None, 6.0)
+
+
+def test_release_waits_for_the_switching_differential() -> None:
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from custom_components.slems.consumer_targets import TargetState
+    from custom_components.slems.coordinator import SlemsCoordinator
+
+    settings = TargetSettings(type=TargetType.TEMPERATURE, min_temp_c=40.0, target_temp_c=48.0)
+    consumer = SimpleNamespace(subentry_id="boiler", switch_diff_k=6.0)
+    on = False
+    coordinator = SimpleNamespace(
+        _runtime=SimpleNamespace(is_on=lambda subentry_id: on),
+        _release_lowest_c={},
+        _cooling_until_end_k=lambda *args: 1.2,
+        target_start_below_c={},
+        surplus_windows={"boiler": (local(11), local(13), local(15, 30))},
+    )
+
+    def check(state: TargetState, temperature_c: float | None) -> tuple[TargetState, bool]:
+        coordinator.target_start_below_c.clear()
+        return SlemsCoordinator._await_start(
+            coordinator, consumer, settings, state, temperature_c, local(12), real=True
+        )
+
+    surplus = TargetState(TargetMode.SURPLUS, end=local(15, 30))
+    # Above the target temperature minus the differential: not released, no window.
+    state, forced_starts = check(surplus, 43.0)
+    assert (state.mode, state.awaits_start, forced_starts) == (TargetMode.SURPLUS, True, False)
+    assert coordinator.target_start_below_c == {"boiler": 42.0}
+    assert "boiler" not in coordinator.surplus_windows
+    for mode in (TargetMode.PLANNED, TargetMode.BOOST):
+        state, _ = check(replace(surplus, mode=mode), 43.0)
+        assert (state.mode, state.awaits_start) == (TargetMode.SURPLUS, True)
+    # Far enough below: released as before.
+    state, _ = check(surplus, 42.0)
+    assert (state.mode, state.awaits_start) == (TargetMode.SURPLUS, False)
+    assert coordinator.target_start_below_c == {}
+    # Forced: stays forced, but the run is not expected while it would not start.
+    forced = TargetState(TargetMode.FORCED, 1.0, local(12), local(15, 30))
+    state, forced_starts = check(forced, 39.0)
+    assert (state.mode, state.awaits_start, forced_starts) == (TargetMode.FORCED, True, False)
+    assert coordinator.target_start_below_c == {"boiler": 35.5}
+    state, forced_starts = check(forced, 35.5)
+    assert (state.awaits_start, forced_starts) == (False, True)
+    # Compensated: the forced run starts, also the one still to come.
+    settings.compensate_switch_diff = True
+    state, forced_starts = check(forced, 39.0)
+    assert (state.awaits_start, forced_starts) == (False, True)
+    state, forced_starts = check(surplus, 43.0)
+    assert (state.awaits_start, forced_starts) == (True, False)
+    state, forced_starts = check(surplus, 41.0)
+    assert (state.awaits_start, forced_starts) == (False, True)
+    settings.compensate_switch_diff = False
+    # An open release stays open, and a charge under way has started: counted
+    # with the lowest temperature since the release opened.
+    on = True
+    state, _ = check(surplus, 43.0)
+    assert (state.mode, state.awaits_start) == (TargetMode.SURPLUS, False)
+    assert check(forced, 35.0) == (forced, True)
+    assert check(forced, 39.0) == (forced, True)
+    assert coordinator._release_lowest_c == {"boiler": 35.0}
+    on = False
+    check(forced, 39.0)
+    assert coordinator._release_lowest_c == {}
+    # Without a differential, a temperature or an open target: nothing changes.
+    consumer.switch_diff_k = 0.0
+    assert check(surplus, 43.0) == (surplus, True)
+    consumer.switch_diff_k = 6.0
+    assert check(surplus, None) == (surplus, True)
+    done = TargetState(TargetMode.DONE, end=local(15, 30))
+    assert check(done, 47.0) == (done, True)

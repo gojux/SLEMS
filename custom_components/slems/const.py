@@ -175,6 +175,9 @@ CONF_PLUGGED_STATES: Final = "plugged_states"
 # that mean hot water.
 CONF_MODE_ENTITY: Final = "mode_entity"
 CONF_HOT_WATER_STATES: Final = "hot_water_states"
+# Release consumer with temperature sensors: switching differential (K) of its
+# own control, which starts a charge only that far below its set temperature.
+CONF_SWITCH_DIFF_K: Final = "switch_diff_k"
 # Heat pump that also heats a hot water storage (the config flow asks for its
 # operating mode and storage temperature only then).
 CONF_HOT_WATER: Final = "hot_water"

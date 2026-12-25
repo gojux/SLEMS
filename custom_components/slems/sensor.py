@@ -1450,6 +1450,14 @@ class PlannedConsumerPowerSensor(SlemsConsumerEntity, SensorEntity):
                 if (forecast := coordinator.target_forecast_c.get(subentry_id)) is None
                 else round(forecast, 1)
             ),
+            # Release with a switching differential: its own control starts a
+            # charge only below this temperature, None while it would start.
+            "target_start_below_c": (
+                round(below, 1)
+                if target and target.awaits_start
+                and (below := coordinator.target_start_below_c.get(subentry_id)) is not None
+                else None
+            ),
             # Time the rest takes at full power (s), None when not known.
             "target_run_s": (
                 round(energy / power * 3600)

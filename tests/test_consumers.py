@@ -771,6 +771,7 @@ def test_nothing_is_planned_for_a_wallbox_without_a_car() -> None:
             _room_below_limit=lambda consumer, control, consumption, pv_forecast: None,
             _warn_target_limit=lambda consumer, state, battery, idle: None,
             _keep_forced=lambda consumer, state, local_now, **kwargs: state,
+            _await_start=lambda consumer, settings, state, temperature, local_now, **kwargs: (state, True),
         )
         snapshot = SimpleNamespace(
             consumption_forecast=None, consumers={"wallbox": ConsumerState(power_w=0.0, plugged=plugged)}
@@ -823,6 +824,7 @@ def test_a_wallbox_run_is_planned_below_the_import_limit() -> None:
             _log_target=lambda consumer, state, temperature: None,
             _warn_target_limit=lambda consumer, state, battery, idle: None,
             _keep_forced=lambda consumer, state, local_now, **kwargs: state,
+            _await_start=lambda consumer, settings, state, temperature, local_now, **kwargs: (state, True),
         )
         for name in ("_with_target_load", "_planning_peak_limit_w", "_room_below_limit"):
             setattr(coordinator, name, getattr(SlemsCoordinator, name).__get__(coordinator))
@@ -1015,6 +1017,7 @@ def test_a_heat_pump_charge_counts_once_in_the_expected_surplus() -> None:
             _room_below_limit=lambda consumer, control, consumption, pv_forecast: None,
             _warn_target_limit=lambda consumer, state, battery, idle: None,
             _keep_forced=lambda consumer, state, local_now, **kwargs: state,
+            _await_start=lambda consumer, settings, state, temperature, local_now, **kwargs: (state, True),
         )
         snapshot = SimpleNamespace(consumption_forecast=forecast, consumers={"rod": ConsumerState(power_w=0.0)})
         SlemsCoordinator._target_states(coordinator, snapshot, None, {noon: 3000.0}, None, now)

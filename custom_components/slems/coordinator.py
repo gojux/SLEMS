@@ -247,6 +247,7 @@ from .consumer_targets import (
     START_MARGIN,
     NoPowerWatch,
     SurplusDemand,
+    charge_starts,
     charge_target_c,
     energy_to_soc_wh,
     energy_to_target,
@@ -1212,6 +1213,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # Forecast temperature of a temperature target's storage at its deadline
         # without heating (None while the cooling is not learned).
         self.target_forecast_c: dict[str, float | None] = {}
+        # Release consumers with a switching differential: the temperature
+        # below which its own control starts a charge, while the target waits
+        # for that (see _await_start), and the lowest temperature since the
+        # release opened.
+        self.target_start_below_c: dict[str, float] = {}
+        self._release_lowest_c: dict[str, float] = {}
         # Planned surplus window of a release consumer: (opens, closes, deadline).
         self.surplus_windows: dict[str, tuple[datetime, datetime, datetime]] = {}
         # What the debug log last said of a consumer's daily target (see _log_target).
@@ -5440,7 +5447,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             # (after its minimum runtime).
             must_stay_off=self._runtime.must_stay_off(consumer, now)
             or keep_off
-            or (mode in (TargetMode.DONE, TargetMode.WAITING) and not must_stay_on and not charge_now),
+            or (mode in (TargetMode.DONE, TargetMode.WAITING) and not must_stay_on and not charge_now)
+            # Its own control would not start a charge from the surplus (see _await_start).
+            or (target.awaits_start and mode is TargetMode.SURPLUS and not must_stay_on and not charge_now),
             cap_mode=self.cap_mode(consumer.subentry_id),
             boost=mode is TargetMode.BOOST,
             forced=forced,
@@ -5618,7 +5627,13 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             and consumer.subentry_id not in self.consumer_control_disabled,
             blocked=state.blocked,
             declined=consumer.subentry_id in self.controller.saturated
-            or consumer.subentry_id in self.controller.resting,
+            or consumer.subentry_id in self.controller.resting
+            # Forced, but its own control does not start the charge (see _await_start).
+            or (
+                (target := self.target_states.get(consumer.subentry_id)) is not None
+                and target.awaits_start
+                and target.mode is TargetMode.FORCED
+            ),
             unplugged=state.unplugged,
         )
         if result is not None:
@@ -5724,6 +5739,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self.target_energy_next = {}
         self.target_energy_estimated = set()
         self.target_forecast_c = {}
+        self.target_start_below_c = {}
         self.target_demands = []
         consumers = sorted(map(self.effective_consumer, self.consumers), key=lambda c: c.priority)
         # A supporting consumer only takes the surplus above the feed-in cap's
@@ -5888,6 +5904,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 idle=unplugged,
                 real=real,
             )
+            self.target_states[consumer.subentry_id], forced_starts = self._await_start(
+                consumer, settings, self.target_states[consumer.subentry_id], temperature, local_now, real=real
+            )
             if real:
                 self._log_target(consumer, self.target_states[consumer.subentry_id], temperature)
                 self._warn_target_limit(
@@ -5905,6 +5924,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                         power_w=power,
                         energy_wh=energy,
                         drawn_w=state.power_w if state else None,
+                        forced_starts=forced_starts,
                     )
                 continue
             if unplugged or charging_now:
@@ -5912,6 +5932,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             forced_w = power
             if settings.source is TargetSource.BATTERY:
                 forced_w = min(power, battery.max_discharge_w) if battery is not None else 0.0
+            # A forced run its own control would not start is not planned.
             forced = forced_load(
                 settings,
                 self.target_states[consumer.subentry_id],
@@ -5920,7 +5941,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 wh_per_k=wh_per_k,
                 room_w=room,
                 min_power_w=consumer.min_power_w or 0,
-            )
+            ) if forced_starts else {}
             for hour, wh in forced.items():
                 self.target_load[hour] = self.target_load.get(hour, 0.0) + wh
             if forced and settings.source is TargetSource.GRID:
@@ -6297,7 +6318,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
     _TARGET_FIELDS = (
         "target_states", "target_load", "target_moved", "target_hot_water", "target_load_half", "target_load_grid",
         "target_energy_wh",
-        "target_energy_next", "target_energy_estimated", "target_forecast_c", "target_demands",
+        "target_energy_next", "target_energy_estimated", "target_forecast_c", "target_start_below_c",
+        "target_demands",
     )
 
     @contextmanager
@@ -6502,6 +6524,19 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         command = self.controller.consumer_command(subentry_id)
         return command is not None and command > 0
 
+    def _cooling_until_end_k(
+        self, subentry_id: str, target: TargetState | None, local_now: datetime
+    ) -> float | None:
+        """Drop of the storage expected from now to the target's deadline,
+        None while not learned."""
+        cooling = self.cooling_learners.get(subentry_id)
+        if cooling is None or target is None or target.end is None:
+            return None
+        # The drop does not depend on the temperature it starts from.
+        minimum = self.consumer_targets[subentry_id].min_temp_c
+        forecast = cooling.forecast_c(minimum, local_now, target.end)
+        return None if forecast is None else minimum - forecast
+
     def consumer_charge_target_c(self, subentry_id: str, local_now: datetime) -> float | None:
         """Temperature the user's automation heats a released consumer's storage
         to (see consumer_targets.charge_target_c), None while not released."""
@@ -6509,13 +6544,77 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             return None
         settings = self.consumer_targets[subentry_id]
         target = self.target_states.get(subentry_id)
-        cooling = self.cooling_learners.get(subentry_id)
-        cooling_k = None
-        if cooling is not None and target is not None and target.end is not None:
-            # The drop does not depend on the temperature it starts from.
-            forecast = cooling.forecast_c(settings.min_temp_c, local_now, target.end)
-            cooling_k = None if forecast is None else settings.min_temp_c - forecast
-        return charge_target_c(settings, target, cooling_k)
+        consumer = next((c for c in self.consumers if c.subentry_id == subentry_id), None)
+        lowest = self._release_lowest_c.get(subentry_id)
+        if lowest is None and (state := self.data.consumers.get(subentry_id) if self.data else None) is not None:
+            # Just opened: the temperature now.
+            lowest = target_temperature(settings, state.temperature_c, state.temperatures_c)
+        return charge_target_c(
+            settings,
+            target,
+            self._cooling_until_end_k(subentry_id, target, local_now),
+            switch_diff_k=consumer.switch_diff_k if consumer is not None else 0.0,
+            lowest_c=lowest,
+        )
+
+    def _await_start(
+        self,
+        consumer: ConsumerConfig,
+        settings: TargetSettings,
+        state: TargetState,
+        temperature_c: float | None,
+        local_now: datetime,
+        *,
+        real: bool,
+    ) -> tuple[TargetState, bool]:
+        """A release consumer whose own control starts a charge only its
+        switching differential below the charge target (see consumer_targets):
+        the state, and whether it would start a forced run.
+
+        From the surplus it is released only once it would start, as a release
+        above that starts nothing: the automation gets the release when a
+        charge can follow, and no surplus is planned for it. An open release
+        stays open. A forced run and the release before it stay as they are
+        (the automation keeps the charge target set), but are not planned
+        while the charge would not start. Counted with the lowest temperature
+        since the release opened: a charge under way has started.
+        """
+        subentry_id = consumer.subentry_id
+        released = self._runtime.is_on(subentry_id)
+        if real:
+            if released and temperature_c is not None:
+                self._release_lowest_c[subentry_id] = min(
+                    self._release_lowest_c.get(subentry_id, temperature_c), temperature_c
+                )
+            elif not released:
+                self._release_lowest_c.pop(subentry_id, None)
+        diff = consumer.switch_diff_k
+        if (
+            diff <= 0
+            or settings.type is not TargetType.TEMPERATURE
+            or temperature_c is None
+            or state.mode in (TargetMode.NONE, TargetMode.DONE, TargetMode.WAITING)
+        ):
+            return state, True
+        lowest = min(self._release_lowest_c.get(subentry_id, temperature_c), temperature_c)
+        cooling_k = self._cooling_until_end_k(subentry_id, state, local_now)
+        minimum = state.mode in (TargetMode.FORCED, TargetMode.WINDOW)
+        forced = state if minimum else replace(state, mode=TargetMode.FORCED)
+        forced_starts = charge_starts(settings, forced, lowest, cooling_k, diff)
+
+        def waits(target: TargetState, reference_c: float) -> TargetState:
+            charge_c = charge_target_c(settings, target, cooling_k, switch_diff_k=diff, lowest_c=reference_c)
+            if charge_c is not None:
+                self.target_start_below_c[subentry_id] = charge_c - diff
+            return replace(target, awaits_start=True)
+
+        if minimum:
+            return (state if forced_starts else waits(state, lowest)), forced_starts
+        if released or charge_starts(settings, state, temperature_c, cooling_k, diff):
+            return state, forced_starts
+        # Not released: no window is planned for a run that would not start.
+        self.surplus_windows.pop(subentry_id, None)
+        return waits(replace(state, mode=TargetMode.SURPLUS), temperature_c), forced_starts
 
     @staticmethod
     def _target_wh_per_k(settings: TargetSettings, thermal: ThermalLearner | None) -> float | None:
@@ -6570,9 +6669,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         power_w: float,
         energy_wh: float | None,
         drawn_w: float | None,
+        forced_starts: bool = True,
     ) -> None:
         """The hot water run of a heat pump in the forecast where it is
-        expected instead of where it ran in the last days (see hot_water_history)."""
+        expected instead of where it ran in the last days (see
+        hot_water_history). ``forced_starts``: the heat pump would start the
+        forced run (see _await_start); otherwise it is not expected there."""
         profile = self.hot_water_profile.get(consumer.subentry_id)
         forecast = self.forecaster.forecast
         until = target.end
@@ -6582,11 +6684,10 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self._move_next_hot_water(profile, heat_pump, settings, target, until, power_w)
         window = self.surplus_windows.get(consumer.subentry_id)
         running = drawn_w is not None and drawn_w >= RUNNING_W
-        if target.latest_start is not None:
-            opens = window[0] if window else window_opens(
-                settings, target.latest_start, until, net_since=target.net_since
-            )
-            start = expected_start(local_now, opens, target.latest_start, running)
+        latest = target.latest_start if forced_starts else None
+        if latest is not None:
+            opens = window[0] if window else window_opens(settings, latest, until, net_since=target.net_since)
+            start = expected_start(local_now, opens, latest, running)
         elif window is not None:
             start = expected_start(local_now, window[0], window[1], running)
         elif energy_wh:

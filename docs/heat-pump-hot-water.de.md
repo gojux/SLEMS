@@ -65,6 +65,13 @@ konfigurieren):
   **Zweiter Temperaturfühler**, wenn der Boiler oben und unten einen hat.
 - **Leistung im eingeschalteten Zustand**: ein Startwert, z. B. 3.000 W. Mit
   **Gelernte Werte verwenden** lernt SLEMS die Leistung im Warmwasserbetrieb.
+- **Schaltdifferenz** (optional): wie weit der Boiler unter der
+  Solltemperatur liegen muss, bevor die Wärmepumpe eine Ladung startet, z. B.
+  6 K. SLEMS gibt dann aus dem Überschuss erst frei, wenn sie starten würde.
+  Du findest den Wert im Menü der Wärmepumpe oder misst ihn: Setz den Offset
+  aus Schritt 3 von Hand und beobachte, ab welchem Abstand zum Boiler sie in
+  den Warmwasserbetrieb wechselt. Siehe
+  [Schaltdifferenz](guide/consumers.de.md#freigabe-für-eine-eigene-automation).
 
 Siehe [Verbraucher](guide/consumers.de.md) für alle Einstellungen.
 
@@ -163,7 +170,7 @@ trotzdem, damit der Überschuss nicht verloren geht.
 
 ```yaml
 alias: Warmwasser mit der SLEMS-Freigabe laden
-mode: single
+mode: restart
 max_exceeded: silent
 triggers:
   # Heizbedarf gedeckt: Der Puffer ist wärmer als der Vorlauf soll, der
@@ -227,6 +234,13 @@ conditions:
           - condition: state
             entity_id: binary_sensor.waermepumpe_warmwasser_freigabe
             state: "on"
+          # Einen laufenden Durchgang unterbricht nur ein erzwungener Lauf.
+          - or:
+              - condition: template
+                value_template: "{{ this.attributes.current | default(0) == 0 }}"
+              - condition: state
+                entity_id: binary_sensor.waermepumpe_erzwungene_warmwasserladung
+                state: "on"
           - or:
               - condition: trigger
                 id:
@@ -277,11 +291,12 @@ actions:
       offset_entity: number.waermepumpe_warmwasser_offset
       # Solltemperatur der Wärmepumpe ohne Offset (die Rückfallebene).
       base_c: 15
-      # Nach einem Neustart: einen erzwungenen Lauf weiterführen, sonst aufräumen.
-      kind: >
-        {% if trigger.id != 'restart' %}{{ trigger.id }}
-        {% elif is_state('binary_sensor.waermepumpe_erzwungene_warmwasserladung', 'on') %}forced
-        {% else %}cleanup{% endif %}
+      # Erzwingt SLEMS, ist jeder Durchgang ein erzwungener; nach einem
+      # Neustart ohne erzwungenen Lauf nur aufräumen.
+      kind: >-
+        {%- if is_state('binary_sensor.waermepumpe_erzwungene_warmwasserladung', 'on') -%}forced
+        {%- elif trigger.id != 'restart' -%}{{ trigger.id }}
+        {%- else -%}cleanup{%- endif -%}
   - if:
       - condition: template
         value_template: "{{ kind == 'cleanup' }}"
@@ -382,7 +397,11 @@ actions:
   bleibt gesetzt, solange SLEMS erzwingt: Liegt der Boiler noch weniger als
   ihre Schaltdifferenz unter dem Ladeziel, startet die Wärmepumpe erst, wenn
   er weiter abgekühlt ist. Sie entscheidet selbst, ob sich ein Start für ein
-  paar Grad lohnt.
+  paar Grad lohnt (mit **Warmwasser-Schaltdifferenz ausgleichen** hebt SLEMS
+  das Ladeziel dafür an). Wartet gerade ein anderer Durchgang, bricht der
+  erzwungene ihn ab (`mode: restart`), und solange SLEMS erzwingt, ist jeder
+  Durchgang ein erzwungener. Andere Trigger unterbrechen einen laufenden
+  Durchgang nicht: Er setzt am Ende den Offset zurück.
 - **restart** (Home Assistant startet): Ein Neustart bricht einen Lauf ab, der
   Offset bliebe stehen. Erzwingt SLEMS gerade, führt die Automation den Lauf
   weiter; sonst setzt sie einen stehengebliebenen Offset auf 0, bei einer
@@ -449,7 +468,10 @@ darunter, und SLEMS müsste für ein Grad noch einmal erzwingen. Siehe
   **Traces**) zeigt, an welcher Bedingung sie gescheitert ist.
 - **Der Offset ist gesetzt, die Wärmepumpe lädt nicht**: Ist der Boiler schon
   wärmer als Solltemperatur + Offset, oder weniger als ihre Schaltdifferenz
-  darunter? Braucht der Offset eine bestimmte Betriebsart, die nach einem
+  darunter? Trag die **Schaltdifferenz** in der Konfiguration des Verbrauchers
+  ein, dann gibt SLEMS erst frei, wenn sie starten würde; mit
+  **Warmwasser-Schaltdifferenz ausgleichen** startet auch ein erzwungener Lauf
+  sicher. Braucht der Offset eine bestimmte Betriebsart, die nach einem
   Stromausfall verloren ging?
 - **Die Automation setzt keinen Offset**: Ist **Warmwasser-Ladeziel**
   unbekannt? Das Ladeziel gibt es nur mit einem Tagesziel **Temperatur** und

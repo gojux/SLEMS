@@ -654,6 +654,7 @@
             "min_off_minutes": "Mindestpause",
             "temperature_entity": "Temperaturfühler des Speichers",
             "temperature_2_entity": "Zweiter Temperaturfühler",
+            "switch_diff_k": "Schaltdifferenz",
             "vehicle_soc_entity": "Ladestand des Fahrzeugs",
             "vehicle_capacity_kwh": "Batteriekapazität des Autos",
             "plugged_entity": "Auto angesteckt",
@@ -677,6 +678,7 @@
             "min_off_minutes": "Optional. Nach dem Ausschalten durch SLEMS bleibt der Verbraucher mindestens so lange aus.",
             "temperature_entity": "Optional, z. B. der Fühler des Boilers am Heizstab, oder ein Water Heater (seine Ist-Temperatur). SLEMS lernt aus dem Mittel der Fühler, wie viel Energie der Speicher je Grad aufnimmt und ab welcher Temperatur der Thermostat taktet, und plant den Verbraucher bei der Einspeisebegrenzung nur so weit ein, wie er noch Energie aufnehmen kann.",
             "temperature_2_entity": "Optional, z. B. ein Fühler weiter oben im Boiler; macht die Schätzung genauer.",
+            "switch_diff_k": "Optional, mit einem Temperaturfühler. Wie weit der Speicher unter der Solltemperatur liegen muss, bevor das Gerät von selbst eine Ladung startet (z. B. 6 K bei einer Wärmepumpe: Mit Soll 48 °C startet sie erst unter 42 °C). SLEMS gibt dann aus dem Überschuss erst frei, wenn eine Ladung starten würde, und plant davor keinen Lauf ein. Gemessen mit dem hier gewählten Temperaturfühler; im Zweifel etwas mehr eintragen, nicht weniger. Leer oder 0: keine.",
             "vehicle_soc_entity": "Optional. Sensor mit dem Ladestand des Autos in %, z. B. eines evcc-Ladepunkts (evcc weiß, welches Auto angesteckt ist) oder der Integration des Autos. Wird in der Kachel der Wallbox im Energiefluss angezeigt; mit der Batteriekapazität des Autos ist ein Tagesziel nach Ladestand möglich.",
             "vehicle_capacity_kwh": "Optional. Nutzbare Batteriekapazität des Autos; nötig für ein Tagesziel nach Ladestand.",
             "plugged_entity": "Optional. Zeigt, ob ein Auto angesteckt ist: ein Binärsensor (an = angesteckt, z. B. **Verbunden** eines evcc-Ladepunkts) oder der Fahrzeugstatus der Wallbox (z. B. einer go-e; die Zustände für „angesteckt“ werden als Nächstes abgefragt). Ohne Auto steuert SLEMS die Wallbox nicht und plant nichts für sie ein.",
@@ -1557,6 +1559,12 @@
       },
       "hot_water_window_before_forced": {
         "name": "Warmwasser-Freigabe vor erzwungenem Start"
+      },
+      "compensate_switch_diff": {
+        "name": "Schaltdifferenz ausgleichen"
+      },
+      "hot_water_compensate_switch_diff": {
+        "name": "Warmwasser-Schaltdifferenz ausgleichen"
       },
       "vacation": {
         "name": "Urlaub"

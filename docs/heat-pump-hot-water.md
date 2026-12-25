@@ -64,6 +64,12 @@ reconfigure the existing consumer of the heat pump):
   the bottom.
 - **Power when on**: a starting value, e.g. 3,000 W. With **Use learned
   values** SLEMS learns the power in hot water mode.
+- **Switching differential** (optional): how far the boiler has to be below
+  the set temperature before the heat pump starts a charge, e.g. 6 K. SLEMS
+  then releases from the surplus only once it would start. You find the value
+  in the heat pump's menu, or measure it: set the offset of step 3 by hand
+  and watch from which distance to the boiler it switches to hot water mode.
+  See [Switching differential](guide/consumers.md#release-for-an-automation-of-your-own).
 
 See [Consumers](guide/consumers.md) for all settings.
 
@@ -159,7 +165,7 @@ surplus is not lost.
 
 ```yaml
 alias: Charge hot water with the SLEMS release
-mode: single
+mode: restart
 max_exceeded: silent
 triggers:
   # Heating demand met: the buffer is warmer than the flow should be, the
@@ -223,6 +229,13 @@ conditions:
           - condition: state
             entity_id: binary_sensor.heat_pump_hot_water_release
             state: "on"
+          # Only a forced run interrupts a run under way.
+          - or:
+              - condition: template
+                value_template: "{{ this.attributes.current | default(0) == 0 }}"
+              - condition: state
+                entity_id: binary_sensor.heat_pump_hot_water_forced_run
+                state: "on"
           - or:
               - condition: trigger
                 id:
@@ -273,11 +286,12 @@ actions:
       offset_entity: number.heat_pump_hot_water_offset
       # Set temperature of the heat pump without the offset (the fallback).
       base_c: 15
-      # After a restart: go on with a forced run, otherwise clean up.
-      kind: >
-        {% if trigger.id != 'restart' %}{{ trigger.id }}
-        {% elif is_state('binary_sensor.heat_pump_hot_water_forced_run', 'on') %}forced
-        {% else %}cleanup{% endif %}
+      # While SLEMS forces, every run is a forced one; after a restart
+      # without a forced run only clean up.
+      kind: >-
+        {%- if is_state('binary_sensor.heat_pump_hot_water_forced_run', 'on') -%}forced
+        {%- elif trigger.id != 'restart' -%}{{ trigger.id }}
+        {%- else -%}cleanup{%- endif -%}
   - if:
       - condition: template
         value_template: "{{ kind == 'cleanup' }}"
@@ -322,7 +336,7 @@ actions:
         value_template: "{{ kind == 'forced' }}"
     then:
       # Keep the offset while SLEMS forces: the heat pump starts as soon as
-      # its switching hysteresis allows.
+      # its switching differential allows.
       - wait_template: "{{ is_state('binary_sensor.heat_pump_hot_water_forced_run', 'off') }}"
         timeout: "06:00:00"
     else:
@@ -376,8 +390,12 @@ actions:
   of 150 minutes an hour is left for the charge.
 - **forced** (forced charge): at once, without further conditions. The offset
   stays set while SLEMS forces: if the boiler is less than its switching
-  hysteresis below the charge target, the heat pump starts only once it has
-  cooled further. It decides itself whether a start is worth a few degrees.
+  differential below the charge target, the heat pump starts only once it has
+  cooled further. It decides itself whether a start is worth a few degrees
+  (with **Compensate hot water switching differential** SLEMS raises the
+  charge target for that). If another run is waiting, the forced one stops it
+  (`mode: restart`), and while SLEMS forces, every run is a forced one. Other
+  triggers do not interrupt a run under way: it resets the offset at its end.
 - **restart** (Home Assistant starts): a restart stops a run, the offset
   would stay set. If SLEMS is forcing, the automation goes on with the run;
   otherwise it sets an offset left over to 0, with a charge running only
@@ -393,7 +411,7 @@ reserve is the learned cooling until then. Example: minimum 40 °C, deadline
 run opens at 12:45, the charge target is 41.5 °C; so the boiler is still at
 40 °C at 15:30. Without the reserve it would stop at 40 °C, be below it at
 the deadline, and SLEMS would have to force again for one degree. See
-[Charge target](guide/consumers.md#release-for-your-own-automation).
+[Charge target](guide/consumers.md#release-for-an-automation-of-your-own).
 
 **Adapting it to your heat pump**
 
@@ -444,8 +462,11 @@ the deadline, and SLEMS would have to force again for one degree. See
   which condition stopped it.
 - **The offset is set, but the heat pump does not charge**: is the boiler
   already warmer than set temperature + offset, or less than its switching
-  hysteresis below it? Does the offset need a certain operating mode that was
-  lost after a power cut?
+  differential below it? Enter the **Switching differential** in the
+  consumer's configuration, then SLEMS releases only once it would start;
+  with **Compensate hot water switching differential** a forced run starts
+  reliably too. Does the offset need a certain operating mode that was lost
+  after a power cut?
 - **The automation sets no offset**: is **Hot water charge target** unknown?
   The charge target exists only with a daily target **Temperature** and while
   the release is open.
