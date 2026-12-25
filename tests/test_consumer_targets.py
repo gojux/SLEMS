@@ -1049,3 +1049,38 @@ def test_release_waits_for_the_switching_differential() -> None:
     assert check(surplus, None) == (surplus, True)
     done = TargetState(TargetMode.DONE, end=local(15, 30))
     assert check(done, 47.0) == (done, True)
+
+
+def test_forced_run_up_to_the_target_temperature() -> None:
+    from custom_components.slems.consumer_targets import charge_target_c
+
+    settings = TargetSettings(
+        type=TargetType.TEMPERATURE, min_temp_c=40.0, target_temp_c=48.0, deadline=time(15, 30),
+        earliest_enabled=True, earliest=time(10, 30), source=TargetSource.GRID,
+    )
+    progress = TargetProgress()
+    values = {"temperature_c": 44.0, "wh_per_k": 300.0, "power_w": 2000.0}
+    # Off: above the minimum only the surplus heats, no forced run.
+    off = state(settings, progress, local(15), **values)
+    assert (off.mode, off.latest_start, off.to_target) == (TargetMode.SURPLUS, None, False)
+    settings.force_to_target = True
+    # On: 4 K to the target temperature, 1.2 kWh at 2 kW with the margins.
+    early = state(settings, progress, local(11), **values)
+    assert (early.mode, early.missing, early.to_target) == (TargetMode.SURPLUS, 4.0, True)
+    assert early.latest_start == local(15, 30) - timedelta(minutes=43.2) - timedelta(minutes=10)
+    forced = state(settings, progress, local(15), **values)
+    assert forced.mode is TargetMode.FORCED
+    # The charge target is the target temperature, also with a small reserve.
+    assert charge_target_c(settings, forced, 0.5) == 48.0
+    # Before the earliest start it waits, with the latest start known.
+    assert state(settings, progress, local(9), **values).mode is TargetMode.WAITING
+    # The storage cools until the deadline: counted from the forecast then.
+    assert state(settings, progress, local(11), temperature_at_end_c=42.0, **values).missing == 6.0
+    # Reached once in the period: done, also when it cooled down again.
+    progress.mark_done(48.0)
+    done = state(settings, progress, local(15), **values)
+    assert (done.mode, done.to_target) == (TargetMode.DONE, False)
+    # Surplus only: nothing is forced.
+    settings.source = TargetSource.SURPLUS
+    surplus = state(settings, TargetProgress(), local(15), **values)
+    assert (surplus.mode, surplus.to_target, surplus.latest_start) == (TargetMode.SURPLUS, False, None)

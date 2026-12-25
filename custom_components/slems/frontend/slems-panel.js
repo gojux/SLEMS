@@ -529,6 +529,7 @@ const STRINGS = {
     targetForcedAwaits: "forced, starts only below {temperature}",
     targetStartBelow: "starts only below {temperature}",
     compensateSwitchDiff: "Compensate switching differential",
+    forceToTarget: "Force up to the target temperature",
     targetBoost: "before the batteries",
     targetMinShort: "min.",
     targetGoalTemp: "target",
@@ -908,6 +909,8 @@ const STRINGS = {
         "The release also opens by the **Release duration** before the latest start, also without surplus, but not forced. It is forced only from the latest start, if your automation has not started the consumer by then. Only with a source beyond the surplus; such a run uses the batteries or the grid like the forced one, just earlier.",
       compensate_switch_diff:
         "For a consumer with a **Switching differential** (in its configuration): its own control starts a charge only that far below the set temperature.\n**On**: For a forced run, the release before it and **Minimum again within**, the **Charge target** is at least the temperature of the storage plus the switching differential, at most the target temperature. The charge starts and the minimum holds; in return such a run always heats by at least the switching differential, also from the batteries or the grid.\n**Off**: The charge target stays at the minimum (plus the reserve until the deadline). The device decides itself: it starts only once the storage is the switching differential below that, so the storage may fall that far below the minimum. SLEMS plans no forced run until then and sends no notification about the missed target.\nFrom the surplus nothing changes: the charge target is the target temperature, and SLEMS releases once a charge would start.",
+      force_to_target:
+        "With a source beyond the surplus: the forced run and the release before it heat up to the **Target temperature** instead of the minimum, until it was reached once in the period. So the storage gets a full charge every day, also without surplus; with the price aware control in the cheapest time before the deadline. The **Charge target** is the target temperature then. In return more energy comes from the batteries or the grid on dull days.\n**Off**: Only the surplus heats up to the target temperature; without it SLEMS keeps the minimum.\n**Minimum again within** still heats to the minimum only.",
       target_earliest_enabled:
         "Not switched on before the earliest start, also with surplus (e.g. a dehumidifier only from 10:00). Counted until the deadline; the latest start is never before it.",
       target_min_again:
@@ -1577,6 +1580,7 @@ const STRINGS = {
     targetForcedAwaits: "erzwungen, Start erst unter {temperature}",
     targetStartBelow: "Start erst unter {temperature}",
     compensateSwitchDiff: "Schaltdifferenz ausgleichen",
+    forceToTarget: "Erzwingen bis Zieltemperatur",
     targetBoost: "vor der Batterie",
     targetMinShort: "min.",
     targetGoalTemp: "Ziel",
@@ -1956,6 +1960,8 @@ const STRINGS = {
         "Die Freigabe öffnet zusätzlich um die **Freigabedauer** vor dem spätesten Start, auch ohne Überschuss, aber nicht erzwungen. Erzwungen wird erst ab dem spätesten Start, wenn deine Automation den Verbraucher bis dahin nicht gestartet hat. Nur mit einer Quelle über den Überschuss hinaus; so ein Lauf nutzt Batterien oder Netz wie der erzwungene, nur früher.",
       compensate_switch_diff:
         "Für einen Verbraucher mit einer **Schaltdifferenz** (in seiner Konfiguration): Seine eigene Regelung startet eine Ladung erst so weit unter der Solltemperatur.\n**An**: Bei einem erzwungenen Lauf, der Freigabe davor und **Minimum spätestens wieder nach** ist das **Ladeziel** mindestens die Temperatur des Speichers plus die Schaltdifferenz, höchstens die Zieltemperatur. Die Ladung startet und das Minimum wird eingehalten; dafür lädt so ein Lauf immer mindestens um die Schaltdifferenz, auch aus Batterien oder Netz.\n**Aus**: Das Ladeziel bleibt beim Minimum (plus der Reserve bis zur Frist). Das Gerät entscheidet selbst: Es startet erst, wenn der Speicher um die Schaltdifferenz darunter liegt, der Speicher kann also so weit unter das Minimum fallen. SLEMS plant bis dahin keinen erzwungenen Lauf ein und meldet das verfehlte Ziel nicht.\nAus dem Überschuss ändert sich nichts: Das Ladeziel ist die Zieltemperatur, und SLEMS gibt frei, sobald eine Ladung starten würde.",
+      force_to_target:
+        "Mit einer Quelle über den Überschuss hinaus: Der erzwungene Lauf und die Freigabe davor laden bis zur **Zieltemperatur** statt bis zum Minimum, bis sie im Zeitraum einmal erreicht wurde. Der Speicher bekommt so jeden Tag eine Vollladung, auch ohne Überschuss; mit der preisbewussten Steuerung in der günstigsten Zeit vor der Frist. Das **Ladeziel** ist dann die Zieltemperatur. Dafür kommt an trüben Tagen mehr Energie aus Batterien oder Netz.\n**Aus**: Bis zur Zieltemperatur lädt nur der Überschuss; ohne ihn hält SLEMS das Minimum.\n**Minimum spätestens wieder nach** lädt weiterhin nur bis zum Minimum.",
       target_earliest_enabled:
         "Vor dem frühesten Beginn wird der Verbraucher nicht eingeschaltet, auch nicht mit Überschuss (z. B. ein Luftentfeuchter erst ab 10:00). Gezählt bis zur Frist; die späteste Startzeit liegt nie davor.",
       target_min_again:
@@ -7408,6 +7414,8 @@ class SlemsPanel extends HTMLElement {
         [s("target_max_temperature"), t.targetMax],
         [s("target_min_again"), t.targetMinAgain]
       );
+      const toTarget = s("force_to_target");
+      if (toTarget) controls.push([toTarget, t.forceToTarget]);
       // Only for a release consumer with a switching differential.
       const compensate = s("compensate_switch_diff");
       if (compensate) controls.push([compensate, t.compensateSwitchDiff]);

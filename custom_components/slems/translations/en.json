@@ -1566,6 +1566,12 @@
       "hot_water_compensate_switch_diff": {
         "name": "Compensate hot water switching differential"
       },
+      "force_to_target": {
+        "name": "Force up to the target temperature"
+      },
+      "hot_water_force_to_target": {
+        "name": "Force hot water up to the target temperature"
+      },
       "vacation": {
         "name": "Vacation"
       },

@@ -97,7 +97,9 @@ Ein/Aus-Verbraucher mit der eingestellten Leistung und stellt bereit:
   läge zur Frist darunter, und SLEMS müsste für wenige Grad noch einmal
   erzwingen, was eine Wärmepumpe wegen ihrer Schaltdifferenz oft ablehnt.
   Unter **Minimum spätestens wieder nach** genau die Mindesttemperatur: Dieses
-  Ziel endet, sobald sie erreicht ist.
+  Ziel endet, sobald sie erreicht ist. Mit **Erzwingen bis Zieltemperatur**
+  ist das Ladeziel auch für den erzwungenen Lauf und die Freigabe davor die
+  Zieltemperatur, bis sie im Zeitraum einmal erreicht wurde.
 
 **Schaltdifferenz** (in der Konfiguration des Verbrauchers, mit
 Temperaturfühler; leer oder 0: keine): Viele Geräte starten eine Ladung erst,
@@ -511,6 +513,15 @@ Name des Verbrauchers, Block **Tagesziel**.
   erzwungenen Lauf (und eine Freigabe davor) für diese Temperatur, auch
   solange er noch darüber liegt und vor dem frühesten Beginn. Die Zeile
   **Plan** zeigt die Vorhersage, z. B. **ohne Heizen um 15:30 ca. 37 °C**.
+- **Erzwingen bis Zieltemperatur** (Temperaturziel, Schalter, Vorgabe aus;
+  mit einer **Quelle** über den Überschuss hinaus): Der erzwungene Lauf und
+  die Freigabe davor laden bis zur **Zieltemperatur** statt bis zum Minimum,
+  bis sie im Zeitraum einmal erreicht wurde. Der Speicher bekommt so jeden
+  Tag eine Vollladung, auch in Wochen ohne Überschuss; mit der
+  Preissteuerung in der günstigsten Zeit vor der Frist. Dafür kommt an trüben
+  Tagen mehr Energie aus Batterien oder Netz. **Aus** lädt nur der Überschuss
+  bis zur Zieltemperatur, ohne ihn hält SLEMS das Minimum. Ob das Ziel als
+  erreicht gilt, entscheidet weiterhin das Minimum.
 - **Minimum spätestens wieder nach** (Temperaturziel, optional, z. B. 3 h;
   0: aus): ein Sicherheitsnetz für die Zeit, die das Ziel nicht abdeckt,
   etwa Warmwasser nach dem Duschen am Abend. Fällt die Temperatur unter das

@@ -1566,6 +1566,12 @@
       "hot_water_compensate_switch_diff": {
         "name": "Warmwasser-Schaltdifferenz ausgleichen"
       },
+      "force_to_target": {
+        "name": "Erzwingen bis Zieltemperatur"
+      },
+      "hot_water_force_to_target": {
+        "name": "Warmwasser erzwingen bis Zieltemperatur"
+      },
       "vacation": {
         "name": "Urlaub"
       },

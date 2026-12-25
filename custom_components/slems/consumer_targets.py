@@ -57,6 +57,14 @@ would cool below it, while a heat pump usually declines a second start for a
 few kelvin. Under the safety net exactly the minimum, as the net ends once it
 is reached.
 
+*Forced up to the target temperature* (temperature target, optional
+``force_to_target``, with a source beyond the surplus): the forced run, the
+release before it and their planning count up to the target temperature
+instead of the minimum, until it was reached once in the period
+(``TargetState.to_target``): a full charge every day, also without surplus.
+The charge target is the target temperature then. Whether the target counts
+as met stays with the minimum, and the safety net is not affected.
+
 *Switching differential* of a release consumer (``switch_diff_k``, its own
 control starts a charge only that far below its set temperature; 0: none):
 SLEMS releases from the surplus only once the storage is that far below the
@@ -159,6 +167,9 @@ class TargetSettings:
     # Release consumer with a switching differential: the charge target for
     # the minimum is raised so its charge starts (see the module docstring).
     compensate_switch_diff: bool = False
+    # Temperature target with a source beyond the surplus: the forced run
+    # heats up to the target temperature instead of the minimum.
+    force_to_target: bool = False
     # Wallbox: charging now ends at this state of charge of the car (not a
     # daily target; kept here with the other settings of its card).
     charge_now_soc_pct: float = 100.0
@@ -508,6 +519,9 @@ class TargetState:
     # The consumer's own control would not start a charge now (switching
     # differential): not released from the surplus, a forced run waits for it.
     awaits_start: bool = False
+    # Temperature target: the forced run heats up to the target temperature
+    # (``TargetSettings.force_to_target``, not reached yet in this period).
+    to_target: bool = False
 
 
 def usable_power_w(hour: datetime, power_w: float, min_power_w: float, room_w: Mapping[datetime, float]) -> float:
@@ -627,6 +641,11 @@ def evaluate(
         lowest = temperature_c if temperature_at_end_c is None else min(temperature_c, temperature_at_end_c)
         missing_k = settings.min_temp_c - lowest
         reached = progress.done_for(settings) or temperature_c >= settings.target_temp_c
+        to_target = (
+            settings.force_to_target and settings.source is not TargetSource.SURPLUS and not reached
+        )
+        if to_target:
+            missing_k = max(missing_k, settings.target_temp_c - lowest)
         if missing_k <= 0:
             if waiting:
                 return TargetState(TargetMode.WAITING, end=end)
@@ -634,7 +653,7 @@ def evaluate(
         duration = _heating_time(missing_k, wh_per_k, power_w)
         latest = max(end - duration - START_MARGIN, earliest) if earliest is not None else end - duration - START_MARGIN
         if waiting:
-            return TargetState(TargetMode.WAITING, missing_k, latest, end)
+            return TargetState(TargetMode.WAITING, missing_k, latest, end, to_target=to_target)
         if may_force and local_now >= latest:
             mode = TargetMode.FORCED
         elif may_force and _in_window(settings, latest, end, local_now):
@@ -645,7 +664,7 @@ def evaluate(
             mode = TargetMode.BOOST
         else:
             mode = TargetMode.DONE if reached else TargetMode.SURPLUS
-        return TargetState(mode, missing_k, latest, end)
+        return TargetState(mode, missing_k, latest, end, to_target=to_target)
 
     earliest = window_start(settings, end)
     if settings.type is TargetType.SOC:
@@ -739,7 +758,7 @@ def charge_target_c(
         return None
     if target.net_since is not None:
         charge_c = settings.min_temp_c
-    elif target.mode not in (TargetMode.FORCED, TargetMode.WINDOW):
+    elif target.mode not in (TargetMode.FORCED, TargetMode.WINDOW) or target.to_target:
         return settings.target_temp_c
     else:
         reserve = CHARGE_RESERVE_FALLBACK_K if cooling_k is None else max(0.0, cooling_k)

@@ -92,7 +92,9 @@ the configured power and provides:
   the deadline, and SLEMS would have to force again for a few degrees, which a
   heat pump often declines because of its switching differential. Under
   **Minimum again within** exactly the minimum temperature: that target ends
-  once it is reached.
+  once it is reached. With **Force up to the target temperature** the charge
+  target is the target temperature for the forced run and the release before
+  it too, until it was reached once in the period.
 
 **Switching differential** (in the consumer's configuration, with a
 temperature sensor; empty or 0: none): many devices start a charge only once
@@ -483,6 +485,15 @@ the consumer, block **Daily target**.
   run (and a release before it) is planned for that temperature, also
   while it is still above the minimum and before the earliest start. The row
   **Plan** shows the forecast, e.g. **about 37 °C at 15:30 without heating**.
+- **Force up to the target temperature** (temperature target, switch, off by
+  default; with a **Source** beyond the surplus): the forced run and the
+  release before it heat up to the **Target temperature** instead of the
+  minimum, until it was reached once in the period. So the storage gets a
+  full charge every day, also in weeks without surplus; with the price aware
+  control in the cheapest time before the deadline. In return more energy
+  comes from the batteries or the grid on dull days. **Off**, only the
+  surplus heats up to the target temperature, without it SLEMS keeps the
+  minimum. Whether the target counts as met still depends on the minimum.
 - **Minimum again within** (temperature target, optional, e.g. 3 h; 0: off):
   a safety net for the time the target does not cover, e.g. hot water after
   showering in the evening. If the temperature falls below the minimum while

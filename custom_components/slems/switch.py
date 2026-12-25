@@ -50,7 +50,8 @@ SETTING_SWITCHES: dict[str, str] = {
 # before the earliest start. The release window before the forced run
 # ("window_before_forced") exists for a consumer with a release only, raising
 # the charge target by the switching differential ("compensate_switch_diff")
-# for one that has such a differential.
+# for one that has such a differential, the forced run up to the target
+# temperature ("force_to_target") for one with temperature sensors.
 TARGET_SWITCHES: dict[str, str] = {
     "target_priority": "priority",
     "target_earliest_enabled": "earliest_enabled",
@@ -97,6 +98,11 @@ async def async_setup_entry(
         if consumer.control_mode is ControlMode.RELEASE:
             async_add_entities(
                 [ConsumerTargetSwitch(coordinator, consumer, "window_before_forced", "window_before_forced")],
+                config_subentry_id=consumer.subentry_id,
+            )
+        if consumer.controllable and consumer.temperature_entity_ids:
+            async_add_entities(
+                [ConsumerTargetSwitch(coordinator, consumer, "force_to_target", "force_to_target")],
                 config_subentry_id=consumer.subentry_id,
             )
         if consumer.switch_diff_k > 0:
