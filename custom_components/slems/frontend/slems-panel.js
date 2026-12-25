@@ -485,8 +485,8 @@ const STRINGS = {
     targetMax: "Target temperature",
     targetMinAgain: "Minimum again within",
     targetNetUntil: "minimum by {time}",
-    targetNetChip: "safety net",
-    laneNet: "safety net: minimum by {until} (since {from})",
+    targetNetChip: "reheat to minimum",
+    laneNet: "reheat to minimum by {until}",
     targetDeadline: "Until",
     targetSource: "Source",
     targetPriority: "Before the batteries when short",
@@ -514,7 +514,7 @@ const STRINGS = {
     laneForced: "forced {from}–{until}",
     laneRunning: "running, until about {until}",
     laneDone: "reached",
-    laneLegend: { period: "Period", net: "Safety net", release: "Release", surplus: "Surplus window", forced: "Forced", running: "Running", deadline: "Deadline" },
+    laneLegend: { period: "Period", net: "Reheat to minimum", release: "Release", surplus: "Surplus window", forced: "Forced", running: "Running", deadline: "Deadline" },
     targetLatestPrice: "from {time} in the cheapest window",
     targetForcedPrice: "running in the cheapest window",
     targetLatestLimit: "forced from {time}, earlier because of the import limit",
@@ -1536,8 +1536,8 @@ const STRINGS = {
     targetMax: "Zieltemperatur",
     targetMinAgain: "Minimum spätestens wieder nach",
     targetNetUntil: "Minimum bis {time}",
-    targetNetChip: "Sicherheitsnetz",
-    laneNet: "Sicherheitsnetz: Minimum bis {until} (seit {from})",
+    targetNetChip: "Minimum nachladen",
+    laneNet: "Minimum nachladen bis {until}",
     targetDeadline: "Bis",
     targetSource: "Quelle",
     targetPriority: "Vor der Batterie, wenn knapp",
@@ -1565,7 +1565,7 @@ const STRINGS = {
     laneForced: "erzwungen {from}–{until}",
     laneRunning: "läuft, bis ca. {until}",
     laneDone: "erreicht",
-    laneLegend: { period: "Zeitraum", net: "Sicherheitsnetz", release: "Freigabe", surplus: "Überschuss-Fenster", forced: "Erzwungen", running: "Läuft", deadline: "Frist" },
+    laneLegend: { period: "Zeitraum", net: "Minimum nachladen", release: "Freigabe", surplus: "Überschuss-Fenster", forced: "Erzwungen", running: "Läuft", deadline: "Frist" },
     targetLatestPrice: "ab {time} im günstigsten Fenster",
     targetForcedPrice: "läuft im günstigsten Fenster",
     targetLatestLimit: "erzwungen ab {time}, früher wegen der Bezugsgrenze",
@@ -5192,7 +5192,15 @@ class SlemsPanel extends HTMLElement {
       if (forced) part("forced", ...forced, t.laneForced);
       if (surplus) part("surplus", ...surplus, t.laneSurplus, true);
       for (const [from, until] of merged) part("release", from, until, t.laneWindow);
-      if (net) part("net", ...net, t.laneNet, true);
+      // Its own control starts a charge only below this temperature (switching differential).
+      const below = attrs.target_start_below_c;
+      const startBelow = below === null || below === undefined
+        ? ""
+        : `, ${t.targetStartBelow.replace(
+            "{temperature}",
+            `${new Intl.NumberFormat(this._hass?.locale?.language || "en", { maximumFractionDigits: 1 }).format(below)} °C`
+          )}`;
+      if (net) part("net", ...net, `${t.laneNet}${startBelow}`, true);
       part("period", start, end, done ? `${t.lanePeriod} · ${t.laneDone}` : t.lanePeriod);
       if (!parts.length) continue;
       this._laneSpans.push({

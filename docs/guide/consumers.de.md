@@ -538,7 +538,7 @@ Name des Verbrauchers, Block **Tagesziel**.
   SLEMS den Verbraucher in der Zeit nicht steuern konnte oder sein eigener
   Thermostat ablehnte; eine externe Sperre nennt sie mit ihrer Dauer). Das
   Tagesziel selbst (erreicht, verfehlt, Zieltemperatur) bleibt davon
-  unberührt. Solange es gilt, zeigt die Karte den Chip **Sicherheitsnetz** und
+  unberührt. Solange es gilt, zeigt die Karte den Chip **Minimum nachladen** und
   **Minimum bis 23:00** statt der Frist, die Zeile **Plan** Freigabe und
   erzwungenen Lauf dafür, und die Bahn unter dem Tagesdiagramm das Ersatzziel
   gestrichelt umrandet mit einem gestrichelten Strich an seinem Ende.

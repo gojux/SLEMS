@@ -509,7 +509,7 @@ the consumer, block **Daily target**.
   so once (not when SLEMS could not control the consumer meanwhile or its
   own thermostat declined; an external block is named with its duration).
   The daily target itself (reached, missed, target temperature) is not
-  affected. Meanwhile the card shows the chip **safety net** and **minimum by
+  affected. Meanwhile the card shows the chip **reheat to minimum** and **minimum by
   23:00** instead of the deadline, the row **Plan** the release and the
   forced run for it, and the lane under the day chart the replacement target
   outlined dashed with a dashed mark at its end.
