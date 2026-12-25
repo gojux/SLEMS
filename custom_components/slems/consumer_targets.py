@@ -749,6 +749,11 @@ def charge_target_c(
     return charge_c
 
 
+# A charge that would start still counts as starting until the storage is
+# this much warmer than the threshold again (sensor noise at the threshold).
+START_HOLD_K = 0.5
+
+
 def charge_starts(
     settings: TargetSettings,
     target: TargetState,

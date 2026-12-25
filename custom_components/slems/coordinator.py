@@ -244,6 +244,7 @@ from .consumer_targets import (
     TargetSettings,
     TargetState,
     ESTIMATE_DAYS,
+    START_HOLD_K,
     START_MARGIN,
     NoPowerWatch,
     SurplusDemand,
@@ -1219,6 +1220,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         # release opened.
         self.target_start_below_c: dict[str, float] = {}
         self._release_lowest_c: dict[str, float] = {}
+        # Whether it would start a charge from the surplus / a forced run, as
+        # found last (kept by START_HOLD_K).
+        self._start_ready: dict[str, tuple[bool, bool]] = {}
         # Planned surplus window of a release consumer: (opens, closes, deadline).
         self.surplus_windows: dict[str, tuple[datetime, datetime, datetime]] = {}
         # What the debug log last said of a consumer's daily target (see _log_target).
@@ -6595,12 +6599,27 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             or temperature_c is None
             or state.mode in (TargetMode.NONE, TargetMode.DONE, TargetMode.WAITING)
         ):
+            if real:
+                self._start_ready.pop(subentry_id, None)
             return state, True
         lowest = min(self._release_lowest_c.get(subentry_id, temperature_c), temperature_c)
         cooling_k = self._cooling_until_end_k(subentry_id, state, local_now)
         minimum = state.mode in (TargetMode.FORCED, TargetMode.WINDOW)
         forced = state if minimum else replace(state, mode=TargetMode.FORCED)
-        forced_starts = charge_starts(settings, forced, lowest, cooling_k, diff)
+        # Once it would start, it does until the storage is clearly warmer
+        # again: a sensor that wavers at the threshold must not switch the
+        # plan back and forth.
+        was_surplus, was_forced = self._start_ready.get(subentry_id, (False, False))
+
+        def starts(target: TargetState, reference_c: float, was: bool) -> bool:
+            return charge_starts(
+                settings, target, reference_c - (START_HOLD_K if was else 0.0), cooling_k, diff
+            )
+
+        forced_starts = starts(forced, lowest, was_forced)
+        surplus_starts = minimum or starts(state, temperature_c, was_surplus)
+        if real:
+            self._start_ready[subentry_id] = (was_surplus if minimum else surplus_starts, forced_starts)
 
         def waits(target: TargetState, reference_c: float) -> TargetState:
             charge_c = charge_target_c(settings, target, cooling_k, switch_diff_k=diff, lowest_c=reference_c)
@@ -6610,7 +6629,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
 
         if minimum:
             return (state if forced_starts else waits(state, lowest)), forced_starts
-        if released or charge_starts(settings, state, temperature_c, cooling_k, diff):
+        if released or surplus_starts:
             return state, forced_starts
         # Not released: no window is planned for a run that would not start.
         self.surplus_windows.pop(subentry_id, None)

@@ -980,13 +980,18 @@ def test_release_waits_for_the_switching_differential() -> None:
     coordinator = SimpleNamespace(
         _runtime=SimpleNamespace(is_on=lambda subentry_id: on),
         _release_lowest_c={},
+        _start_ready={},
         _cooling_until_end_k=lambda *args: 1.2,
         target_start_below_c={},
         surplus_windows={"boiler": (local(11), local(13), local(15, 30))},
     )
 
-    def check(state: TargetState, temperature_c: float | None) -> tuple[TargetState, bool]:
+    def check(
+        state: TargetState, temperature_c: float | None, keep: bool = False
+    ) -> tuple[TargetState, bool]:
         coordinator.target_start_below_c.clear()
+        if not keep:
+            coordinator._start_ready.clear()
         return SlemsCoordinator._await_start(
             coordinator, consumer, settings, state, temperature_c, local(12), real=True
         )
@@ -1004,6 +1009,12 @@ def test_release_waits_for_the_switching_differential() -> None:
     state, _ = check(surplus, 42.0)
     assert (state.mode, state.awaits_start) == (TargetMode.SURPLUS, False)
     assert coordinator.target_start_below_c == {}
+    # A sensor wavering at the threshold does not switch back: only once the
+    # storage is 0.5 K warmer again.
+    assert not check(surplus, 42.3, keep=True)[0].awaits_start
+    assert not check(surplus, 42.5, keep=True)[0].awaits_start
+    assert check(surplus, 42.6, keep=True)[0].awaits_start
+    assert check(surplus, 42.3, keep=True)[0].awaits_start
     # Forced: stays forced, but the run is not expected while it would not start.
     forced = TargetState(TargetMode.FORCED, 1.0, local(12), local(15, 30))
     state, forced_starts = check(forced, 39.0)
