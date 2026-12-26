@@ -531,7 +531,9 @@ Name des Verbrauchers, Block **Tagesziel**.
   bis 23:00, auch über Mitternacht). Es wird wie eine Frist erfüllt: zuerst
   aus dem Überschuss mit Vorrang, mit der Preissteuerung im günstigsten
   Netzfenster, am Ende erzwungen, nach der **Quelle** (mit **Nur Überschuss**
-  ohne erzwungenen Lauf). Es endet, sobald das Minimum erreicht ist; danach
+  ohne erzwungenen Lauf). Es endet, sobald das Minimum erreicht ist, oder
+  sobald der Zeitraum des Tagesziels beginnt und dessen Frist früher liegt:
+  Dann übernimmt das Tagesziel. Danach
   wartet der Verbraucher wieder wie gewohnt. Wird das Minimum nicht
   rechtzeitig erreicht, bleibt er erzwungen, und eine Benachrichtigung
   **Minimum von … nicht rechtzeitig erreicht** meldet das einmal (nicht, wenn

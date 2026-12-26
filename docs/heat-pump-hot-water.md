@@ -306,7 +306,7 @@ actions:
         then:
           - wait_for_trigger:
               - trigger: template
-                value_template: "{{ not is_state('sensor.heat_pump_status', 'hot_water') }}"
+                value_template: "{{ states('sensor.heat_pump_status') not in ['hot_water', 'defrost', 'restart_delay'] }}"
                 for:
                   minutes: 10
             timeout: "02:00:00"
@@ -343,8 +343,9 @@ actions:
       # If the charge does not start (e.g. the boiler is warm enough), reset at once.
       - wait_template: "{{ is_state('sensor.heat_pump_status', 'hot_water') }}"
         timeout: "00:15:00"
-  # While a charge runs: wait for its end, 10 minutes out of hot water mode
-  # (a short defrost in between does not count), at most 2 hours.
+  # While a charge runs: wait for its end, 10 minutes neither in hot water
+  # mode nor defrosting or in the delay after it (the heat pump goes on
+  # charging after a defrost), at most 2 hours.
   - if:
       - condition: state
         entity_id: sensor.heat_pump_status
@@ -352,7 +353,7 @@ actions:
     then:
       - wait_for_trigger:
           - trigger: template
-            value_template: "{{ not is_state('sensor.heat_pump_status', 'hot_water') }}"
+            value_template: "{{ states('sensor.heat_pump_status') not in ['hot_water', 'defrost', 'restart_delay'] }}"
             for:
               minutes: 10
         timeout: "02:00:00"

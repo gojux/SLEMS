@@ -42,7 +42,8 @@ earliest start).
 temperature falls below the minimum while the next deadline is further away
 than ``min_again_h`` (after the deadline, before the earliest start, or early
 in the period), a replacement target "minimum by then" applies from that
-moment on (``TargetProgress.net_until``, fixed, also across midnight): first
+moment on (``TargetProgress.net_until``, fixed, also across midnight; until
+the period begins, if its deadline is earlier: the target covers it then): first
 the surplus, a cheaper window of the price aware control, the forced run
 before it as for a deadline, following the source. It ends once the minimum
 is reached; if it is not reached in time, it stays forced and is notified
@@ -360,13 +361,15 @@ class TargetProgress:
         if temperature_c >= settings.min_temp_c:
             self.end_net()
             return False
+        until = self.net_until or local_now + timedelta(hours=settings.min_again_h)
+        end = self.end or period_end(local_now, settings.deadline)
+        start = window_start(settings, end)
+        # The deadline of the period comes first: the target itself covers it,
+        # also one that began before the earliest start and reaches past it.
+        if (start is None or local_now >= start) and local_now < end <= until:
+            self.end_net()
+            return False
         if self.net_until is None:
-            until = local_now + timedelta(hours=settings.min_again_h)
-            end = self.end or period_end(local_now, settings.deadline)
-            start = window_start(settings, end)
-            # The deadline of the period comes first: the target itself covers it.
-            if (start is None or local_now >= start) and end <= until:
-                return False
             self.net_since, self.net_until = local_now, until
             self.net_missed = self.net_uncontrolled = self.net_declined = False
             self.net_blocked_s = 0.0

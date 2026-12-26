@@ -311,7 +311,7 @@ actions:
         then:
           - wait_for_trigger:
               - trigger: template
-                value_template: "{{ not is_state('sensor.waermepumpe_status', 'hot_water') }}"
+                value_template: "{{ states('sensor.waermepumpe_status') not in ['hot_water', 'defrost', 'restart_delay'] }}"
                 for:
                   minutes: 10
             timeout: "02:00:00"
@@ -348,9 +348,9 @@ actions:
       # Startet die Ladung nicht (z. B. Boiler schon warm genug), gleich zurück.
       - wait_template: "{{ is_state('sensor.waermepumpe_status', 'hot_water') }}"
         timeout: "00:15:00"
-  # Läuft eine Ladung: ihr Ende abwarten, 10 Minuten nicht mehr im
-  # Warmwasserbetrieb (ein kurzes Abtauen dazwischen zählt nicht), höchstens
-  # 2 Stunden.
+  # Läuft eine Ladung: ihr Ende abwarten, 10 Minuten weder im
+  # Warmwasserbetrieb noch im Abtauen oder in der Wartezeit danach (die
+  # Wärmepumpe lädt nach dem Abtauen weiter), höchstens 2 Stunden.
   - if:
       - condition: state
         entity_id: sensor.waermepumpe_status
@@ -358,7 +358,7 @@ actions:
     then:
       - wait_for_trigger:
           - trigger: template
-            value_template: "{{ not is_state('sensor.waermepumpe_status', 'hot_water') }}"
+            value_template: "{{ states('sensor.waermepumpe_status') not in ['hot_water', 'defrost', 'restart_delay'] }}"
             for:
               minutes: 10
         timeout: "02:00:00"

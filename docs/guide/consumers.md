@@ -503,7 +503,9 @@ the consumer, block **Daily target**.
   23:00, also across midnight). It is met like a deadline: first from the
   surplus with priority, with the price aware control in the cheapest grid
   window, at the end forced, following the **Source** (with **Surplus only**
-  without a forced run). It ends once the minimum is reached; then the
+  without a forced run). It ends once the minimum is reached, or once the
+  period of the daily target begins and its deadline is earlier: the daily
+  target takes over then. Then the
   consumer waits again as usual. If the minimum is not reached in time, it
   stays forced and a notification **Minimum of … not reached in time** says
   so once (not when SLEMS could not control the consumer meanwhile or its
