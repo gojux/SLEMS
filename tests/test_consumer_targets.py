@@ -961,6 +961,8 @@ def test_charge_target_compensates_the_switching_differential() -> None:
     assert charge_starts(settings, forced, 35.5, 1.2, 6.0)
     assert not charge_starts(settings, net, 34.5, None, 6.0)
     assert charge_starts(settings, net, 34.0, None, 6.0)
+    # A release still open while the target waits for its period: the minimum.
+    assert charge_target_c(settings, TargetState(TargetMode.WAITING), 1.2) == 40.0
     # From the surplus: the differential below the target temperature.
     assert not charge_starts(settings, surplus, 42.1, None, 6.0)
     assert charge_starts(settings, surplus, 42.0, None, 6.0)

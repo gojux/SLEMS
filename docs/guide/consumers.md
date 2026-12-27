@@ -92,7 +92,8 @@ the configured power and provides:
   the deadline, and SLEMS would have to force again for a few degrees, which a
   heat pump often declines because of its switching differential. Under
   **Minimum again within** exactly the minimum temperature: that target ends
-  once it is reached. With **Force up to the target temperature** the charge
+  once it is reached; the same while a release is still open before the
+  earliest start. With **Force up to the target temperature** the charge
   target is the target temperature for the forced run and the release before
   it too, until it was reached once in the period.
 

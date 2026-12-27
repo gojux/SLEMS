@@ -55,7 +55,8 @@ start) the minimum plus the cooling expected from now to the deadline: the
 minimum has to hold at the deadline, and a storage that stopped right at it
 would cool below it, while a heat pump usually declines a second start for a
 few kelvin. Under the safety net exactly the minimum, as the net ends once it
-is reached.
+is reached; the same while the target waits for its earliest start and a
+release is still open from before.
 
 *Forced up to the target temperature* (temperature target, optional
 ``force_to_target``, with a source beyond the surplus): the forced run, the
@@ -757,6 +758,10 @@ def charge_target_c(
     control, ``lowest_c`` the lowest temperature since the release opened."""
     if settings.type is not TargetType.TEMPERATURE or target is None:
         return None
+    if target.mode is TargetMode.WAITING:
+        # A release still open outside the period (after a safety net or the
+        # deadline): the target temperature belongs to the period only.
+        return settings.min_temp_c
     if target.net_since is not None:
         charge_c = settings.min_temp_c
     elif target.mode not in (TargetMode.FORCED, TargetMode.WINDOW) or target.to_target:

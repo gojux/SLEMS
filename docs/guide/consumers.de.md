@@ -97,7 +97,8 @@ Ein/Aus-Verbraucher mit der eingestellten Leistung und stellt bereit:
   läge zur Frist darunter, und SLEMS müsste für wenige Grad noch einmal
   erzwingen, was eine Wärmepumpe wegen ihrer Schaltdifferenz oft ablehnt.
   Unter **Minimum spätestens wieder nach** genau die Mindesttemperatur: Dieses
-  Ziel endet, sobald sie erreicht ist. Mit **Erzwingen bis Zieltemperatur**
+  Ziel endet, sobald sie erreicht ist; ebenso, solange eine Freigabe vor dem
+  frühesten Beginn noch offen ist. Mit **Erzwingen bis Zieltemperatur**
   ist das Ladeziel auch für den erzwungenen Lauf und die Freigabe davor die
   Zieltemperatur, bis sie im Zeitraum einmal erreicht wurde.
 
