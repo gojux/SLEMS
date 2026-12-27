@@ -40,10 +40,9 @@ earliest start).
 
 *Safety net* (temperature target, optional ``min_again_h``): if the
 temperature falls below the minimum while the next deadline is further away
-than ``min_again_h`` (after the deadline, before the earliest start, or early
-in the period), a replacement target "minimum by then" applies from that
-moment on (``TargetProgress.net_until``, fixed, also across midnight; until
-the period begins, if its deadline is earlier: the target covers it then): first
+than ``min_again_h`` (after the deadline or early in the period), a
+replacement target "minimum by then" applies from that moment on
+(``TargetProgress.net_until``, fixed, also across midnight): first
 the surplus, a cheaper window of the price aware control, the forced run
 before it as for a deadline, following the source. It ends once the minimum
 is reached; if it is not reached in time, it stays forced and is notified
@@ -363,10 +362,9 @@ class TargetProgress:
             return False
         until = self.net_until or local_now + timedelta(hours=settings.min_again_h)
         end = self.end or period_end(local_now, settings.deadline)
-        start = window_start(settings, end)
-        # The deadline of the period comes first: the target itself covers it,
-        # also one that began before the earliest start and reaches past it.
-        if (start is None or local_now >= start) and local_now < end <= until:
+        # The deadline of the period comes first: the target itself brings the
+        # minimum back in time, also while it still waits for its earliest start.
+        if local_now < end <= until:
             self.end_net()
             return False
         if self.net_until is None:

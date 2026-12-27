@@ -266,17 +266,20 @@ def test_safety_net_across_midnight_and_before_the_earliest_start() -> None:
     assert window_opens(settings, local(23, 20), local(1, 30, day=2), net_since=local(22, 30)) == local(22, 30)
     assert window_opens(settings, local(23, 50), local(1, 30, day=2), net_since=local(22, 30)) == local(22, 50)
     assert state(settings, progress, local(22, 30), temperature_c=35).mode is TargetMode.WINDOW
-    # Below the minimum shortly before the earliest start: once the period
-    # begins its deadline is earlier, the target itself takes over.
+    # Below the minimum before the earliest start, the deadline within the
+    # hours set: the target itself covers it, it waits for its earliest start.
     settings.min_again_h, settings.force_to_target = 12, True
     progress = TargetProgress(end=local(16))
     progress.track_net(settings, 35, local(9, 50))
-    assert progress.net_until == local(21, 50)
-    assert state(settings, progress, local(10), temperature_c=35).net_since == local(9, 50)
-    progress.track_net(settings, 35, local(11))
     assert progress.net_until is None
+    waiting = state(settings, progress, local(9, 50), temperature_c=35)
+    assert (waiting.mode, waiting.net_since) == (TargetMode.WAITING, None)
     taken_over = state(settings, progress, local(11), temperature_c=35)
     assert (taken_over.end, taken_over.net_since, taken_over.to_target) == (local(16), None, True)
+    # A replacement target from the night ends once the deadline is within reach.
+    progress.net_since, progress.net_until = local(5), local(17)
+    progress.track_net(settings, 35, local(5, 30))
+    assert progress.net_until is None
 
 
 
