@@ -495,7 +495,7 @@ GRID_2027 = {
         "module3_months": [1, 2, 3, 10, 11, 12],
     },
     "mainnetz": {
-        "source": "Mainnetz GmbH, Preisblätter Strom 2027, vorläufig (Stand 13.10.2026), Preisblatt 2 und 3",
+        "source": "Mainnetz GmbH, Preisblätter Strom 2027, final (Stand 17.12.2026), Preisblatt 2 und 3",
         "base_year": 72.00,
         "work": 7.99,
         "module1_year": 127.16,

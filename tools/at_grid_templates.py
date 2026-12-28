@@ -15,7 +15,9 @@ Sources:
 * levies of a whole grid area its operator lists (``AREA_LEVIES``),
 * levies: Erneuerbaren-Förderpauschale and -Förderbeitrag 2026 and the
   Elektrizitätsabgabe for households 2026, as published by the grid operators
-  (e.g. Netz Niederösterreich, Salzburg Netz price sheets 01/2026).
+  (e.g. Netz Niederösterreich, Salzburg Netz price sheets 01/2026),
+* levies 2027: Elektrizitätsabgabe from § 4 Abs. 2 ElAbgG, no
+  Erneuerbaren-Förderpauschale (§ 73 Abs. 1 EAG, BGBl. I Nr. 112/2026).
 
 Run from the repository root: ``python3 tools/at_grid_templates.py``. For a new
 year add its values; earlier files stay.
@@ -119,10 +121,35 @@ AREA_LEVIES = {
 }
 AREA_LEVIES_NOTE = {("Salzburg", 2027): "Gebrauchsabgabe Salzburg: Wert 2026 (Preisblatt Salzburg Netz 01/2026)"}
 
-SOURCE_LEVIES = (
-    "Erneuerbaren-Förderpauschale und -Förderbeitrag 2026, Elektrizitätsabgabe (0,1 ct/kWh für Haushalte 2026); "
-    "Preisblätter der Netzbetreiber 01/2026"
-)
+SOURCE_LEVIES = {
+    2026: "Erneuerbaren-Förderpauschale und -Förderbeitrag 2026, Elektrizitätsabgabe (0,1 ct/kWh für Haushalte 2026); "
+    "Preisblätter der Netzbetreiber 01/2026",
+    2027: "Elektrizitätsabgabe 1,5 ct/kWh (§ 4 Abs. 2 ElAbgG); keine Erneuerbaren-Förderpauschale 2027 "
+    "(§ 73 Abs. 1 EAG idF BGBl. I Nr. 112/2026); Erneuerbaren-Förderbeitrag 2027: Verordnung noch nicht kundgemacht "
+    "(Stand 28.12.2026)",
+}
+# Year -> items (name, unit, price) of a household and of interruptible supply, network level 7.
+LEVIES = {
+    2026: {
+        False: [
+            ("Erneuerbaren-Förderpauschale", "year", "19.02"),
+            ("Erneuerbaren-Förderbeitrag Netznutzung Pauschale", "year", "3.796"),
+            ("Erneuerbaren-Förderbeitrag Netznutzung", "kwh", "0.583"),
+            ("Erneuerbaren-Förderbeitrag Netzverlust", "kwh", "0.037"),
+            ("Elektrizitätsabgabe", "kwh", "0.1"),
+        ],
+        True: [
+            ("Erneuerbaren-Förderpauschale", "year", "19.02"),
+            ("Erneuerbaren-Förderbeitrag Netznutzung", "kwh", "0.347"),
+            ("Erneuerbaren-Förderbeitrag Netzverlust", "kwh", "0.037"),
+            ("Elektrizitätsabgabe", "kwh", "0.1"),
+        ],
+    },
+    2027: {
+        False: [("Elektrizitätsabgabe", "kwh", "1.5")],
+        True: [("Elektrizitätsabgabe", "kwh", "1.5")],
+    },
+}
 
 
 def _number(value: float) -> str:
@@ -218,37 +245,29 @@ def grid_2027(area: str, interruptible: bool) -> list[tuple[Path, str]]:
     return files
 
 
-def levies(interruptible: bool) -> tuple[Path, str]:
+def levies(year: int, interruptible: bool) -> tuple[Path, str]:
     kind = "ne7-unterbrechbar" if interruptible else "ne7"
     title = "Abgaben Österreich, Netzebene 7" + (" unterbrechbar" if interruptible else " (Haushalt)")
-    items = ["  - {name: Erneuerbaren-Förderpauschale, side: import, group: levies, unit: year, price: 19.02}"]
-    if interruptible:
-        items.append("  - {name: Erneuerbaren-Förderbeitrag Netznutzung, side: import, group: levies, unit: kwh, price: 0.347}")
-    else:
-        items += [
-            "  - {name: Erneuerbaren-Förderbeitrag Netznutzung Pauschale, side: import, group: levies, unit: year, price: 3.796}",
-            "  - {name: Erneuerbaren-Förderbeitrag Netznutzung, side: import, group: levies, unit: kwh, price: 0.583}",
-        ]
-    items += [
-        "  - {name: Erneuerbaren-Förderbeitrag Netzverlust, side: import, group: levies, unit: kwh, price: 0.037}",
-        "  - {name: Elektrizitätsabgabe, side: import, group: levies, unit: kwh, price: 0.1}",
+    items = [
+        f"  - {{name: {name}, side: import, group: levies, unit: {unit}, price: {price}}}"
+        for name, unit, price in LEVIES[year][interruptible]
     ]
     text = (
         "format: slems-tariff\nversion: 1\n"
         f"id: at/levies/{kind}\n"
         f"name: {title}\n"
         f"household: {'false' if interruptible else 'true'}\n"
-        "country: AT\ncurrency: EUR\nyear: 2026\nparts: [levies]\n"
-        "valid_from: 2026-01-01\nvalid_to: 2026-12-31\n"
-        f"source: \"{SOURCE_LEVIES}\"\n" + VAT + "items:\n" + "\n".join(items) + "\n"
+        f"country: AT\ncurrency: EUR\nyear: {year}\nparts: [levies]\n"
+        f"valid_from: {year}-01-01\nvalid_to: {year}-12-31\n"
+        f"source: \"{SOURCE_LEVIES[year]}\"\n" + VAT + "items:\n" + "\n".join(items) + "\n"
     )
-    return OUT / "levies" / f"2026-01-01_{kind}.yaml", text
+    return OUT / "levies" / f"{year}-01-01_{kind}.yaml", text
 
 
 def main() -> None:
     files = [grid_2026(area, interruptible) for area in OPERATORS for interruptible in (False, True)]
     files += [file for area in OPERATORS for interruptible in (False, True) for file in grid_2027(area, interruptible)]
-    files += [levies(False), levies(True)]
+    files += [levies(year, interruptible) for year in LEVIES for interruptible in (False, True)]
     for path, text in files:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")

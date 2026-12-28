@@ -1,0 +1,17 @@
+format: slems-tariff
+version: 1
+id: at/levies/ne7-unterbrechbar
+name: Abgaben Österreich, Netzebene 7 unterbrechbar
+household: false
+country: AT
+currency: EUR
+year: 2027
+parts: [levies]
+valid_from: 2027-01-01
+valid_to: 2027-12-31
+source: "Elektrizitätsabgabe 1,5 ct/kWh (§ 4 Abs. 2 ElAbgG); keine Erneuerbaren-Förderpauschale 2027 (§ 73 Abs. 1 EAG idF BGBl. I Nr. 112/2026); Erneuerbaren-Förderbeitrag 2027: Verordnung noch nicht kundgemacht (Stand 28.12.2026)"
+vat_pct:
+  import: {energy: 20, grid: 20, levies: 20}
+  export: {energy: 0, grid: 20, levies: 20}
+items:
+  - {name: Elektrizitätsabgabe, side: import, group: levies, unit: kwh, price: 1.5}
