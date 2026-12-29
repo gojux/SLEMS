@@ -55,6 +55,10 @@ def state_of(coordinator: SlemsCoordinator) -> dict[str, Any]:
     return {name: plain(value, own) for name, value in vars(coordinator).items()}
 
 
+def storage(temperature_c: float) -> ConsumerState:
+    return ConsumerState(power_w=0.0, temperature_c=temperature_c, temperatures_c=(temperature_c,))
+
+
 def test_simulated_targets_leave_the_state_of_the_control() -> None:
     dt_util.set_default_time_zone(dt_util.get_time_zone("Europe/Vienna"))
     zone = dt_util.get_default_time_zone()
@@ -62,7 +66,17 @@ def test_simulated_targets_leave_the_state_of_the_control() -> None:
     release = replace(
         consumer(), control_mode=ControlMode.RELEASE, control_entity_id=None, nominal_power_w=2000, max_power_w=None
     )
-    coordinator = SlemsCoordinator(MagicMock(), MagicMock(), [], [release], "device")
+    # A storage with a switching differential: its control starts a charge
+    # only 5 K below the charge target.
+    boiler = replace(
+        release,
+        subentry_id="boiler",
+        name="Boiler",
+        nominal_power_w=2800,
+        temperature_entity_ids=("sensor.boiler",),
+        switch_diff_k=5.0,
+    )
+    coordinator = SlemsCoordinator(MagicMock(), MagicMock(), [], [release, boiler], "device")
     coordinator.settings = replace(coordinator.settings, price_control=True, price_min_gain_ct=1.0)
     coordinator.consumer_targets["rod"] = TargetSettings(
         type=TargetType.ENERGY,
@@ -74,6 +88,18 @@ def test_simulated_targets_leave_the_state_of_the_control() -> None:
         window_before_forced=True,
     )
     coordinator.target_progress["rod"] = TargetProgress(end=now.replace(hour=16))
+    coordinator.consumer_targets["boiler"] = TargetSettings(
+        type=TargetType.TEMPERATURE,
+        min_temp_c=40.0,
+        target_temp_c=48.0,
+        deadline=clock(9, 0),
+        source=TargetSource.GRID,
+        release_window_min=150.0,
+        window_before_forced=True,
+    )
+    coordinator.target_progress["boiler"] = TargetProgress(end=now.replace(hour=9))
+    # Released already: the lowest temperature since then is kept.
+    coordinator._runtime.update("boiler", True, 0.0)
     # Cheap at 13:00–14:00, so a cheaper start is chosen for the forced run.
     coordinator._import_prices = lambda wall_now, until, *args, **kwargs: {
         now.replace(hour=hour, minute=minute): 10.0 if hour == 13 else 30.0
@@ -84,17 +110,25 @@ def test_simulated_targets_leave_the_state_of_the_control() -> None:
     pv = dict(zip(hours, [0.0, 300.0, 600.0, 900.0, 800.0, 600.0, 300.0, 0.0, 0.0]))
     snapshot = SystemSnapshot(
         consumption_forecast=ConsumptionForecast(total={hour: 400.0 for hour in hours}, heat_pump={}),
-        consumers={"rod": ConsumerState(power_w=0.0)},
+        consumers={"rod": ConsumerState(power_w=0.0), "boiler": storage(38.0)},
         pv_forecast=pv,
     )
 
     coordinator._target_states(snapshot, None, pv, None, now)
     assert coordinator.surplus_windows["rod"], "a surplus window is planned"
     assert coordinator._price_starts["rod"], "a cheaper start is chosen"
+    # Forced for the minimum, but 2 K below it the storage's control does not start.
+    assert coordinator.target_states["boiler"].awaits_start
+    assert coordinator._release_lowest_c == {"boiler": 38.0}
     before = state_of(coordinator)
 
-    # Other settings and another forecast: the simulation plans differently.
-    simulated = replace(snapshot, pv_forecast={hour: wh * 3 for hour, wh in pv.items()})
+    # Other settings, another forecast and a colder storage, which would
+    # start: the simulation plans differently.
+    simulated = replace(
+        snapshot,
+        pv_forecast={hour: wh * 3 for hour, wh in pv.items()},
+        consumers={**snapshot.consumers, "boiler": storage(34.0)},
+    )
     control = replace(coordinator.settings, price_control=False)
     with coordinator.simulated_targets(simulated, None, None, now + timedelta(minutes=1), control, None):
         assert state_of(coordinator) != before, "the simulation plans something else"
