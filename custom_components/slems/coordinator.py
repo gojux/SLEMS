@@ -245,6 +245,8 @@ from .consumer_targets import (
     TargetState,
     ESTIMATE_DAYS,
     START_HOLD_K,
+    SURPLUS_WINDOW_KEEP,
+    SURPLUS_WINDOW_KEEP_WH,
     START_MARGIN,
     NoPowerWatch,
     SurplusDemand,
@@ -261,7 +263,7 @@ from .consumer_targets import (
     next_period_demand,
     period_end,
     no_power_threshold_s,
-    plan_surplus_window,
+    plan_surplus_cover,
     remaining,
     run_load,
     surplus_demand,
@@ -1225,6 +1227,11 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self._start_ready: dict[str, tuple[bool, bool]] = {}
         # Planned surplus window of a release consumer: (opens, closes, deadline).
         self.surplus_windows: dict[str, tuple[datetime, datetime, datetime]] = {}
+        # Energy (Wh) the surplus covers of a run in that window when planned,
+        # and in the best covered one (the debug log).
+        self._surplus_window_cover: dict[str, tuple[float, float]] = {}
+        # Cheaper start chosen for a consumer's forced run: (start, deadline).
+        self._price_starts: dict[str, tuple[datetime, datetime]] = {}
         # What the debug log last said of a consumer's daily target (see _log_target).
         self._target_logged: dict[str, tuple] = {}
         # Forced runs of daily targets that have begun: the deadline they are
@@ -5471,11 +5478,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         power_w: float,
     ) -> TargetState:
         """Planned window of a release consumer for its run from the surplus
-        (see consumer_targets.plan_surplus_window), released for it
+        (see consumer_targets.plan_surplus_cover), released for it
         (*planned*) unless its source is the surplus only.
 
-        Before the window opens it follows the forecast; once open it is kept
-        until it closes, so the automation gets one window.
+        Before the window opens it follows the forecast, moving only to a
+        clearly better covered one; once open it is kept until it closes, so
+        the automation gets one window.
         """
         subentry_id = consumer.subentry_id
         if (
@@ -5505,8 +5513,8 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 if energy
                 else max(timedelta(minutes=settings.release_window_min or 60), min_run)
             )
-            window = (
-                plan_surplus_window(
+            plan = (
+                plan_surplus_cover(
                     hourly_surplus,
                     start,
                     end,
@@ -5515,14 +5523,18 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     window=timedelta(minutes=settings.release_window_min),
                     # A hot water charge goes on after the release closes.
                     runs_on=run if consumer.hot_water_release else min_run,
+                    keep=kept[0] if kept is not None and kept[2] == state.end else None,
                 )
                 if hourly_surplus is not None and end > start
                 else None
             )
-            if window is None:
+            if plan is None:
                 self.surplus_windows.pop(subentry_id, None)
+                self._surplus_window_cover.pop(subentry_id, None)
                 return state
+            window = plan[:2]
             self.surplus_windows[subentry_id] = (*window, state.end)
+            self._surplus_window_cover[subentry_id] = plan[2:]
         if (
             settings.source is not TargetSource.SURPLUS
             and window[0] <= local_now < window[1]
@@ -5877,11 +5889,17 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 ),
                 wall_now,
                 short=energy is not None and surplus < energy + battery_need,
+                still_short=energy is not None
+                and surplus
+                < energy
+                + battery_need
+                + max((energy + battery_need) * SURPLUS_WINDOW_KEEP, SURPLUS_WINDOW_KEEP_WH),
                 power_w=power,
                 pv_forecast=pv_forecast,
                 consumption=consumption,
                 control=control,
                 tariff=tariff,
+                real=real,
             )
             self.target_states[consumer.subentry_id] = self._surplus_window(
                 consumer,
@@ -6250,9 +6268,17 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         if consumer.hot_water_release and (mode := self.hass.states.get(consumer.mode_entity_id)) is not None:
             operation = mode.state
         window = self.surplus_windows.get(consumer.subentry_id)
-        key = (state.mode, state.net_since is not None, window[:2] if window else None, operation, state.limited)
+        # A cheaper start lies on a quarter hour until its run is forced.
+        cheaper = (
+            state.latest_start if state.price_window and state.mode is not TargetMode.FORCED else None
+        )
+        key = (
+            state.mode, state.net_since is not None, window[:2] if window else None, operation,
+            state.limited, state.price_window, cheaper,
+        )
         if self._target_logged.get(consumer.subentry_id) == key:
             return
+        cover = self._surplus_window_cover.get(consumer.subentry_id) if window else None
         self._target_logged[consumer.subentry_id] = key
 
         def clock(moment: datetime | None) -> str:
@@ -6269,7 +6295,12 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             (" (cheaper window)" if state.price_window else "")
             + (" (below the import limit)" if state.limited else ""),
             clock(state.end),
-            f"{clock(window[0])}-{clock(window[1])}" if window else "-",
+            (
+                f"{clock(window[0])}-{clock(window[1])}"
+                + (f" (covers {cover[0]:.0f} Wh of a run, the best {cover[1]:.0f} Wh)" if cover else "")
+                if window
+                else "-"
+            ),
             "-" if temperature_c is None else f"{temperature_c:.1f} °C",
             operation or "-",
         )
@@ -6343,12 +6374,15 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         control cannot run in between.
         """
         saved = {name: getattr(self, name) for name in self._TARGET_FIELDS}
+        # Changed in place, and the real plan keeps its window from cycle to cycle.
+        windows, cover = dict(self.surplus_windows), dict(self._surplus_window_cover)
         try:
             self._target_states(snapshot, battery, snapshot.pv_forecast, load, wall_now, control, tariff)
             yield
         finally:
             for name, value in saved.items():
                 setattr(self, name, value)
+            self.surplus_windows, self._surplus_window_cover = windows, cover
 
     def _keep_forced(
         self,
@@ -6476,36 +6510,52 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         wall_now: datetime,
         *,
         short: bool,
+        still_short: bool,
         power_w: float,
         pv_forecast: PvForecast | None,
         consumption: ConsumptionForecast | None,
         control: ControlSettings | None = None,
         tariff: Tariff | None = None,
+        real: bool = True,
     ) -> TargetState:
         """Move the forced run of a target with the source "grid" into a cheaper
         window if the surplus is short for it anyway (see price_hold); a
-        window's cost from ``_run_prices``."""
+        window's cost from ``_run_prices``.
+
+        A chosen start is kept for its period (``real`` only): it stays while
+        the surplus is ``still_short``, nearly enough, and moves only to a
+        clearly cheaper one (see cheapest_start). Both follow the PV forecast
+        corrected every cycle, where a bare threshold takes turns."""
         control = control or self.settings
-        if (
-            not control.price_control
-            or not short
-            or settings.source is not TargetSource.GRID
-            or state.mode not in (TargetMode.SURPLUS, TargetMode.BOOST, TargetMode.WINDOW)
-            or state.latest_start is None
-            or state.end is None
-        ):
-            return state
-        prices = self._run_prices(consumer, power_w, wall_now, state.end, pv_forecast, consumption, tariff)
-        if prices is None:
-            return state
+        subentry_id = consumer.subentry_id
+        kept = self._price_starts.get(subentry_id) if real else None
+        if kept is not None and kept[1] != state.end:
+            kept = None
+        start = None
         local_now = dt_util.as_local(wall_now)
-        start = cheapest_start(
-            prices,
-            local_now,
-            state.latest_start,
-            state.end - START_MARGIN - state.latest_start,
-            control.price_min_gain_ct,
-        )
+        if (
+            control.price_control
+            and (short or (kept is not None and still_short))
+            and settings.source is TargetSource.GRID
+            and state.mode in (TargetMode.SURPLUS, TargetMode.BOOST, TargetMode.WINDOW)
+            and state.latest_start is not None
+            and state.end is not None
+        ):
+            prices = self._run_prices(consumer, power_w, wall_now, state.end, pv_forecast, consumption, tariff)
+            if prices is not None:
+                start = cheapest_start(
+                    prices,
+                    local_now,
+                    state.latest_start,
+                    state.end - START_MARGIN - state.latest_start,
+                    control.price_min_gain_ct,
+                    keep=kept[0] if kept is not None else None,
+                )
+        if real:
+            if start is None or state.end is None:
+                self._price_starts.pop(subentry_id, None)
+            else:
+                self._price_starts[subentry_id] = (start, state.end)
         if start is None:
             return state
         opens = window_opens(settings, start, state.end, net_since=state.net_since)

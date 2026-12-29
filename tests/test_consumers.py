@@ -514,7 +514,7 @@ def test_surplus_window_is_kept_once_open_and_releases() -> None:
         surplus_window=SurplusWindow.RELEASE,
         release_window_min=120,
     )
-    coordinator = SimpleNamespace(surplus_windows={}, target_energy_wh={"rod": 2800.0})
+    coordinator = SimpleNamespace(surplus_windows={}, _surplus_window_cover={}, target_energy_wh={"rod": 2800.0})
     state = TargetState(TargetMode.SURPLUS, end=day.replace(hour=15, minute=30))
     plan = SlemsCoordinator._surplus_window
     surplus = {day.replace(hour=12): 3000.0}
@@ -558,7 +558,7 @@ def test_surplus_window_counts_what_runs_on_after_it_closes() -> None:
     surplus = {day.replace(hour=10): 3000.0, day.replace(hour=11): 3000.0}
 
     def planned(config):
-        coordinator = SimpleNamespace(surplus_windows={}, target_energy_wh={"rod": 5600.0})
+        coordinator = SimpleNamespace(surplus_windows={}, _surplus_window_cover={}, target_energy_wh={"rod": 5600.0})
         SlemsCoordinator._surplus_window(
             coordinator, config, settings, state, day.replace(hour=9), hourly_surplus=surplus, power_w=2800.0
         )

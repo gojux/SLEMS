@@ -818,6 +818,11 @@ def _net_state(
 
 
 SURPLUS_WINDOW_STEP = timedelta(minutes=15)
+# A planned surplus window moves only to one covering this share more of a
+# run, and at least this energy: on a day with little surplus a share alone
+# is a few Wh.
+SURPLUS_WINDOW_KEEP = 0.05
+SURPLUS_WINDOW_KEEP_WH = 100.0
 
 
 def plan_surplus_window(
@@ -829,9 +834,30 @@ def plan_surplus_window(
     power_w: float,
     window: timedelta,
     runs_on: timedelta = timedelta(0),
+    keep: datetime | None = None,
 ) -> tuple[datetime, datetime] | None:
+    """The window of ``plan_surplus_cover`` alone."""
+    plan = plan_surplus_cover(
+        surplus_w, start, end, run=run, power_w=power_w, window=window, runs_on=runs_on, keep=keep
+    )
+    return None if plan is None else plan[:2]
+
+
+def plan_surplus_cover(
+    surplus_w: Mapping[datetime, float],
+    start: datetime,
+    end: datetime,
+    *,
+    run: timedelta,
+    power_w: float,
+    window: timedelta,
+    runs_on: timedelta = timedelta(0),
+    keep: datetime | None = None,
+) -> tuple[datetime, datetime, float, float] | None:
     """Window between ``start`` and ``end`` whose runs the forecast surplus
-    covers best, None without any surplus for them.
+    covers best, None without any surplus for them; with the energy (Wh) it
+    covers of a run, the mean of all starts in it, and that of the best
+    covered window.
 
     ``surplus_w`` is the mean forecast surplus per hour (start of the hour ->
     W). The automation can start a run anywhere in the window, so all starts
@@ -840,14 +866,20 @@ def plan_surplus_window(
     is later (a minimum runtime, a charge that goes on). The window is ``window``
     long (at least the run). Of equally covered ones the one with the most
     surplus, as the forecast may be too high; of equal ones the earliest.
+
+    ``keep``: the start planned so far. It stays unless another one covers
+    clearly more (``SURPLUS_WINDOW_KEEP``, ``SURPLUS_WINDOW_KEEP_WH``): the
+    forecast is corrected with the production of the day every cycle, and two
+    starts covered about equally would take turns with it.
     """
     if run <= timedelta(0) or power_w <= 0 or end <= start:
         return None
     length = min(max(window, run), end - start)
 
     def score(opens: datetime) -> tuple[float, float]:
-        covered_wh, surplus_wh, begin, closes = 0.0, 0.0, opens, opens + length
+        covered_wh, surplus_wh, begin, closes, starts = 0.0, 0.0, opens, opens + length, 0
         while begin < closes:
+            starts += 1
             moment, until = begin, min(begin + run, max(closes, begin + runs_on))
             while moment < until:
                 hour = moment.replace(minute=0, second=0, microsecond=0)
@@ -858,7 +890,7 @@ def plan_surplus_window(
                 surplus_wh += forecast * hours
                 moment = step
             begin += SURPLUS_WINDOW_STEP
-        return covered_wh, surplus_wh
+        return covered_wh / starts, surplus_wh / starts
 
     first = start.replace(second=0, microsecond=0)
     first += timedelta(minutes=-first.minute % 15)
@@ -869,7 +901,14 @@ def plan_surplus_window(
         if covered > best_covered + 1e-6 or (covered > best_covered - 1e-6 and surplus > best_surplus + 1e-6):
             best, best_covered, best_surplus = moment, covered, surplus
         moment += SURPLUS_WINDOW_STEP
-    return None if best is None else (best, best + length)
+    if best is None:
+        return None
+    covered = best_covered
+    if keep is not None and keep != best and min(first, last) <= keep <= last:
+        kept_covered = score(keep)[0]
+        if best_covered <= kept_covered + max(kept_covered * SURPLUS_WINDOW_KEEP, SURPLUS_WINDOW_KEEP_WH):
+            best, covered = keep, kept_covered
+    return best, best + length, covered, best_covered
 
 
 def without_own_charge(

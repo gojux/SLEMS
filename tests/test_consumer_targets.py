@@ -731,6 +731,33 @@ def test_planned_surplus_window() -> None:
     assert plan_surplus_window({}, local(9), local(15), run=timedelta(hours=1), power_w=2800, window=timedelta(0)) is None
 
 
+def test_planned_surplus_window_stays_unless_clearly_better() -> None:
+    from custom_components.slems.consumer_targets import plan_surplus_window
+
+    surplus = {local(10): 1000.0, local(11): 3000.0, local(12): 3000.0, local(13): 2000.0}
+
+    def plan(start: datetime, keep: datetime | None, forecast: dict = surplus) -> tuple[datetime, datetime]:
+        return plan_surplus_window(
+            forecast, start, local(15, 30), run=timedelta(hours=1), power_w=2800,
+            window=timedelta(minutes=150), keep=keep,
+        )
+
+    assert plan(local(9), None) == (local(10, 45), local(13, 15))
+    # Covered about as well: the planned one stays, also with a forecast that
+    # wavers between the two.
+    assert plan(local(9), local(11)) == (local(11), local(13, 30))
+    wavering = {hour: watts * 1.01 for hour, watts in surplus.items()}
+    assert plan(local(9), local(11), wavering) == (local(11), local(13, 30))
+    # Clearly worse covered: it moves.
+    assert plan(local(9), local(9)) == (local(10, 45), local(13, 15))
+    # No longer possible: planned anew.
+    assert plan(local(11, 30), local(10, 45)) == (local(11, 30), local(14))
+    # Little surplus: a large share more is still only a few Wh, it stays.
+    little = {hour: watts * 0.05 for hour, watts in surplus.items()}
+    assert plan(local(9), None, little) == (local(10, 30), local(13))
+    assert plan(local(9), local(9), little) == (local(9), local(11, 30))
+
+
 def test_surplus_window_counts_all_starts_in_it() -> None:
     from custom_components.slems.consumer_targets import plan_surplus_window
 

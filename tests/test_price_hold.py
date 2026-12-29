@@ -106,6 +106,27 @@ def test_cheapest_start_of_a_forced_run() -> None:
     assert cheapest_start(prices, latest, latest, two_hours, 2.0) is None
 
 
+def test_cheapest_start_keeps_the_chosen_one() -> None:
+    now = evening()  # 18:00
+    two_hours = timedelta(hours=2)
+    latest = now + timedelta(hours=4)
+    # 20:00–22:00 costs 21 ct, 21:00–23:00 21.3 ct, the latest start 29.3 ct.
+    prices = dict(zip(hours(now, 6), [40.0, 35.0, 20.0, 22.0, 20.6, 38.0]))
+    assert cheapest_start(prices, now, latest, two_hours, 2.0) == now + timedelta(hours=2)
+    # Chosen before and about as cheap: it stays.
+    kept = now + timedelta(hours=3)
+    assert cheapest_start(prices, now, latest, two_hours, 2.0, keep=kept) == kept
+    # Clearly more expensive (19:00–21:00: 27.5 ct): the cheapest one.
+    assert cheapest_start(prices, now, latest, two_hours, 2.0, keep=now + timedelta(hours=1)) == now + timedelta(hours=2)
+    # A start that has passed goes on from now, here far more expensive.
+    assert cheapest_start(prices, now, latest, two_hours, 2.0, keep=now - timedelta(hours=1)) == now + timedelta(hours=2)
+    # The gain just missed (8.3 ct): no start anew, but a chosen one stays.
+    assert cheapest_start(prices, now, latest, two_hours, 8.5) is None
+    best = now + timedelta(hours=2)
+    assert cheapest_start(prices, now, latest, two_hours, 8.5, keep=best) == best
+    assert cheapest_start(prices, now, latest, two_hours, 9.5, keep=best) is None
+
+
 def test_holds_in_cheap_quarter_hours() -> None:
     from custom_components.slems.grid_charge import QUARTER
 

@@ -65,6 +65,11 @@ class PriceHold:
         return self.limits_w.get(slot_start(moment, self.period))
 
 
+# A chosen start of a forced run moves only to one cheaper by more than this
+# (mean import price of the run, ct/kWh).
+START_KEEP_CT = 0.5
+
+
 def cheapest_start(
     prices: Mapping[datetime, float | None],
     first: datetime,
@@ -72,12 +77,18 @@ def cheapest_start(
     duration: timedelta,
     min_gain_ct: float,
     period: timedelta = QUARTER,
+    keep: datetime | None = None,
 ) -> datetime | None:
     """Start between ``first`` and ``latest`` of a run of ``duration`` with the
     lowest mean import price (``prices`` per local period start).
 
     None if it is not cheaper than starting at ``latest`` by ``min_gain_ct``,
     or a price in the way is missing.
+
+    ``keep``: the start chosen so far (one that has passed goes on from
+    ``first``). It stays unless another one is cheaper by more than
+    ``START_KEEP_CT`` or it lost its gain by that much: the prices hold the
+    part the forecast surplus covers, which changes a little every cycle.
     """
     if first >= latest or duration <= timedelta(0):
         return None
@@ -109,6 +120,15 @@ def cheapest_start(
         value = mean(start)
         if value is not None and (best is None or value < best[0]):
             best = (value, start)
+    if keep is not None and best is not None:
+        held = max(keep, first)
+        value = mean(held) if held < latest else None
+        if (
+            value is not None
+            and value <= best[0] + START_KEEP_CT
+            and value <= base - max(0.0, min_gain_ct - START_KEEP_CT)
+        ):
+            return held
     if best is None or best[0] > base - min_gain_ct:
         return None
     return best[1]

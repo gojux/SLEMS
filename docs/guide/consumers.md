@@ -157,8 +157,9 @@ In the **Settings** tab under **Consumers** › name of the consumer, block
   window**) and the day chart show it, and it is also released for
   the planned window, also while the surplus dips, so the automation can wait
   for its moment; a part may then come from the batteries or the grid. With
-  the source **Surplus only** the window is only shown. Once open, the window stays as
-  planned until it closes.
+  the source **Surplus only** the window is only shown. Before it opens the window follows the
+  forecast, but moves only if another position is clearly better covered.
+  Once open, it stays as planned until it closes.
 
 While the automation has not started the device, it draws nothing: SLEMS
 keeps the release on and gives the surplus to the batteries meanwhile (as

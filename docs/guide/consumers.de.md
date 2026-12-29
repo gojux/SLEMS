@@ -166,8 +166,9 @@ Im Reiter **Einstellungen** unter **Verbraucher** › Name des Verbrauchers, Blo
   zusätzlich für das geplante Fenster freigegeben, auch wenn der Überschuss
   kurz fehlt, damit die Automation auf ihren Moment warten kann; dann kann ein
   Teil aus Batterien oder Netz kommen. Mit der Quelle **Nur Überschuss** wird
-  das Fenster nur angezeigt. Einmal offen,
-  bleibt das Fenster wie geplant, bis es schließt.
+  das Fenster nur angezeigt. Vor dem Öffnen folgt das Fenster der Prognose,
+  verschiebt sich aber nur, wenn eine andere Lage deutlich besser abgedeckt
+  ist. Einmal offen, bleibt es wie geplant, bis es schließt.
 
 Startet die Automation das Gerät noch nicht, zieht es nichts: SLEMS lässt
 die Freigabe dann an und gibt den Überschuss solange den Batterien (wie bei
