@@ -202,8 +202,10 @@ async def _async_day_values(
 def pv_displaced_wh(history: ControlHistory, day: date) -> float | None:
     """PV surplus the batteries could not take because of the energy held for
     peaks: exported with full batteries, at most what SLEMS had more in them at
-    the start of the day than the usual plant. None without peak shaving or
-    without a measured start."""
+    the start of the day than the usual plant. Not what the energy charged from
+    the grid by the price aware control took the room of (in the batteries when
+    they got full): that is in the measured saving of its runs. None without
+    peak shaving or without a measured start."""
     record = history.days.get(day.isoformat(), {})
     start_wh = record.get("start_wh")
     usual_wh = history.usual_start_wh(day)
@@ -214,7 +216,8 @@ def pv_displaced_wh(history: ControlHistory, day: date) -> float | None:
         or record.get("start_s", START_WITHIN_S) >= START_WITHIN_S
     ):
         return None
-    return min(record.get("export_full_wh", 0.0), max(0.0, start_wh - usual_wh))
+    exported = max(0.0, record.get("export_full_wh", 0.0) - record.get("grid_stored_full_wh", 0.0))
+    return min(exported, max(0.0, start_wh - usual_wh))
 
 
 def _mean_price(prices: dict[datetime, float | None], energy: dict[datetime, float]) -> float | None:

@@ -189,6 +189,7 @@ class ControlHistory:
             day["controlled_s"] = day.get("controlled_s", 0.0) + seconds
             strategies = day.setdefault("strategies", {})
             strategies[strategy] = strategies.get(strategy, 0.0) + seconds
+        grid_stored = self._grid_stored(local, day, strategy, battery_w, grid_w, hours)
         if soc_pct is not None:
             day["soc_min"] = min(day.get("soc_min", soc_pct), soc_pct)
             day["soc_max"] = max(day.get("soc_max", soc_pct), soc_pct)
@@ -205,6 +206,8 @@ class ControlHistory:
                 day["full_soc_pct"] = full_soc_pct
             if full and "full_at" not in day:
                 day["full_at"] = _clock(moment)
+                if grid_stored > 0:
+                    day["grid_stored_full_wh"] = grid_stored
             # Export with full batteries: the surplus they could not take (see pv_displaced).
             if full and grid_w is not None and grid_w < 0:
                 day["export_full_wh"] = day.get("export_full_wh", 0.0) - grid_w * hours
@@ -253,6 +256,30 @@ class ControlHistory:
         self._saved_slot = slot
         self.prune(local.date())
         return True
+
+    def _grid_stored(
+        self,
+        local: datetime,
+        day: dict[str, Any],
+        strategy: str | None,
+        battery_w: float,
+        grid_w: float | None,
+        hours: float,
+    ) -> float:
+        """Energy (AC Wh) the price aware control has charged from the grid and
+        the batteries have not delivered again, going on from the day before:
+        what takes the room of PV surplus later (see pv_displaced_wh)."""
+        stored = day.get("grid_stored_wh")
+        if stored is None:
+            previous = self.days.get((local.date() - timedelta(days=1)).isoformat(), {})
+            stored = previous.get("grid_stored_wh", 0.0)
+        if strategy == "grid_charge":
+            stored += max(0.0, battery_w if grid_w is None else min(battery_w, grid_w)) * hours
+        elif battery_w < 0:
+            stored = max(0.0, stored + battery_w * hours)
+        if stored > 0 or "grid_stored_wh" in day:
+            day["grid_stored_wh"] = stored
+        return stored
 
     def set_forecast(self, moment: datetime, load_wh: float | None) -> None:
         """The forecast consumption of the day, kept once in its first hour."""
@@ -537,6 +564,9 @@ def _price(record: Mapping[str, Any]) -> dict | None:
         # Imported during the runs while the batteries stood at the peak shaving
         # threshold: the energy below it was held for peaks, not for the plan.
         "floor_wh": round(record.get("price_floor_import_wh", 0.0)),
+        # PV surplus exported with full batteries that held energy charged from the
+        # grid: it is part of the measured saving of the runs.
+        "displaced_wh": round(min(record.get("export_full_wh", 0.0), record.get("grid_stored_full_wh", 0.0))),
     }
 
 

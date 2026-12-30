@@ -146,6 +146,8 @@ const STRINGS = {
       detailRun: "{start} – {end}: {acts}, {saving}",
       detailPriceFloor:
         "During the runs {kwh} kWh came from the grid while the batteries stood at the peak shaving threshold: the energy below it is held for peaks.",
+      detailPriceDisplaced:
+        "The energy charged from the grid left no room for {kwh} kWh of PV surplus, exported instead with full batteries. This is part of the saving of the runs.",
       acts: { price_hold: "energy held", grid_charge: "charged from the grid", battery_export: "fed in from the batteries" },
       detailCap:
         "{absorbed} kWh above the limit went into the batteries, {over} kWh went over it. The uncontrolled plant would have lost {usual} kWh.",
@@ -1197,6 +1199,8 @@ const STRINGS = {
       detailRun: "{start} – {end}: {acts}, {saving}",
       detailPriceFloor:
         "Während der Läufe kamen {kwh} kWh aus dem Netz, während die Batterien an der Schwelle des Spitzenabfangs standen: Die Energie darunter ist für Spitzen vorgehalten.",
+      detailPriceDisplaced:
+        "Die aus dem Netz geladene Energie ließ keinen Platz für {kwh} kWh PV-Überschuss, der stattdessen bei vollen Batterien eingespeist wurde. Das ist in der Ersparnis der Läufe enthalten.",
       acts: { price_hold: "Energie gehalten", grid_charge: "aus dem Netz geladen", battery_export: "aus den Batterien eingespeist" },
       detailCap:
         "{absorbed} kWh über der Grenze gingen in die Batterien, {over} kWh darüber hinaus. Die ungeregelte Anlage hätte {usual} kWh verloren.",
@@ -6560,6 +6564,7 @@ class SlemsPanel extends HTMLElement {
             })
           ),
           price.floor_wh > 0 ? h.detailPriceFloor.replace("{kwh}", f.kwh2(price.floor_wh)) : "",
+          price.displaced_wh > 0 ? h.detailPriceDisplaced.replace("{kwh}", f.kwh2(price.displaced_wh)) : "",
         ]
       );
     }

@@ -156,6 +156,12 @@ def test_displaced_pv_is_at_most_what_slems_held_more_than_the_usual_plant() -> 
     assert history_report.pv_displaced_wh(history, DAY) == 1500.0
     history.days["2026-12-02"]["export_full_wh"] = 800.0
     assert history_report.pv_displaced_wh(history, DAY) == 800.0
+    # Energy charged from the grid by the price aware control took the room of 0.5 kWh: its runs count that.
+    history.days["2026-12-02"]["grid_stored_full_wh"] = 500.0
+    assert history_report.pv_displaced_wh(history, DAY) == 300.0
+    history.days["2026-12-02"]["grid_stored_full_wh"] = 3000.0
+    assert history_report.pv_displaced_wh(history, DAY) == 0.0
+    del history.days["2026-12-02"]["grid_stored_full_wh"]
     # Not measured from the start of the day, or without peak shaving: unknown.
     history.days["2026-12-02"]["start_s"] = 3600
     assert history_report.pv_displaced_wh(history, DAY) is None

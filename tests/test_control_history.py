@@ -340,6 +340,39 @@ def test_a_month_slems_made_dearer_counts_on_the_days_of_its_own_peaks() -> None
     assert [share.slems_eur for share in power_shares(days, _power_price()).values()] == [0.0, 0.0]
 
 
+def test_energy_charged_from_the_grid_takes_the_room_of_pv_surplus() -> None:
+    history = ControlHistory()
+    observe(history, at(1, 23, 0))
+    # The evening before: 30 minutes of charging from the grid at 2 kW.
+    for minute in range(1, 31):
+        observe(history, at(1, 23, minute), strategy="grid_charge", battery_w=2000.0, grid_w=3000.0)
+    assert history.days["2026-12-01"]["grid_stored_wh"] == pytest.approx(1000)
+    # The next day goes on from it: 0.4 kWh delivered, 12 minutes at 1.5 kW of which 1 kW is PV.
+    for minute in range(1, 13):
+        observe(history, at(2, 7, minute), battery_w=-2000.0)
+    for minute in range(1, 13):
+        observe(history, at(2, 11, minute), strategy="grid_charge", battery_w=1500.0, grid_w=500.0)
+    # Charging from PV adds nothing.
+    observe(history, at(2, 12, 0), battery_w=3000.0, grid_w=0.0)
+    observe(history, at(2, 12, 1), battery_w=3000.0, grid_w=0.0)
+    day = history.days["2026-12-02"]
+    assert day["grid_stored_wh"] == pytest.approx(1000 - 400 + 100)
+    assert "grid_stored_full_wh" not in day
+    # Full: what is in the batteries from the grid then; 0.3 kWh exported afterwards.
+    observe(history, at(2, 13, 0), full=True, soc_pct=100.0)
+    for minute in range(1, 31):
+        observe(history, at(2, 13, minute), full=True, soc_pct=100.0, grid_w=-600.0)
+    assert day["grid_stored_full_wh"] == pytest.approx(700)
+    assert day["export_full_wh"] == pytest.approx(300)
+    run = {"start": at(2, 0).isoformat(), "end": at(2, 15).isoformat(), "saving_eur": 0.1, "acts": ["grid_charge"]}
+    assert judge_day("2026-12-02", {**day, "price_runs": [run]}, None, None, date(2026, 12, 5))["price"]["displaced_wh"] == 300
+    # A day without charging from the grid records nothing.
+    plain = ControlHistory()
+    observe(plain, at(2, 12, 0))
+    observe(plain, at(2, 12, 1), battery_w=-500.0)
+    assert "grid_stored_wh" not in plain.days["2026-12-02"]
+
+
 def test_export_with_full_batteries_and_import_at_the_threshold_are_recorded() -> None:
     history = ControlHistory()
     observe(history, at(2, 12, 0))
