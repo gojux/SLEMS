@@ -783,6 +783,9 @@ class SystemSnapshot:
     price_hold: PriceHold | None = None
     # Charging from the grid (see grid_charge), None when nothing is planned.
     grid_charge: GridChargePlan | None = None
+    # Charge power from the grid kept for the running quarter hour and its start
+    # (see QuarterDecision), None while it does not charge from the grid.
+    grid_charge_running: tuple[datetime, float] | None = None
     # Feed-in cap plan, None when off or without forecasts.
     feed_in_cap: CapPlan | None = None
     # Buffer of the feed-in cap in effect: % and "manual" or "auto" (+ days).
@@ -2402,6 +2405,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 "peak_charge_limit_w",
                 "price_hold",
                 "grid_charge",
+                "grid_charge_running",
                 "own_pv_curtail_w",
                 "pv_correction",
                 "pv_elapsed_share",
@@ -3645,6 +3649,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             (price_limit_w, grid_charge_w, battery_export_w, charge_cap_w, price_raised_w),
         )
         quarter = slot_start(dt_util.as_local(wall_now))
+        snapshot.grid_charge_running = (quarter, grid_charge_w) if grid_charge_w > 0 else None
         peak_charge_w = forecast_plan.peak_charge.get(quarter, 0.0) if settings.peak_shaving else 0.0
         if settings.peak_shaving and quarter in forecast_plan.peak_charge_eager and battery is not None:
             # The house draws less than forecast: all the room below the month's peak.

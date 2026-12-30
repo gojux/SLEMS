@@ -43,6 +43,7 @@ from .forecast.accuracy import Accuracy
 from .full_charge import is_due
 from .consumer_targets import RUNNING_W, target_fits, target_temperature, window_opens, window_start
 from .const import ControlMode, TargetType
+from .grid_charge import shown_charge_w
 from .grid_friendly import correction_weight
 from .learning import CONSUMPTION_MIN_DAYS, MORNING_MIN_DAYS, PV_MIN_DAYS, TARGET_MIN_SAMPLES
 from .problems import CAP_EXCEEDED_AFTER_S
@@ -514,9 +515,10 @@ SYSTEM_SENSORS: tuple[SystemSensorDescription, ...] = (
             "price_hold_until": s.price_hold.until.isoformat() if s.price_hold else None,
             "price_covered_from_ct": round(s.price_hold.covered_from_ct, 2) if s.price_hold else None,
             # Planned charging from the grid: W per local period start.
-            "grid_charge": {start.isoformat(): round(w) for start, w in s.grid_charge.charge_w.items()}
-            if s.grid_charge
-            else {},
+            "grid_charge": {
+                start.isoformat(): round(w)
+                for start, w in shown_charge_w(s.grid_charge, s.grid_charge_running).items()
+            },
             "grid_charge_saving_ct": round(s.grid_charge.saving_ct) if s.grid_charge else None,
             # Planned feed-in from the batteries: W per local period start.
             "battery_export": {start.isoformat(): round(w) for start, w in s.grid_charge.export_w.items()}

@@ -237,6 +237,19 @@ class QuarterDecision:
         return self._values
 
 
+def shown_charge_w(
+    plan: GridChargePlan | None, running: tuple[datetime, float] | None
+) -> dict[datetime, float]:
+    """Charging from the grid to show (W per period start): that of ``plan``,
+    and before it the power kept for the running quarter hour (its start and
+    W, see QuarterDecision) where the plan made for its last minutes has
+    dropped it while the batteries still charge."""
+    planned = dict(plan.charge_w) if plan is not None else {}
+    if running is None or planned.get(running[0], 0.0) > 0:
+        return planned
+    return {running[0]: running[1], **planned}
+
+
 @dataclass
 class PlanChanges:
     """How often the price plans change their decision (diagnostics: whether a

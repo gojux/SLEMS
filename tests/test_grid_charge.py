@@ -197,6 +197,23 @@ def test_decision_of_a_quarter_hour_is_kept() -> None:
     assert decision.keep(start + timedelta(minutes=16), "b", (None, 0.0)) == (None, 0.0)
 
 
+def test_shown_charge_keeps_the_running_quarter_hour() -> None:
+    from custom_components.slems.grid_charge import GridChargePlan, shown_charge_w
+
+    start = night()
+    later = start + timedelta(hours=3)
+    # The plan made for the last minutes has dropped the running quarter hour.
+    plan = GridChargePlan({later: 2000.0}, {}, start + timedelta(days=1), 10.0)
+    assert list(shown_charge_w(plan, (start, 1400.0)).items()) == [(start, 1400.0), (later, 2000.0)]
+    # The plan still charges in it: its own power.
+    plan = GridChargePlan({start: 1800.0, later: 2000.0}, {}, start + timedelta(days=1), 10.0)
+    assert shown_charge_w(plan, (start, 1400.0)) == {start: 1800.0, later: 2000.0}
+    # Not charging, and no plan left at all.
+    assert shown_charge_w(plan, None) == {start: 1800.0, later: 2000.0}
+    assert shown_charge_w(None, (start, 1400.0)) == {start: 1400.0}
+    assert shown_charge_w(None, None) == {}
+
+
 def test_no_plan_without_prices() -> None:
     assert plan_grid_charge(night(), battery(), {}, {}, None, 2.0) is None
 
