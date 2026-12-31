@@ -4149,7 +4149,12 @@ class SlemsPanel extends HTMLElement {
       const wh = energyWh(exports);
       parts.push(this._t.batteryExportText.replace("{energy}", this._kwh(wh)).replace("{time}", this._time(exports[0][0])));
     }
-    if (this._state("battery_export")?.state === "on" && a.battery_export_effective === false) {
+    // The switch only acts within the price aware control.
+    if (
+      this._state("price_control")?.state === "on" &&
+      this._state("battery_export")?.state === "on" &&
+      a.battery_export_effective === false
+    ) {
       parts.push(this._t.batteryExportNoEffect);
     }
     const caps = Object.keys(a.charge_caps || {}).sort();
