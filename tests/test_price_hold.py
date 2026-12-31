@@ -8,6 +8,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.slems.grid_charge import HOUR
 from custom_components.slems.price_hold import cheapest_start as cheapest_in_periods
+from custom_components.slems.price_hold import plan_cheapest_start
 from custom_components.slems.price_hold import plan_price_hold as hold_in_periods
 
 
@@ -116,6 +117,9 @@ def test_cheapest_start_keeps_the_chosen_one() -> None:
     # Chosen before and about as cheap: it stays.
     kept = now + timedelta(hours=3)
     assert cheapest_start(prices, now, latest, two_hours, 2.0, keep=kept) == kept
+    # With it what it costs, the cheapest start and the latest one.
+    start, *costs = plan_cheapest_start(prices, now, latest, two_hours, 2.0, HOUR, keep=kept)
+    assert start == kept and costs == pytest.approx([21.3, 21.0, 29.3])
     # Clearly more expensive (19:00–21:00: 27.5 ct): the cheapest one.
     assert cheapest_start(prices, now, latest, two_hours, 2.0, keep=now + timedelta(hours=1)) == now + timedelta(hours=2)
     # A start that has passed goes on from now, here far more expensive.

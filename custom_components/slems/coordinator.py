@@ -298,7 +298,7 @@ from .peak_history import PeakHistory, QuarterTrace
 from .control_history import FORECAST_UNTIL_HOUR, ControlHistory
 from .history_report import async_close_days
 from .price_savings import PriceSavings
-from .price_hold import PriceHold, cheapest_start, plan_price_hold
+from .price_hold import PriceHold, plan_cheapest_start, plan_price_hold
 from .tariff import Role, Side, Tariff, Unit
 from .tariff_comparison import configured_tariffs
 from .peak_charge import PEAK_CHARGE_MIN_WH, QUARTER_H, charging_active, eager_quarters, missing_parts, staged_peak_charge
@@ -1235,6 +1235,9 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         self._surplus_window_cover: dict[str, tuple[float, float]] = {}
         # Cheaper start chosen for a consumer's forced run: (start, deadline).
         self._price_starts: dict[str, tuple[datetime, datetime]] = {}
+        # Mean price (ct/kWh) of a run from that start, from the cheapest one
+        # and from the latest start (the debug log).
+        self._price_start_cost: dict[str, tuple[float, ...]] = {}
         # What the debug log last said of a consumer's daily target (see _log_target).
         self._target_logged: dict[str, tuple] = {}
         # Forced runs of daily targets that have begun: the deadline they are
@@ -6284,6 +6287,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         if self._target_logged.get(consumer.subentry_id) == key:
             return
         cover = self._surplus_window_cover.get(consumer.subentry_id) if window else None
+        cost = self._price_start_cost.get(consumer.subentry_id) if state.price_window else None
         self._target_logged[consumer.subentry_id] = key
 
         def clock(moment: datetime | None) -> str:
@@ -6297,7 +6301,16 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
             " (below the minimum)" if state.net_since is not None else "",
             state.missing,
             clock(state.latest_start),
-            (" (cheaper window)" if state.price_window else "")
+            (
+                (
+                    f" (cheaper window, {cost[0]:.2f} ct/kWh, the cheapest {cost[1]:.2f}, "
+                    f"at the latest start {cost[2]:.2f})"
+                    if cost
+                    else " (cheaper window)"
+                )
+                if state.price_window
+                else ""
+            )
             + (" (below the import limit)" if state.limited else ""),
             clock(state.end),
             (
@@ -6347,7 +6360,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                 continue
             power = power_w
             if learner is not None:
-                expected = learner.power_at(temperatures.get(start.replace(minute=0)))
+                expected = learner.power_at(_temperature_near(temperatures, start.replace(minute=0)))
                 if expected is not None:
                     power = expected
             surplus_w = max(0.0, -nets.get(start, 0.0)) / (QUARTER / timedelta(hours=1))
@@ -6537,6 +6550,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         if kept is not None and kept[1] != state.end:
             kept = None
         start = None
+        cost: tuple[float, ...] = ()
         local_now = dt_util.as_local(wall_now)
         if (
             control.price_control
@@ -6548,7 +6562,7 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
         ):
             prices = self._run_prices(consumer, power_w, wall_now, state.end, pv_forecast, consumption, tariff)
             if prices is not None:
-                start = cheapest_start(
+                plan = plan_cheapest_start(
                     prices,
                     local_now,
                     state.latest_start,
@@ -6556,11 +6570,15 @@ class SlemsCoordinator(DataUpdateCoordinator[SystemSnapshot]):
                     control.price_min_gain_ct,
                     keep=kept[0] if kept is not None else None,
                 )
+                if plan is not None:
+                    start, cost = plan[0], plan[1:]
         if real:
             if start is None or state.end is None:
                 self._price_starts.pop(subentry_id, None)
+                self._price_start_cost.pop(subentry_id, None)
             else:
                 self._price_starts[subentry_id] = (start, state.end)
+                self._price_start_cost[subentry_id] = cost
         if start is None:
             return state
         opens = window_opens(settings, start, state.end, net_since=state.net_since)
@@ -7713,6 +7731,18 @@ def _charge_halves(
         return None
     taken = {start.replace(minute=0) for start in peak_charge}
     return {half: power for half, power in plan.half_charge_w.items() if half.replace(minute=0) not in taken}
+
+
+def _temperature_near(temperatures: Mapping[datetime, float], hour: datetime) -> float | None:
+    """Forecast temperature of ``hour``, else that of the nearest hour forecast:
+    a weather forecast leaves out the hour that runs and ends somewhere, and
+    hours compared with each other need the same footing."""
+    if not temperatures:
+        return None
+    value = temperatures.get(hour)
+    if value is not None:
+        return value
+    return temperatures[min(temperatures, key=lambda known: abs(known - hour))]
 
 
 def _quarter_nets(

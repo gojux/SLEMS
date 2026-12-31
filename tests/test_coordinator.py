@@ -417,6 +417,11 @@ def test_run_costs_follow_the_outdoor_temperature_and_the_surplus() -> None:
     assert costs[now + timedelta(hours=3)] == pytest.approx(30 * 2250 / 2500)  # warmer afternoon
     # The surplus covers 1000 W at the feed-in credit.
     assert costs[now + timedelta(hours=5)] == pytest.approx((1250 * 30 + 1000 * 8) / 2500)
+    # A weather forecast without the hour that runs: the next one counts for
+    # it, so it is not compared at the nominal power with the others.
+    del fake.forecaster.forecast_temperatures[now]
+    costs = SlemsCoordinator._run_prices(fake, consumer, 2500.0, now, end, None, consumption)
+    assert costs[now] == costs[now + timedelta(hours=1)] == pytest.approx(30 * 2750 / 2500)
     # Without a learned dependency the nominal power counts.
     fake.outdoor_power = {}
     assert SlemsCoordinator._run_prices(fake, consumer, 2500.0, now, end, None, consumption)[now] == pytest.approx(30)

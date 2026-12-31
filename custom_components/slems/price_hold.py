@@ -79,11 +79,26 @@ def cheapest_start(
     period: timedelta = QUARTER,
     keep: datetime | None = None,
 ) -> datetime | None:
+    """The start of ``plan_cheapest_start`` alone."""
+    plan = plan_cheapest_start(prices, first, latest, duration, min_gain_ct, period, keep)
+    return None if plan is None else plan[0]
+
+
+def plan_cheapest_start(
+    prices: Mapping[datetime, float | None],
+    first: datetime,
+    latest: datetime,
+    duration: timedelta,
+    min_gain_ct: float,
+    period: timedelta = QUARTER,
+    keep: datetime | None = None,
+) -> tuple[datetime, float, float, float] | None:
     """Start between ``first`` and ``latest`` of a run of ``duration`` with the
     lowest mean import price (``prices`` per local period start).
 
     None if it is not cheaper than starting at ``latest`` by ``min_gain_ct``,
-    or a price in the way is missing.
+    or a price in the way is missing. With the start its mean price, that of
+    the cheapest start and that of starting at ``latest``.
 
     ``keep``: the start chosen so far (one that has passed goes on from
     ``first``). It stays unless another one is cheaper by more than
@@ -128,10 +143,10 @@ def cheapest_start(
             and value <= best[0] + START_KEEP_CT
             and value <= base - max(0.0, min_gain_ct - START_KEEP_CT)
         ):
-            return held
+            return held, value, best[0], base
     if best is None or best[0] > base - min_gain_ct:
         return None
-    return best[1]
+    return best[1], best[0], best[0], base
 
 
 def plan_price_hold(
